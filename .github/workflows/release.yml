@@ -25,20 +25,28 @@ jobs:
       - name: Run Release build and tests
         run: dotnet test WfToolbox.sln -c Release --nologo
 
-      - name: Publish Release package
+      - name: Publish Release packages (Framework-Dependent & Standalone)
         shell: pwsh
         run: |
           [xml]$csproj = Get-Content -LiteralPath "src\WfToolbox.App\WfToolbox.App.csproj" -Raw
           $ver = $csproj.Project.PropertyGroup.Version | Select-Object -First 1
-          dotnet publish src\WfToolbox.App\WfToolbox.App.csproj -c Release --no-build -o publish_out --nologo
-          $zip = "WfToolbox_v$ver.zip"
-          Compress-Archive -Path "publish_out\*" -DestinationPath $zip -Force
-          echo "RELEASE_ZIP=$zip" >> $env:GITHUB_ENV
-          echo "RELEASE_VER=v$ver" >> $env:GITHUB_ENV
+
+          dotnet publish src\WfToolbox.App\WfToolbox.App.csproj -c Release --no-build -o publish_lite --nologo
+          $zipLite = "WfToolbox_v$ver.zip"
+          Compress-Archive -Path "publish_lite\*" -DestinationPath $zipLite -Force
+
+          dotnet publish src\WfToolbox.App\WfToolbox.App.csproj -c Release -r win-x64 --self-contained true -o publish_standalone --nologo
+          $zipStandalone = "WfToolbox_v${ver}_win-x64_standalone.zip"
+          Compress-Archive -Path "publish_standalone\*" -DestinationPath $zipStandalone -Force
+
+          echo "RELEASE_ZIP_LITE=$zipLite" >> $env:GITHUB_ENV
+          echo "RELEASE_ZIP_STANDALONE=$zipStandalone" >> $env:GITHUB_ENV
 
       - name: Create GitHub Release
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
-          files: ${{ env.RELEASE_ZIP }}
+          files: |
+            ${{ env.RELEASE_ZIP_LITE }}
+            ${{ env.RELEASE_ZIP_STANDALONE }}
           generate_release_notes: true
