@@ -32,7 +32,9 @@
 
 ## 安装与使用
 
-1. 前往本仓库右侧的 **[Releases](../../releases)** 页面，下载最新的 `WfToolbox_vX.Y.Z.zip`。
+1. 前往本仓库右侧的 **[Releases](../../releases)** 页面，按需选择以下任一版本下载（**普通玩家无需安装 .NET SDK**）：
+   - **`WfToolbox_vX.Y.Z_win-x64_standalone.zip`（推荐 · 绿色独立版）**：已内置 `.NET 8.0` 运行库，解压即用、零环境依赖。
+   - **`WfToolbox_vX.Y.Z.zip`（轻量版，约 17 MB）**：体积更小，需本机已安装微软官方 [.NET 8.0 Desktop Runtime (x64)](https://dotnet.microsoft.com/download/dotnet/8.0)。
 2. 解压到任意目录，直接双击根目录下的 **`WfToolbox.exe`** 即可启动（绿色便携，配置与缓存均独立保存在同目录 `config/` 文件夹内）。
 3. **首次启动自动缓存说明**：
    - 首次启动时，程序会在后台自动下载并缓存离线高精度 OCR 模型（约 30 MB，优先直连国内 ModelScope 源，自动回退 HuggingFace 源）；下载期间自动无缝使用系统内置 Windows OCR。
