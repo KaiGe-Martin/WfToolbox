@@ -1,0 +1,13 @@
+<Window x:Class="WfToolbox.App.Views.MarketLoginWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Title="登录 Warframe Market" Width="370" SizeToContent="Height" ResizeMode="NoResize"
+    Background="#202838" Foreground="{StaticResource TextPrimary}" WindowStartupLocation="CenterOwner" ShowInTaskbar="False">
+    <StackPanel Margin="22">
+        <TextBlock Text="Warframe Market" FontSize="18" FontWeight="SemiBold" Margin="0,0,0,14"/>
+        <TextBlock Text="邮箱"/><TextBox x:Name="Email" Style="{StaticResource DarkInput}" Margin="0,4,0,10"/>
+        <TextBlock Text="密码"/><PasswordBox x:Name="Secret" Style="{StaticResource ClearablePasswordInput}" Padding="6" Margin="0,4,0,12" Background="#293141" Foreground="White"/>
+        <TextBlock x:Name="Feedback" TextWrapping="Wrap" Foreground="{StaticResource AccentGold}"/>
+        <Button x:Name="Submit" Content="登录" HorizontalAlignment="Right" IsDefault="True" Style="{StaticResource PrimaryBtn}" Margin="0,8,0,0" Click="Login_Click"/>
+    </StackPanel>
+</Window>

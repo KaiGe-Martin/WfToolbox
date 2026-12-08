@@ -1,0 +1,20 @@
+<Window x:Class="WfToolbox.App.Views.ScreenSelectionWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="框选识别区域"
+        WindowStyle="None" AllowsTransparency="True" Background="#48060911"
+        Topmost="True" ShowInTaskbar="False" Cursor="Cross"
+        KeyDown="Window_KeyDown">
+    <Canvas x:Name="SelectionCanvas" Background="#01000000"
+            MouseLeftButtonDown="Canvas_MouseLeftButtonDown"
+            MouseMove="Canvas_MouseMove"
+            MouseLeftButtonUp="Canvas_MouseLeftButtonUp">
+        <Border Canvas.Left="24" Canvas.Top="24" Background="#DD111827" BorderBrush="#38BDF8"
+                BorderThickness="1" CornerRadius="8" Padding="14,8" IsHitTestVisible="False">
+            <TextBlock x:Name="HintText" Text="按住鼠标左键框选物品名称或整张紫卡（按 ESC 取消）"
+                       Foreground="#F8FAFC" FontSize="13.5" FontWeight="SemiBold"/>
+        </Border>
+        <Rectangle x:Name="SelectBox" Stroke="#38BDF8" StrokeThickness="2"
+                   Fill="#2238BDF8" Visibility="Collapsed" IsHitTestVisible="False"/>
+    </Canvas>
+</Window>

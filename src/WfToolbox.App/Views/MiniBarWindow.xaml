@@ -1,0 +1,94 @@
+<Window x:Class="WfToolbox.App.Views.MiniBarWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:views="clr-namespace:WfToolbox.App.Views"
+        Title="WfToolbox MiniBar"
+        WindowStyle="None" AllowsTransparency="True" Background="Transparent"
+        Topmost="True" ShowInTaskbar="False" SizeToContent="WidthAndHeight"
+        ResizeMode="NoResize" ShowActivated="False">
+    <Border Background="#E01D222D" BorderBrush="{StaticResource FluentCardStroke}" BorderThickness="1"
+            CornerRadius="8" Padding="12,5" Margin="6"
+            MouseLeftButtonDown="Bar_MouseLeftButtonDown">
+        <Border.Effect>
+            <DropShadowEffect BlurRadius="16" ShadowDepth="4" Opacity="0.52" Color="Black"/>
+        </Border.Effect>
+        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+            <!-- 拖拽手柄与在线指示灯 -->
+            <TextBlock Text="&#xE76F;" FontFamily="{StaticResource FluentIcons}" Foreground="#7D8899" FontSize="11" VerticalAlignment="Center"
+                       Margin="0,0,8,0" Cursor="SizeAll" ToolTip="按住拖动悬浮条位置"/>
+            <Ellipse x:Name="GameDot" Width="8" Height="8" Fill="#60CDFF" VerticalAlignment="Center" Margin="0,0,8,0"/>
+
+            <!-- 当前战甲与场景 -->
+            <TextBlock x:Name="WarframeLabel" Text="未进入战局" Foreground="#F1F5F9"
+                       FontWeight="SemiBold" FontSize="12" VerticalAlignment="Center"/>
+            <TextBlock Text="·" Foreground="#475569" Margin="7,0" VerticalAlignment="Center"/>
+
+            <ItemsControl x:Name="WorldChips" VerticalAlignment="Center">
+                <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                        <Border x:Name="Chip" Margin="5,0,0,0" Padding="7,3" CornerRadius="5" BorderThickness="1"
+                                Background="#26E9AC4B" BorderBrush="#54E9AC4B" TextElement.Foreground="#FFD18A">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="18"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <Path x:Name="Emblem" Width="14" Height="14" VerticalAlignment="Center" HorizontalAlignment="Left"
+                                      Stretch="Uniform" Stroke="{Binding Path=(TextElement.Foreground), ElementName=Chip}"
+                                      StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
+                                      Data="M2,14 L18,14 M5,11 A5,5 0 0 1 15,11 M10,2 L10,4 M2,6 L4,7 M18,6 L16,7"/>
+                                <StackPanel Grid.Column="1" Margin="3,0,0,0">
+                                    <TextBlock Text="{Binding Zone}" FontSize="10.5" FontWeight="SemiBold" TextAlignment="Center"/>
+                                    <Grid x:Name="CycleViewport" ClipToBounds="True">
+                                        <Grid x:Name="CycleTrack">
+                                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+                                                <TextBlock Text="{Binding StateName}" Foreground="#DFE5EC" FontSize="10.5" VerticalAlignment="Center"/>
+                                                <TextBlock Text="{Binding Countdown}" FontFamily="Consolas" FontSize="12" FontWeight="Bold" VerticalAlignment="Center" Margin="5,0,0,0"/>
+                                            </StackPanel>
+                                            <StackPanel x:Name="NextMood" Orientation="Horizontal" HorizontalAlignment="Center" Visibility="Collapsed">
+                                                <StackPanel.RenderTransform>
+                                                    <TranslateTransform Y="{x:Static views:MiniBarWindow.DuviriMoodRowHeight}"/>
+                                                </StackPanel.RenderTransform>
+                                                <TextBlock Text="NEXT" FontSize="10.5" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                                <TextBlock Text="{Binding NextStateName}" Foreground="#DFE5EC" FontSize="10.5" VerticalAlignment="Center" Margin="6,0,0,0"/>
+                                            </StackPanel>
+                                        </Grid>
+                                    </Grid>
+                                </StackPanel>
+                            </Grid>
+                        </Border>
+                        <DataTemplate.Triggers>
+                            <DataTrigger Binding="{Binding Zone}" Value="奥布山谷">
+                                <Setter TargetName="Chip" Property="TextElement.Foreground" Value="#82E6FA"/>
+                                <Setter TargetName="Chip" Property="Background" Value="#204AC4DD"/>
+                                <Setter TargetName="Chip" Property="BorderBrush" Value="#544AC4DD"/>
+                                <Setter TargetName="Emblem" Property="Data" Value="M1,16 L8,4 L12,10 L15,6 L21,16 Z M5,10 L8,12 L11,9"/>
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding Zone}" Value="魔胎之境">
+                                <Setter TargetName="Chip" Property="TextElement.Foreground" Value="#FF9EAC"/>
+                                <Setter TargetName="Chip" Property="Background" Value="#24E26B80"/>
+                                <Setter TargetName="Chip" Property="BorderBrush" Value="#54E26B80"/>
+                                <Setter TargetName="Emblem" Property="Data" Value="M10,18 C4,15 2,10 4,6 C7,7 9,10 10,13 M10,18 C16,15 18,10 16,6 C13,7 11,10 10,13 M10,3 L10,7"/>
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding Zone}" Value="双衍王境">
+                                <Setter TargetName="CycleViewport" Property="Height" Value="{x:Static views:MiniBarWindow.DuviriMoodRowHeight}"/>
+                                <Setter TargetName="CycleTrack" Property="RenderTransform" Value="{Binding DuviriMoodScroll, RelativeSource={RelativeSource AncestorType=Window}}"/>
+                                <Setter TargetName="NextMood" Property="Visibility" Value="Visible"/>
+                                <Setter TargetName="Chip" Property="TextElement.Foreground" Value="#C8B4FF"/>
+                                <Setter TargetName="Chip" Property="Background" Value="#249B7AE4"/>
+                                <Setter TargetName="Chip" Property="BorderBrush" Value="#549B7AE4"/>
+                                <Setter TargetName="Emblem" Property="Data" Value="M10,1 L13,7 L19,10 L13,13 L10,19 L7,13 L1,10 L7,7 Z M10,6 L10,14"/>
+                            </DataTrigger>
+                        </DataTemplate.Triggers>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+
+            <Button Content="聊天" Style="{StaticResource PillBtn}" Margin="5,0,0,0" Click="ChatBtn_Click" ToolTip="打开快速聊天短语"/>
+            <!-- 展开主面板 -->
+            <Button Content="⚙ 面板" Style="{StaticResource PillBtn}" Margin="5,0,0,0" Click="OpenMainBtn_Click"
+                    ToolTip="展开或收起 WfToolbox 主界面"/>
+        </StackPanel>
+    </Border>
+</Window>

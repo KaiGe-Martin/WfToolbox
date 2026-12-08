@@ -1,0 +1,44 @@
+name: Build and Release WfToolbox
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-release:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 8
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Run Release build and tests
+        run: dotnet test WfToolbox.sln -c Release --nologo
+
+      - name: Publish Release package
+        shell: pwsh
+        run: |
+          [xml]$csproj = Get-Content -LiteralPath "src\WfToolbox.App\WfToolbox.App.csproj" -Raw
+          $ver = $csproj.Project.PropertyGroup.Version | Select-Object -First 1
+          dotnet publish src\WfToolbox.App\WfToolbox.App.csproj -c Release --no-build -o publish_out --nologo
+          $zip = "WfToolbox_v$ver.zip"
+          Compress-Archive -Path "publish_out\*" -DestinationPath $zip -Force
+          echo "RELEASE_ZIP=$zip" >> $env:GITHUB_ENV
+          echo "RELEASE_VER=v$ver" >> $env:GITHUB_ENV
+
+      - name: Create GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: ${{ env.RELEASE_ZIP }}
+          generate_release_notes: true

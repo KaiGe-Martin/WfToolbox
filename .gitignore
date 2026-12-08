@@ -1,0 +1,12 @@
+# .NET 编译中间目录与发布产物
+**/bin/
+**/obj/
+.vs/
+*.user
+build_*/
+output/
+releases/
+
+# 本地运行态缓存与个人隐私配置
+config/
+玩家GID.txt

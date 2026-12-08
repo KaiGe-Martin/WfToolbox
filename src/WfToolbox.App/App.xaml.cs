@@ -1,0 +1,531 @@
+using System.Diagnostics;
+using System.Drawing;
+using System.Runtime.InteropServices;
+using System.Windows;
+using System.Windows.Interop;
+using System.Windows.Threading;
+using WfToolbox.App.Models;
+using WfToolbox.App.Services;
+using WfToolbox.App.Views;
+using Forms = System.Windows.Forms;
+
+namespace WfToolbox.App;
+
+public partial class App : System.Windows.Application
+{
+    [DllImport("user32.dll")]
+    private static extern bool RegisterHotKey(IntPtr hWnd, int id, uint fsModifiers, uint vk);
+
+    [DllImport("user32.dll")]
+    private static extern bool UnregisterHotKey(IntPtr hWnd, int id);
+
+    private enum Shortcut { ScreenQuote = 9001, Wiki, RivenQuote = 9004, MiniBar }
+    private readonly Dictionary<Shortcut, (uint Mods,uint Key)> _registeredKeys = [];
+    private const int WM_HOTKEY = 0x0312;
+
+    private Mutex? _singleInstanceMutex;
+    private AppSettings _settings = null!;
+    private WarframeCatalog _catalog = null!;
+    private LocalOcrService _ocr = null!;
+    private EeLogWatcherService _logWatcher = null!;
+    private WarframeDetector _detector = null!;
+    private WorldStateService _worldState = null!;
+    private MarketService _market = null!;
+    private AccountMasteryService _mastery = null!;
+    private LocalInventoryService _inventory = null!;
+    private ItemVisualService _visuals = null!;
+    private WhisperAlertService _whisperAlert = null!;
+    private RelicOverlayService _relicOverlay = null!;
+    private RivenOverlayService _rivenOverlay = null!;
+    private DropCodexService _dropCodex = null!;
+    private RivenAnalyzerService _riven = null!;
+
+    private MiniBarWindow _miniBar = null!;
+    private ChatPhrasesWindow? _chat;
+    private MainWindow _mainWindow = null!;
+    private OverlayToastWindow _toast = null!;
+    private RelicRewardOverlayWindow _relicOverlayWindow = null!;
+    private RivenOverlayWindow _rivenOverlayWindow = null!;
+    private QuickDropSearchWindow _quickDropWindow = null!;
+    private Forms.NotifyIcon? _trayIcon;
+    private HwndSource? _hotkeyHwndSource;
+    private DispatcherTimer? _miniBarTimer;
+    private bool _isSelectingScreen;
+
+    protected override void OnStartup(StartupEventArgs e)
+    {
+        base.OnStartup(e);
+
+        _singleInstanceMutex = new Mutex(true, "Global\\WfToolbox_SingleInstance", out bool createdNew);
+        if (!createdNew)
+        {
+            System.Windows.MessageBox.Show("WfToolbox 已在后台运行，请查看屏幕顶部悬浮条或右下角托盘图标。", "WfToolbox");
+            Shutdown();
+            return;
+        }
+
+        _settings = AppPaths.LoadSettings();
+        // 并行预热本地大型 JSON 词库与市场目录，缩短主窗口首屏弹出时间
+        var marketTask = Task.Run(() => new MarketService());
+        var masteryTask = Task.Run(() => new AccountMasteryService(_settings));
+        var rivenTask = Task.Run(() => new RivenAnalyzerService());
+        _dropCodex = new DropCodexService();
+
+        _catalog = new WarframeCatalog();
+        _ocr = new LocalOcrService();
+        _logWatcher = new EeLogWatcherService(_settings.EeLogPath, _catalog)
+        { TaskJournal = new MissionRunJournal(System.IO.Path.Combine(AppPaths.ConfigDir, "world-task-progress.json")) };
+        _detector = new WarframeDetector(_settings, _catalog, _logWatcher, _ocr);
+        _worldState = new WorldStateService(_settings);
+        _market = marketTask.GetAwaiter().GetResult();
+        _mastery = masteryTask.GetAwaiter().GetResult();
+        _riven = rivenTask.GetAwaiter().GetResult();
+
+        _toast = new OverlayToastWindow(_settings);
+        _inventory = new LocalInventoryService(_settings, _market, _mastery);
+        _visuals = new ItemVisualService();
+        _visuals.EnsureVisualIndexAsync();
+        _whisperAlert = new WhisperAlertService(_settings, _logWatcher, _toast);
+        _relicOverlayWindow = new RelicRewardOverlayWindow();
+        _relicOverlay = new RelicOverlayService(_settings, _logWatcher, _ocr, _market, _mastery, _inventory, _relicOverlayWindow);
+        _rivenOverlayWindow = new RivenOverlayWindow(_settings);
+        _rivenOverlay = new RivenOverlayService(_settings, _logWatcher, _ocr, _riven, _rivenOverlayWindow, _toast);
+        _miniBar = new MiniBarWindow();
+        _mainWindow = new MainWindow(
+            _settings, _catalog, _logWatcher, _detector,
+            _worldState, _market, _relicOverlay, _rivenOverlay, _dropCodex, _riven,
+            _mastery, _inventory, _visuals, _whisperAlert, _toast,
+            () => _ = TriggerScreenOcrAsync(),
+            RebindGlobalHotkeys);
+        _quickDropWindow = new QuickDropSearchWindow(_settings, _dropCodex, _market, _inventory, _visuals, item =>
+        {
+            _mainWindow.Show();
+            if (_mainWindow.WindowState == WindowState.Minimized)
+                _mainWindow.WindowState = WindowState.Normal;
+            _mainWindow.Activate();
+            _ = _mainWindow.OpenItemInRightMarketDrawerAsync(item, 1, null);
+        });
+
+        _mainWindow.OrderManager.StartWatches(_settings, () => _mainWindow.OrderManager.Connected ? _mainWindow.OrderManager.AccountName : _mastery.DisplayName,
+            alert => QueueNotice(() => (alert.Item.Selling ? _settings.NotifyMarketHigh : _settings.NotifyMarket) && _settings.MarketWatches.Contains(alert.Item), DateTime.UtcNow.AddMinutes(2), () =>
+            {
+                string title = alert.IsTargetHit
+                    ? (alert.Item.Selling ? "关注物品已到目标卖价" : "关注物品已到目标买价")
+                    : (alert.Item.Selling ? "关注物品有高价求购" : "关注物品出现低价");
+                string avgText = alert.SevenDayAverage is double avg ? $" · 七日均价 {avg:0.##}p" : "";
+                string detail = alert.IsTargetHit
+                    ? $"{alert.Item.Label}   当前 {alert.Offer.Platinum}p\n目标价 {(alert.Item.Selling ? "≥" : "≤")} {alert.ReferencePrice}p{avgText}"
+                    : $"{alert.Item.Label}   {alert.Offer.Platinum}p\n{(alert.Item.Selling ? "其他买家最高" : "其他卖家最低")} {alert.ReferencePrice}p{avgText}";
+                _toast.ShowResult(title, detail,
+                    860, 74, accentHex: alert.IsTargetHit ? "#4ADE80" : "#38BDF8", autoHideSeconds: 12, primaryActionLabel: "查看行情", onPrimaryAction: () =>
+                    {
+                        _mainWindow.Show(); _mainWindow.WindowState = WindowState.Normal; _mainWindow.Activate();
+                        _mainWindow.SwitchToTab(3); _mainWindow.OrderManager.OpenWatched(alert.Item);
+                    });
+            }));
+        _mainWindow.WorldPinsChanged += UpdateMiniBar;
+        ConfigureMiniBar();
+        SetupTrayIcon();
+        RegisterGlobalHotkeys();
+
+        _logWatcher.StateUpdated += () => Dispatcher.InvokeAsync(UpdateMiniBar);
+        _detector.StateChanged += () => Dispatcher.InvokeAsync(UpdateMiniBar);
+        _worldState.Updated += () => Dispatcher.InvokeAsync(UpdateMiniBar);
+        _worldState.WatchedFissureSpawned += f => Dispatcher.InvokeAsync(() =>
+            QueueNotice(() => _settings.NotifyFissure && WorldStateService.MatchesWatchFilter(f, _settings.FissureWatch), f.ExpiryUtc, () => _toast.ShowFissure(f)));
+        _worldState.WatchedBountySpawned += bounty => Dispatcher.InvokeAsync(() =>
+            QueueNotice(() => _settings.NotifyBounty && WorldStateService.MatchesBountyWatch(bounty, _settings.BountyWatch),
+                bounty.ExpiryUtc, () => _toast.ShowBounty(bounty)));
+
+        _logWatcher.Start(replayExistingTail: true);
+        _inventory.StartBackgroundMonitor();
+        _worldState.Start();
+        _ = OcrModelDownloader.EnsureModelsAsync();
+
+        _miniBarTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
+        _miniBarTimer.Tick += (_, _) => { UpdateMiniBar(); TickNotices(); _rivenOverlay.CheckForeground(); };
+        _miniBarTimer.Start();
+
+        _mainWindow.Show();
+        UpdateMiniBar();
+    }
+
+    private void ConfigureMiniBar()
+    {
+        double? savedLeft = _settings.MiniBarLeft == -1 ? null : _settings.MiniBarLeft;
+        double initialTop = _settings.MiniBarCenterX.HasValue || savedLeft.HasValue ? _settings.MiniBarTop : 12;
+        _miniBar.SetInitialPosition(_settings.MiniBarCenterX, savedLeft, initialTop);
+
+        _miniBar.PositionChanged += (center, top) =>
+        {
+            _settings.MiniBarCenterX = center;
+            _settings.MiniBarLeft = _miniBar.Left;
+            _settings.MiniBarTop = top;
+            AppPaths.SaveSettings(_settings);
+        };
+
+        _miniBar.RequestChat += () =>
+        {
+            if (_chat == null)
+            {
+                _chat = new ChatPhrasesWindow(_settings);
+                _chat.Closed += (_,_) => _chat = null;
+                _chat.Show();
+            }
+            if (_chat.WindowState == WindowState.Minimized) _chat.WindowState=WindowState.Normal;
+            _chat.Activate();
+        };
+        _miniBar.RequestToggleMainWindow += ToggleMainWindow;
+    }
+
+    private void ToggleMainWindow()
+    {
+        if (_mainWindow.IsVisible)
+        {
+            _mainWindow.Hide();
+        }
+        else
+        {
+            _mainWindow.Show();
+            if (_mainWindow.WindowState == WindowState.Minimized)
+                _mainWindow.WindowState = WindowState.Normal;
+            _mainWindow.Activate();
+        }
+    }
+
+    private void UpdateMiniBar()
+    {
+        if (!_settings.MiniBarEnabled || (_settings.MiniBarForegroundOnly && !WhisperAlertService.IsWarframeOrToolboxInForeground()))
+        {
+            if (_miniBar.IsVisible) _miniBar.Hide();
+            return;
+        }
+        bool wfRunning = false;
+        try { wfRunning = Process.GetProcessesByName("Warframe.x64").Length > 0; } catch { }
+
+        _miniBar.UpdateDisplay(
+            wfRunning || _logWatcher.CurrentScene != GameScene.Offline,
+            _logWatcher.FormatMiniBarScene(),
+            _worldState.GetMiniBarCycles());
+        if (!_miniBar.IsVisible) _miniBar.Show();
+    }
+
+    private void RegisterGlobalHotkeys()
+    {
+        var helper = new WindowInteropHelper(_miniBar);
+        helper.EnsureHandle();
+        _hotkeyHwndSource = HwndSource.FromHwnd(helper.Handle);
+        _hotkeyHwndSource?.AddHook(WndProc);
+
+        RebindGlobalHotkeys();
+    }
+
+    private bool RebindGlobalHotkeys()
+    {
+        if (_hotkeyHwndSource is not { Handle: var hwnd } || hwnd == IntPtr.Zero) return false;
+        var desired = new Dictionary<Shortcut,(uint Mods,uint Key)>();
+        foreach (var (shortcut,text) in new[]
+        {
+            (Shortcut.ScreenQuote,_settings.ScreenQuoteHotkey), (Shortcut.RivenQuote,_settings.RivenQuoteHotkey),
+            (Shortcut.Wiki,_settings.WikiHotkey), (Shortcut.MiniBar,_settings.MiniBarHotkey)
+        })
+        {
+            if (string.IsNullOrWhiteSpace(text)) continue;
+            if (!HotkeyHelper.TryParse(text,out var mods,out var key,out _) || desired.ContainsValue((mods,key))) return false;
+            desired.Add(shortcut,(mods,key));
+        }
+
+        var previous = _registeredKeys.ToArray();
+        foreach (var (shortcut,keys) in previous)
+        {
+            if (desired.TryGetValue(shortcut,out var next) && next==keys) continue;
+            UnregisterHotKey(hwnd,(int)shortcut);
+            _registeredKeys.Remove(shortcut);
+        }
+        var newlyBound = new List<Shortcut>();
+        foreach (var (shortcut,keys) in desired)
+        {
+            if (_registeredKeys.ContainsKey(shortcut)) continue;
+            if (!RegisterHotKey(hwnd,(int)shortcut,keys.Mods|0x4000,keys.Key))
+            {
+                foreach (var added in newlyBound)
+                {
+                    UnregisterHotKey(hwnd,(int)added);
+                    _registeredKeys.Remove(added);
+                }
+                foreach (var (old, prior) in previous)
+                    if (!_registeredKeys.ContainsKey(old) && RegisterHotKey(hwnd,(int)old,prior.Mods|0x4000,prior.Key))
+                        _registeredKeys.Add(old,prior);
+                return false;
+            }
+            _registeredKeys.Add(shortcut,keys);
+            newlyBound.Add(shortcut);
+        }
+        return true;
+    }
+
+    private IntPtr WndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
+    {
+        if (msg != WM_HOTKEY) return IntPtr.Zero;
+        switch ((Shortcut)wParam.ToInt32())
+        {
+            case Shortcut.ScreenQuote: _ = TriggerScreenOcrAsync(); break;
+            case Shortcut.RivenQuote: _ = TriggerScreenOcrAsync(rivenOnly: true); break;
+            case Shortcut.Wiki: _quickDropWindow.TogglePopup(); break;
+            case Shortcut.MiniBar: _mainWindow.SetMiniBarEnabled(!_settings.MiniBarEnabled); break;
+            default: return IntPtr.Zero;
+        }
+        handled = true;
+        return IntPtr.Zero;
+    }
+
+    private async Task TriggerScreenOcrAsync(bool rivenOnly = false)
+    {
+        if (_isSelectingScreen) return;
+        _isSelectingScreen = true;
+        try
+        {
+            var selWin = new ScreenSelectionWindow(rivenOnly);
+            selWin.ShowDialog();
+            if (!selWin.Confirmed) return;
+
+            await Task.Delay(80);
+            var rect = selWin.SelectedScreenRect;
+            using var screenshot = LocalOcrService.CaptureScreenRegion(rect);
+            var rawTexts = await Task.Run(() => ScreenTextOcr.Read(screenshot));
+            if (rawTexts.Count == 0)
+                rawTexts = (await _ocr.RecognizeBitmapAsync(screenshot)).Select(line => line.Text).ToArray();
+            if (rawTexts.Count == 0)
+            {
+                _toast.ShowResult("未识别到文字", "请尝试框选更清晰的物品名称或紫卡区域。", rect.Left, rect.Bottom + 8, null, "#EF4444", 5, selection: rect);
+                return;
+            }
+
+            var report = _riven.AnalyzeRivenLines(rawTexts);
+            bool purpleCard = !rivenOnly && RivenAnalyzerService.HasPurpleCardHeader(screenshot);
+            if (rivenOnly || purpleCard || RivenAnalyzerService.IsConfidentCard(report))
+            {
+                if (!RivenAnalyzerService.IsConfidentCard(report) || report!.UnrecognizedLines.Count > 0 || report.OverallGrade == "待核")
+                {
+                    var chinese = await _ocr.RecognizeBitmapAsync(screenshot);
+                    var english = await _ocr.RecognizeBitmapAsync(screenshot, preferEnglish:true);
+                    var alternate = _riven.AnalyzeRivenLines(chinese.Select(line => RivenAnalyzerService.ReadBilingualStatLine(line,english)))
+                        ?? _riven.AnalyzeRivenLines(english.Select(line => line.Text));
+                    if (RivenAnalyzerService.IsConfidentCard(alternate) &&
+                        (!RivenAnalyzerService.IsConfidentCard(report) ||
+                         alternate!.UnrecognizedLines.Count == 0 && alternate.OverallGrade != "待核"))
+                        report = alternate;
+                }
+                if (!RivenAnalyzerService.IsConfidentCard(report))
+                {
+                    _toast.ShowResult("请核对紫卡截图","框选整张紫卡，包括武器、词条与段位。",rect.Left,rect.Bottom+8,accentHex:"#A855F7");
+                    return;
+                }
+                await _rivenOverlay.ShowFromReportAsync(report!);
+            }
+            else
+            {
+                var matchedItems = new List<MarketItemEntry>();
+                foreach (var line in rawTexts)
+                {
+                    var m = _market.MatchFromOcrText(line);
+                    if (m != null && matchedItems.All(x => x.Slug != m.Slug))
+                        matchedItems.Add(m);
+                }
+                if (matchedItems.Count == 0 && rawTexts.Count > 1)
+                {
+                    var joined = _market.MatchFromOcrText(string.Join(" ", rawTexts));
+                    if (joined != null) matchedItems.Add(joined);
+                }
+
+                if (matchedItems.Count == 0)
+                {
+                    _toast.ShowResult("未匹配到可交易物品", $"OCR 读出：{string.Join(" | ", rawTexts)}", rect.Left, rect.Bottom + 8, null, "#F59E0B", 6, selection: rect);
+                    return;
+                }
+
+                var quotes = new List<(string Label, MarketItemEntry Item, MarketPriceResult? Price)>();
+                string? firstWhisper = null;
+                foreach (var it in matchedItems.Take(4))
+                {
+                    var price = await _market.FetchTopPriceAsync(it);
+                    string details = _inventory.GetScreenQuoteDetails(it);
+                    var stockAndMastery = details.Length == 0 ? "" : $" [{details}]";
+                    if (price is { LowestPlatinum: > 0 })
+                        firstWhisper ??= price.TopOrders.FirstOrDefault()?.WhisperCommand;
+                    var hot = price is { LowestPlatinum: >= 25 } ? "🔥 " : "";
+                    quotes.Add(($"{hot}{it.NameZh}{stockAndMastery}", it, price));
+                }
+                _toast.ShowScreenQuotes(quotes, rect, firstWhisper);
+                _mainWindow.RememberScreenQuote(quotes[0].Item, quotes[0].Price);
+            }
+        }
+        finally
+        {
+            _isSelectingScreen = false;
+        }
+    }
+
+    private readonly Queue<(Func<bool> Enabled, DateTime Until, Action Show)> _notices = new();
+    private readonly HashSet<string> _taskNotified = [];
+    private long _noticeMinute = -1;
+
+    private void QueueNotice(Func<bool> enabled, DateTime until, Action show)
+    {
+        if (enabled()) _notices.Enqueue((enabled,until,show));
+    }
+
+    private void TickNotices()
+    {
+        var now = DateTime.UtcNow;
+        long minute = now.Ticks / TimeSpan.TicksPerMinute;
+        if (_noticeMinute != minute && _worldState.Recommended.Count > 0)
+        {
+            _noticeMinute = minute;
+            var active = new HashSet<string>();
+            foreach (var row in _worldState.Recommended.SelectMany(section => section.Rows))
+            {
+                if (row.End<=now) continue;
+                string title;
+                string message;
+                Func<bool> enabled;
+                DateTime until=row.End;
+                if (row.Mode=="invasion" && row.Start<=now)
+                {
+                    title="关注的入侵奖励";
+                    message=string.Join("、",row.Rewards);
+                    enabled=()=>_settings.NotifyInvasion && row.RewardKinds.Any(_settings.InvasionRewards.Contains)
+                        && _worldState.Recommended.Any(section=>section.Rows.Any(r=>r.Key==row.Key));
+                }
+                else if (row.Mode=="arbitration")
+                {
+                    bool starting=row.Start>now;
+                    until=starting ? row.Start : row.End;
+                    if ((until-now).TotalMinutes>10) continue;
+                    title=starting ? "高价值仲裁即将开始" : "高价值仲裁即将结束";
+                    message=$"{row.Tier} 级　·　{until.ToLocalTime():HH:mm} {(starting?"开始":"结束")}";
+                    enabled=()=>starting ? _settings.NotifyArbStart : _settings.NotifyArbEnd;
+                }
+                else continue;
+                string key=row.Key+title;
+                active.Add(key);
+                if (enabled() && _taskNotified.Add(key))
+                    QueueNotice(enabled,until,()=>_toast.ShowResult(title,row.Title+"\n"+message,880,70,accentHex:"#E5B85C"));
+            }
+            _taskNotified.IntersectWith(active);
+        }
+        while (!_toast.IsVisible && _notices.TryDequeue(out var notice))
+            if (now < notice.Until && notice.Enabled())
+            {
+                notice.Show();
+                NotificationSound.Play(_settings.NotificationVolume);
+            }
+    }
+
+    private sealed class TrayColors : Forms.ProfessionalColorTable
+    {
+        public override Color ToolStripDropDownBackground => Color.FromArgb(32,39,53);
+        public override Color ImageMarginGradientBegin => ToolStripDropDownBackground;
+        public override Color ImageMarginGradientMiddle => ToolStripDropDownBackground;
+        public override Color ImageMarginGradientEnd => ToolStripDropDownBackground;
+        public override Color MenuItemSelected => Color.FromArgb(74,48,94);
+        public override Color MenuItemBorder => Color.FromArgb(136,117,180);
+        public override Color MenuBorder => Color.FromArgb(74,82,102);
+        public override Color SeparatorDark => MenuBorder;
+        public override Color SeparatorLight => ToolStripDropDownBackground;
+        public override Color CheckBackground => MenuItemSelected;
+    }
+
+    private sealed class TrayRenderer() : Forms.ToolStripProfessionalRenderer(new TrayColors())
+    {
+        protected override void OnRenderMenuItemBackground(Forms.ToolStripItemRenderEventArgs e)
+        {
+            if (!e.Item.Selected || !e.Item.Enabled) { base.OnRenderMenuItemBackground(e); return; }
+            var bounds = new Rectangle(2,1,e.Item.Width-4,e.Item.Height-2);
+            using var fill = new SolidBrush(ColorTable.MenuItemSelected);
+            e.Graphics.FillRectangle(fill,bounds);
+            using var accent = new SolidBrush(Color.FromArgb(186,148,218));
+            e.Graphics.FillRectangle(accent,bounds.X,bounds.Y,3,bounds.Height);
+        }
+
+        protected override void OnRenderItemText(Forms.ToolStripItemTextRenderEventArgs e)
+        {
+            if (e.Item.Selected && e.Item.Enabled) e.TextColor=Color.White;
+            base.OnRenderItemText(e);
+        }
+    }
+
+    private void SetupTrayIcon()
+    {
+        using var stream = GetResourceStream(new Uri("pack://application:,,,/WfToolbox;component/Assets/WT.ico")).Stream;
+        using var icon = new System.Drawing.Icon(stream);
+        var menu = new Forms.ContextMenuStrip { Renderer=new TrayRenderer() { RoundedEdges=false },
+            BackColor=Color.FromArgb(32,39,53), ForeColor=Color.WhiteSmoke, ShowImageMargin=true };
+        var startup = new Forms.ToolStripMenuItem("开机启动");
+        startup.Click += (_,_) =>
+        {
+            try
+            {
+                LoginStartup.SetEnabled(!startup.Checked);
+            }
+            catch (Exception ex) when (ex is COMException or UnauthorizedAccessException or System.Security.SecurityException)
+            { System.Windows.MessageBox.Show("开机启动设置未保存："+ex.Message,"WfToolbox"); }
+        };
+        menu.Opening += (_,_) =>
+        {
+            try { startup.Checked=LoginStartup.IsEnabled(); startup.Enabled=true; }
+            catch (Exception ex) when (ex is COMException or UnauthorizedAccessException)
+            { startup.Enabled=false; startup.ToolTipText=ex.Message; }
+        };
+        menu.Items.Add("打开主控制面板", null, (_, _) => Dispatcher.Invoke(ToggleMainWindow));
+        menu.Items.Add("查物品掉落出处", null, (_, _) => Dispatcher.Invoke(() => _quickDropWindow.TogglePopup()));
+        menu.Items.Add("框选物品或紫卡", null, (_, _) => Dispatcher.Invoke(() => _ = TriggerScreenOcrAsync()));
+        menu.Items.Add("显示/隐藏顶部迷你悬浮条", null, (_, _) => Dispatcher.Invoke(() =>
+        {
+            _mainWindow.SetMiniBarEnabled(!_settings.MiniBarEnabled);
+        }));
+        menu.Items.Add(new Forms.ToolStripSeparator());
+        menu.Items.Add(startup);
+        menu.Items.Add("退出 WfToolbox", null, (_, _) => Dispatcher.Invoke(ExitApplication));
+
+        _trayIcon = new Forms.NotifyIcon
+        {
+            Icon = (System.Drawing.Icon)icon.Clone(),
+            Text = $"WfToolbox {AppPaths.AppVersion} · 星际战甲工具箱",
+            ContextMenuStrip = menu,
+            Visible = true
+        };
+        _trayIcon.DoubleClick += (_, _) => Dispatcher.Invoke(ToggleMainWindow);
+    }
+
+    private void ExitApplication()
+    {
+        _mainWindow.StopInventoryQuotes();
+        _mainWindow.OrderManager.StopWatches();
+        _mainWindow.OrderManager.StopPresence();
+        try
+        {
+            if (_miniBar != null)
+            {
+                var h = new WindowInteropHelper(_miniBar).Handle;
+                if (h != IntPtr.Zero)
+                {
+                    foreach (var shortcut in _registeredKeys.Keys) UnregisterHotKey(h,(int)shortcut);
+                }
+            }
+        }
+        catch { }
+
+        _miniBarTimer?.Stop();
+        if (_trayIcon != null)
+        {
+            _trayIcon.Visible = false;
+            _trayIcon.Dispose();
+        }
+        _inventory?.Dispose();
+        _worldState?.Dispose();
+        _logWatcher?.Dispose();
+        AppPaths.SaveSettings(_settings);
+        Shutdown();
+    }
+}
