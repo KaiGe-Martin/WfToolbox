@@ -1,0 +1,137 @@
+using System.Text.Json;
+using WfToolbox.App.Models;
+using WfToolbox.App.Services;
+using WfToolbox.App.Views;
+using Xunit;
+
+namespace WfToolbox.Tests;
+
+public class BountyWatchTests
+{
+    [Fact]
+    public void ZarimanExterminateMatchesOnlyTierFiveAndAlertsOncePerRotation()
+    {
+        var settings = AppSettings.CreateDefault();
+        settings.BountyWatch.MissionTypes = ["歼灭"];
+        settings.BountyWatch.Regions = ["ZarimanSyndicate"];
+        using var world = new WorldStateService(settings);
+        var now = DateTime.UtcNow;
+        var first = now.AddMinutes(24);
+        var second = now.AddMinutes(45);
+        var notices = new List<BountyJobItem>();
+        world.WatchedBountySpawned += notices.Add;
+
+        string HubBounties(DateTime expiry) => JsonSerializer.Serialize(new
+        {
+            expiry = new DateTimeOffset(expiry).ToUnixTimeMilliseconds(),
+            bounties = new
+            {
+                // Unknown or omitted nodes must not move other bounties into a different tier.
+                ZarimanSyndicate = new[]
+                {
+                    new { node = "SolNode232" }, new { node = "unknown" }, new { node = "" },
+                    new { node = "SolNode231" }, new { node = "SolNode231" }
+                },
+                EntratiLabSyndicate = new[]
+                {
+                    new { node = "SolNode715" }, new { node = "SolNode717" }, new { node = "SolNode718" },
+                    new { node = "SolNode719" }, new { node = "SolNode716" }
+                }
+            }
+        });
+
+        world.ParseOfficialWorldState("{}", HubBounties(first));
+        Assert.Empty(notices);
+        Assert.DoesNotContain(MainWindow.BuildWorldSidebar(world, settings, now).Groups, group => group.Title == "关注的赏金");
+
+        settings.BountyWatch.Tiers = ["5"];
+        var active = MainWindow.BuildWorldSidebar(world, settings, now);
+        var group = Assert.Single(active.Groups, g => g.Title == "关注的赏金");
+        var row = Assert.IsType<WorldSidebarRow>(Assert.Single(group.Rows));
+        Assert.Contains("歼灭", row.Title);
+        Assert.Equal("扎里曼号 · 等级 5", row.Detail);
+        Assert.True((first - row.Clock!.End).Duration() < TimeSpan.FromMilliseconds(1));
+
+        world.ParseOfficialWorldState("{}", HubBounties(first));
+        Assert.Empty(notices);
+        world.ParseOfficialWorldState("{}", HubBounties(second));
+        world.ParseOfficialWorldState("{}", "{");
+        world.ParseOfficialWorldState("{}", HubBounties(second));
+        var matching = Assert.Single(notices);
+        Assert.Equal(("ZarimanSyndicate", "歼灭", "5"), (matching.RegionKey, matching.MissionTypeZh, matching.TierKey));
+        Assert.DoesNotContain(MainWindow.BuildWorldSidebar(world, settings, second.AddSeconds(1)).Groups, item => item.Title == "关注的赏金");
+    }
+
+    [Theory]
+    [InlineData("ZarimanSyndicate", "5", "歼灭", true)]
+    [InlineData("ZarimanSyndicate", "6", "歼灭", false)]
+    [InlineData("EntratiLabSyndicate", "5", "中断", true)]
+    [InlineData("EntratiLabSyndicate", "steel", "歼灭", false)]
+    [InlineData("HexSyndicate", "6", "刺杀", true)]
+    [InlineData("HexSyndicate", "7", "刺杀", false)]
+    [InlineData("HexSyndicate", "7", "传承种收割", true)]
+    [InlineData("HexSyndicate", "7", "防御", false)]
+    [InlineData("CetusSyndicate", "narmer", "歼灭", true)]
+    [InlineData("SolarisSyndicate", "narmer", "挖掘", true)]
+    [InlineData("CetusSyndicate", "narmer", "挖掘", false)]
+    [InlineData("EntratiSyndicate", "narmer", "歼灭", false)]
+    [InlineData("CetusSyndicate", "steel", "歼灭", true)]
+    [InlineData("EntratiSyndicate", "3", "挖掘", true)]
+    [InlineData("EntratiSyndicate", "3", "刺杀", false)]
+    [InlineData("EntratiSyndicate", "3", "隔离库", true)]
+    [InlineData("EntratiSyndicate", "4", "隔离库", false)]
+    public void RuleRequiresAValidMapTierAndMissionType(string map, string tier, string type, bool supported)
+    {
+        Assert.Equal(supported, WorldStateService.BountyCanOccur(map, tier, type));
+        var watch = new BountyWatchFilter { Regions = [map], Tiers = [tier], MissionTypes = [type] };
+        Assert.Equal(supported, WorldStateService.CanSelectBountyTier(tier, watch));
+        var candidate = new BountyJobItem { RegionKey = map, TierKey = tier, MissionTypeZh = type };
+        Assert.Equal(supported, WorldStateService.MatchesBountyWatch(candidate, watch));
+    }
+
+    [Fact]
+    public void MixedChoicesKeepValidCombinationsWithoutMatchingInvalidCrossPairs()
+    {
+        var filter = new BountyWatchFilter
+        {
+            Regions = ["CetusSyndicate", "HexSyndicate"],
+            Tiers = ["narmer", "7"],
+            MissionTypes = ["歼灭", "刺杀"]
+        };
+
+        Assert.True(WorldStateService.CanSelectBountyTier("narmer", filter));
+        Assert.True(WorldStateService.CanSelectBountyTier("7", filter));
+        Assert.True(WorldStateService.MatchesBountyWatch(new() { RegionKey = "CetusSyndicate", TierKey = "narmer", MissionTypeZh = "刺杀" }, filter));
+        Assert.True(WorldStateService.MatchesBountyWatch(new() { RegionKey = "HexSyndicate", TierKey = "7", MissionTypeZh = "歼灭" }, filter));
+        Assert.False(WorldStateService.MatchesBountyWatch(new() { RegionKey = "HexSyndicate", TierKey = "7", MissionTypeZh = "刺杀" }, filter));
+        Assert.False(WorldStateService.MatchesBountyWatch(new() { RegionKey = "HexSyndicate", TierKey = "narmer", MissionTypeZh = "歼灭" }, filter));
+    }
+
+    [Fact]
+    public void LandscapeTierUsesTheBountyBoardDifficultyAndKeepsSpecialBountiesSeparate()
+    {
+        using var world = new WorldStateService(AppSettings.CreateDefault());
+        var now = DateTime.UtcNow;
+        object Stamp(DateTime time) => new Dictionary<string, object>
+        {
+            ["$date"] = new Dictionary<string, string> { ["$numberLong"] = new DateTimeOffset(time).ToUnixTimeMilliseconds().ToString() }
+        };
+        world.ParseOfficialWorldState(JsonSerializer.Serialize(new
+        {
+            SyndicateMissions = new[] { new
+            {
+                Tag = "EntratiSyndicate", Activation = Stamp(now.AddHours(-1)), Expiry = Stamp(now.AddHours(1)),
+                Jobs = new[]
+                {
+                    new { jobType = "DeimosPurifyBounty", minEnemyLevel = 100, maxEnemyLevel = 100, isVault = false },
+                    new { jobType = "DeimosKeyPiecesBounty", minEnemyLevel = 15, maxEnemyLevel = 25, isVault = false },
+                    new { jobType = "DeimosEndlessPurifyBounty", minEnemyLevel = 25, maxEnemyLevel = 30, isVault = false },
+                    new { jobType = "", minEnemyLevel = 30, maxEnemyLevel = 40, isVault = true }
+                }
+            } }
+        }));
+        Assert.Equal(new[] { "steel", "2", "3", "1" }, world.Bounties.Select(b => b.TierKey));
+        Assert.Equal(new[] { "净化", "资源回收", "净化", "隔离库" }, world.Bounties.Select(b => b.MissionTypeZh));
+        Assert.Equal("魔胎之境 · 等级 2 · Lv.15–25", world.Bounties[1].WatchDetail);
+    }
+}

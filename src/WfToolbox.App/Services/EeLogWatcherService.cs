@@ -1,0 +1,557 @@
+using System.IO;
+using System.Text;
+using System.Text.RegularExpressions;
+
+namespace WfToolbox.App.Services;
+
+public enum GameScene
+{
+    Offline,
+    Orbiter,
+    Hub,
+    InMission
+}
+
+public class LogDetectionEvent
+{
+    public DateTime Timestamp { get; init; } = DateTime.Now;
+    public string Kind { get; init; } = "";
+    public string Detail { get; init; } = "";
+    public string? FolderCode { get; init; }
+    public string? VariantCode { get; init; }
+    public string? CustomHud { get; init; }
+}
+
+/// <summary>
+/// 无锁增量读取 %LOCALAPPDATA%\Warframe\EE.log（绝不与 WFInfo 争抢 DBWIN_BUFFER）
+/// </summary>
+public class EeLogWatcherService : IDisposable
+{
+    private static readonly Dictionary<string, string> MissionTypeNames = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["MT_SURVIVAL"] = "生存",
+        ["MT_EXTERMINATION"] = "歼灭",
+        ["MT_CAPTURE"] = "捕获",
+        ["MT_DEFENSE"] = "防御",
+        ["MT_MOBILE_DEFENSE"] = "移动防御",
+        ["MT_SABOTAGE"] = "破坏",
+        ["MT_RESCUE"] = "救援",
+        ["MT_INTEL"] = "间谍",
+        ["MT_ASSASSINATION"] = "刺杀",
+        ["MT_EXCAVATE"] = "挖掘",
+        ["MT_TERRITORY"] = "拦截",
+        ["MT_ARTIFACT"] = "中断",
+        ["MT_VOID_CASCADE"] = "虚空级联",
+        ["MT_CORRUPTION"] = "虚空洪流",
+        ["MT_ARMAGEDDON"] = "虚空覆涌",
+        ["MT_ALCHEMY"] = "元素转换",
+        ["MT_LANDSCAPE"] = "开放世界",
+        ["MT_ENDLESS_EXTERMINATION"] = "圣殿突袭",
+        ["MT_ARENA"] = "竞技场"
+    };
+
+    private static readonly Regex RxLoggedIn = new(@"^(?:[\d.]+ )?Sys \[Info\]: Logged in (.+)$", RegexOptions.Compiled);
+    private static readonly Regex RxMissionName = new(@"ThemedSquadOverlay\.lua: Mission name:\s*(.+)$", RegexOptions.Compiled);
+    private static readonly Regex RxMissionType = new(@"SyncAutoPopulatedConsumables for mission (\S+) with location (\S+)", RegexOptions.Compiled);
+    private static readonly Regex RxConnectedLevel = new(@"===\[\s*Game successfully connected to:\s*(\S+)\s*\]===", RegexOptions.Compiled);
+    private static readonly Regex RxCustomHud = new(@"Created /Lotus/Interface/PowerSuitCustomHuds/([A-Za-z0-9_]+)\.swf", RegexOptions.Compiled);
+    private static readonly Regex RxWhisperTab = new(@"ChatRedux\.lua:\s*ChatRedux::AddTab:\s*Adding tab with channel name:\s*F(.+?)\s+to index\s+\d+", RegexOptions.Compiled);
+
+    private readonly string _logPath;
+    private System.Threading.Timer? _tailTimer;
+    private long _lastOffset;
+    private readonly WarframeCatalog _catalog;
+    private int _reading;
+    private readonly LocalAvatarLoadout _localLoadout;
+    private bool _restoring;
+    private LogDetectionEvent? _restoredSuit;
+    private LogDetectionEvent? _restoredScene;
+    internal bool IsArsenalOpen => _localLoadout.ArsenalOpen;
+    internal string? ConfirmedWarframeFamily => _localLoadout.ConfirmedFolder;
+    internal WarframeInfo? LastConfirmedWarframe => _localLoadout.LastConfirmedWarframe;
+
+    public string PlayerName { get; private set; } = "";
+    public GameScene CurrentScene { get; private set; } = GameScene.Offline;
+    public string CurrentMissionName { get; private set; } = "";
+    public string CurrentMissionType { get; private set; } = "";
+    public string CurrentNodeCode { get; private set; } = "";
+    public string CurrentLevelPath { get; private set; } = "";
+    public bool IsSteelPath { get; private set; }
+    public bool IsRelicRewardOpen { get; private set; }
+    public bool IsRivenRerollScreenOpen { get; private set; }
+    private volatile bool _isModStationOpen;
+    public bool IsModStationOpen => _isModStationOpen;
+    private bool _pendingRivenCycleDialog;
+    private readonly HashSet<string> _relicRewardPlayers = new(StringComparer.Ordinal);
+    internal int RelicRewardCount { get; private set; }
+
+    public event Action<LogDetectionEvent>? DetectionRaised;
+    public MissionRunJournal? TaskJournal { get; init; }
+    public event Action? StateUpdated;
+
+    public EeLogWatcherService(string logPath, WarframeCatalog? catalog = null)
+    {
+        _logPath = logPath;
+        _catalog = catalog ?? new WarframeCatalog();
+        _localLoadout = new LocalAvatarLoadout(_catalog);
+    }
+
+    public void Start(bool replayExistingTail = true)
+    {
+        if (replayExistingTail && File.Exists(_logPath))
+        {
+            ReadIncremental(initialReplay: true);
+        }
+        _tailTimer = new System.Threading.Timer(_ => ReadIncremental(false), null, 350, 350);
+    }
+
+    private void ReadIncremental(bool initialReplay)
+    {
+        if (!File.Exists(_logPath) || Interlocked.Exchange(ref _reading, 1) != 0) return;
+        try
+        {
+            using var fs = new FileStream(_logPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            if (fs.Length < _lastOffset)
+            {
+                // 游戏重新启动覆盖了 EE.log，自动复位状态并从头读取
+                ResetStateForRestart();
+                _lastOffset = 0;
+            }
+
+            if (fs.Length == _lastOffset) return;
+
+            fs.Seek(_lastOffset, SeekOrigin.Begin);
+            _restoring = initialReplay;
+            // 只推进到完整换行。跨轮询拆开的 UTF-8 玩家名与半行留到下次一起解码。
+            var bytes = new byte[65536];
+            using var unfinished = new MemoryStream();
+            int count;
+            while ((count = fs.Read(bytes, 0, bytes.Length)) > 0)
+            {
+                int start = 0;
+                for (int i = 0; i < count; i++)
+                {
+                    if (bytes[i] != (byte)'\n') continue;
+                    string line;
+                    if (unfinished.Length == 0)
+                        line = Encoding.UTF8.GetString(bytes, start, i - start);
+                    else
+                    {
+                        unfinished.Write(bytes, start, i - start);
+                        line = Encoding.UTF8.GetString(unfinished.GetBuffer(), 0, (int)unfinished.Length);
+                        unfinished.SetLength(0);
+                    }
+                    ProcessLine(line.TrimEnd('\r'), isReplay: initialReplay);
+                    start = i + 1;
+                }
+                unfinished.Write(bytes, start, count - start);
+                _lastOffset = fs.Position - unfinished.Length;
+            }
+            if (initialReplay)
+            {
+                _restoring = false;
+                if (_restoredSuit != null) Raise(_restoredSuit);
+                if (_restoredScene != null) Raise(_restoredScene);
+                NotifyState();
+            }
+        }
+        catch
+        {
+            // 忽略文件切换瞬间的共享异常
+        }
+        finally { _restoring = false; Volatile.Write(ref _reading, 0); }
+    }
+
+    private void ResetStateForRestart()
+    {
+        TaskJournal?.ResetSession();
+        ResetLocalAvatar();
+        PlayerName = "";
+        _restoredScene = _restoredSuit = null;
+        CurrentScene = GameScene.Offline;
+        CurrentMissionName = "";
+        CurrentMissionType = "";
+        CurrentNodeCode = "";
+        CurrentLevelPath = "";
+        IsSteelPath = false;
+        IsRelicRewardOpen = false;
+        RelicRewardCount = 0;
+        _relicRewardPlayers.Clear();
+        IsRivenRerollScreenOpen = false;
+        _isModStationOpen = false;
+        _pendingRivenCycleDialog = false;
+        NotifyState();
+    }
+
+    public void ProcessLine(string line, bool isReplay = false)
+    {
+        if (string.IsNullOrWhiteSpace(line)) return;
+        TaskJournal?.Observe(line, PlayerName, isReplay);
+        if (line.Contains("DiegeticArtifactCards.lua: DBG: HudVis 1", StringComparison.Ordinal) ||
+            line.Contains("Sys [Info]: Created /Lotus/Interface/DiegeticArtifactCards.swf", StringComparison.Ordinal) ||
+            line.Contains("Sys [Info]: Created /Lotus/Interface/OmegaRerollSelection.swf", StringComparison.Ordinal))
+        {
+            _isModStationOpen = true;
+        }
+        else if (line.Contains("DiegeticArtifactCards.lua: DBG: HudVis 0", StringComparison.Ordinal))
+        {
+            bool hadModStation = _isModStationOpen || IsRivenRerollScreenOpen;
+            _isModStationOpen = false;
+            IsRivenRerollScreenOpen = _pendingRivenCycleDialog = false;
+            if (!isReplay && hadModStation)
+                Raise(new LogDetectionEvent { Kind = "RivenRerollClosed", Detail = "关闭 MOD 仓库" });
+            return;
+        }
+
+        // 0. 实时私聊会话标签创建监听（启动回放历史日志时不触发提醒）
+        if (!isReplay && line.Contains("ChatRedux::AddTab: Adding tab with channel name: F", StringComparison.Ordinal))
+        {
+            var mWhisper = RxWhisperTab.Match(line);
+            if (mWhisper.Success)
+            {
+                var rawSender = mWhisper.Groups[1].Value;
+                var cleanSender = new string(rawSender.Where(c => c < '\uE000' || c > '\uF8FF').ToArray()).Trim();
+                if (!string.IsNullOrEmpty(cleanSender))
+                {
+                    Raise(new LogDetectionEvent
+                    {
+                        Kind = "WhisperTabAdded",
+                        Detail = cleanSender
+                    });
+                }
+                return;
+            }
+        }
+
+        // 1. 登录玩家识别
+        var mLogin = RxLoggedIn.Match(line);
+        if (mLogin.Success)
+        {
+            ResetLocalAvatar();
+            _restoredSuit = null;
+            PlayerName = LocalAvatarLoadout.PlayerKey(mLogin.Groups[1].Value);
+            NotifyState();
+            return;
+        }
+
+        var confirmedFamily = _localLoadout.ConfirmedFolder;
+        if (_localLoadout.Read(line, PlayerName) is { } ownedSuit)
+        {
+            Raise(ownedSuit);
+            return;
+        }
+        if (confirmedFamily != null && _localLoadout.ConfirmedFolder == null)
+            Raise(new LogDetectionEvent { Kind = "LocalAvatarSuitPending" });
+        // 3. 任务显示名称与钢铁之路识别
+        var mMission = RxMissionName.Match(line);
+        if (mMission.Success)
+        {
+            CurrentMissionName = mMission.Groups[1].Value.Trim();
+            IsSteelPath = CurrentMissionName.Contains("钢铁之路", StringComparison.OrdinalIgnoreCase) ||
+                          CurrentMissionName.Contains("Steel Path", StringComparison.OrdinalIgnoreCase);
+            NotifyState();
+            return;
+        }
+
+        if (line.Contains("_Hard\"", StringComparison.Ordinal))
+        {
+            IsSteelPath = true;
+        }
+
+        // 4. 精确任务类型识别
+        var mType = RxMissionType.Match(line);
+        if (mType.Success)
+        {
+            var rawType = mType.Groups[1].Value;
+            CurrentNodeCode = mType.Groups[2].Value;
+            CurrentMissionType = MissionTypeNames.TryGetValue(rawType, out var zh) ? zh : rawType;
+            NotifyState();
+            return;
+        }
+
+        // 5. 地图连接完成 -> 场景切换（飞船 / 主城 / 战斗任务中）
+        var mConn = RxConnectedLevel.Match(line);
+        if (mConn.Success)
+        {
+            if (_isModStationOpen)
+            {
+                _isModStationOpen = false;
+                IsRivenRerollScreenOpen = _pendingRivenCycleDialog = false;
+                if (!isReplay)
+                    Raise(new LogDetectionEvent { Kind = "RivenRerollClosed", Detail = "地图切换，关闭 MOD 仓库" });
+            }
+            var level = mConn.Groups[1].Value;
+            CurrentLevelPath = level;
+            var prevScene = CurrentScene;
+            var hadRelicReward = IsRelicRewardOpen;
+            IsRelicRewardOpen = false;
+
+            if (level.Contains("TNWDrifterCampMain", StringComparison.OrdinalIgnoreCase) ||
+                level.Contains("Liset", StringComparison.OrdinalIgnoreCase) ||
+                level.Contains("Orbiter", StringComparison.OrdinalIgnoreCase))
+            {
+                CurrentScene = GameScene.Orbiter;
+                CurrentMissionName = "";
+                CurrentMissionType = "";
+                IsSteelPath = false;
+            }
+            else if (level.Contains("Hub", StringComparison.OrdinalIgnoreCase) ||
+                     level.Contains("Relay", StringComparison.OrdinalIgnoreCase) ||
+                     level.Contains("Dojo", StringComparison.OrdinalIgnoreCase))
+            {
+                CurrentScene = GameScene.Hub;
+            }
+            else
+            {
+                CurrentScene = GameScene.InMission;
+            }
+
+            Raise(new LogDetectionEvent
+            {
+                Kind = CurrentScene == GameScene.InMission ? "EnteredMission" : "EnteredSafeZone",
+                Detail = $"地图加载完成：{CurrentScene} ({ (string.IsNullOrEmpty(CurrentMissionName) ? Path.GetFileName(level) : CurrentMissionName) })"
+            });
+
+            if (prevScene != CurrentScene || hadRelicReward)
+                NotifyState();
+            return;
+        }
+
+        // 6. 航道星舰的本人角色使用通用飞行控制器，出生时用本地专属 HUD 补足战甲系列。
+        var mHud = RxCustomHud.Match(line);
+        if (mHud.Success)
+        {
+            var hudName = mHud.Groups[1].Value;
+            var localHud = _catalog.ResolveFromCustomHud(hudName);
+            if (localHud != null && _localLoadout.ConfirmSpaceHud(hudName, localHud) is { } spaceSuit)
+            {
+                Raise(spaceSuit);
+                return;
+            }
+
+            if (localHud != null && (ConfirmedWarframeFamily == null || ConfirmedWarframeFamily == localHud.FolderCode))
+            {
+                Raise(new LogDetectionEvent
+                {
+                    Kind = "CustomHudSuit",
+                    CustomHud = hudName, FolderCode = localHud.FolderCode,
+                    Detail = $"本地专属 HUD 创建：{hudName}"
+                });
+            }
+            return;
+        }
+
+        // 7. 军械库界面事件。加载技能、强化卡或兼容表情不能确认已装备战甲。
+        if (!isReplay && line.Contains("LoadOutRedux.lua: Background::ScreenOpened(screenName=LoadOut)", StringComparison.Ordinal))
+        {
+            Raise(new LogDetectionEvent { Kind = "ArsenalOpened", Detail = "打开军械库界面" });
+            return;
+        }
+
+        // 8. 虚空裂隙选核桃阶段追踪
+        if (!isReplay && ((line.Contains("\"descText\"", StringComparison.Ordinal) &&
+                           line.Contains(" Fissure\"", StringComparison.Ordinal)) ||
+                          line.EndsWith("Received Transmission: /Lotus/Sounds/Dialog/VoidRelics/DVRCFissureFoundLotus", StringComparison.Ordinal)))
+        {
+            Raise(new LogDetectionEvent { Kind = "FissureStarted" });
+            return;
+        }
+
+        if (line.EndsWith("Created /Lotus/Interface/ProjectionRewardChoice.swf", StringComparison.Ordinal))
+        {
+            var wasOpen = IsRelicRewardOpen;
+            IsRelicRewardOpen = false;
+            RelicRewardCount = 0;
+            _relicRewardPlayers.Clear();
+            if (wasOpen) NotifyState();
+            if (!isReplay) Raise(new LogDetectionEvent { Kind = "RelicRewardPreparing" });
+            return;
+        }
+
+        const string clientReward = "VoidProjections: Client got reward info from ";
+        int rewardPlayer = line.IndexOf(clientReward, StringComparison.Ordinal);
+        if (rewardPlayer >= 0)
+        {
+            _relicRewardPlayers.Add(line[(rewardPlayer + clientReward.Length)..].Trim());
+            return;
+        }
+
+        if (line.EndsWith("VoidProjections: Client has reward info for all players now", StringComparison.Ordinal))
+        {
+            RelicRewardCount = _relicRewardPlayers.Count is >= 1 and <= 4 ? _relicRewardPlayers.Count : 0;
+            return;
+        }
+
+        if (line.Contains("ProjectionRewardChoice.lua:", StringComparison.Ordinal))
+        {
+            if (line.EndsWith("Got rewards", StringComparison.Ordinal) ||
+                line.EndsWith("Pause countdown done", StringComparison.Ordinal))
+            {
+                if (!IsRelicRewardOpen)
+                {
+                    IsRelicRewardOpen = true;
+                    NotifyState();
+                }
+                return;
+            }
+            if (line.EndsWith("Selection countdown done", StringComparison.Ordinal) ||
+                line.EndsWith("Relic reward screen shut down", StringComparison.Ordinal))
+            {
+                IsRelicRewardOpen = false;
+                NotifyState();
+                return;
+            }
+        }
+
+        if (line.EndsWith("Destroyed /Lotus/Interface/ProjectionRewardChoice.swf", StringComparison.Ordinal))
+        {
+            IsRelicRewardOpen = false;
+            NotifyState();
+            return;
+        }
+
+        // 8.5 游戏内紫卡查看与洗紫卡（Kuva 循环）状态机（中英文客户端完全通用）
+        if (!isReplay)
+        {
+            if (line.Contains("ThemedDetailedPurchaseDialog.lua: PopulateInfo->/Lotus/StoreItems/Upgrades/Mods/Randomized/", StringComparison.Ordinal))
+            {
+                Raise(new LogDetectionEvent { Kind = "ChatRivenOpened", Detail = "打开聊天栏或详情页裂罅紫卡预览" });
+                return;
+            }
+
+            if (line.Contains("ThemedDetailedPurchaseDialog.lua: DBG: HudVis 0", StringComparison.Ordinal))
+            {
+                Raise(new LogDetectionEvent { Kind = "ChatRivenClosed", Detail = "关闭裂罅紫卡预览界面" });
+                return;
+            }
+
+            bool newRerollScreen = line.Contains("Sys [Info]: Created /Lotus/Interface/OmegaRerollSelection.swf", StringComparison.Ordinal);
+            if (newRerollScreen ||
+                line.Contains("OmegaRerollSelection.lua: Diorama setup", StringComparison.Ordinal) ||
+                line.Contains("Creating script instance for /Lotus/Interface/OmegaRerollSelection.swf", StringComparison.Ordinal))
+            {
+                _isModStationOpen = true;
+                if (IsRivenRerollScreenOpen && !newRerollScreen) return;
+                IsRivenRerollScreenOpen = true;
+                _pendingRivenCycleDialog = false;
+                Raise(new LogDetectionEvent { Kind = "RivenRerollOpened", Detail = "进入赤毒洗紫卡界面" });
+                return;
+            }
+
+            if (IsRivenRerollScreenOpen && line.Contains("Dialog.lua: Dialog::CreateOkCancel(description=", StringComparison.Ordinal))
+            {
+                // 洗卡消耗赤毒确认框 或 选定新旧词条确认框
+                _pendingRivenCycleDialog = line.Contains("赤毒", StringComparison.Ordinal) ||
+                    line.Contains("Kuva", StringComparison.OrdinalIgnoreCase) ||
+                    line.Contains("循环", StringComparison.Ordinal) ||
+                    line.Contains("Reroll", StringComparison.OrdinalIgnoreCase);
+                return;
+            }
+
+            if (IsRivenRerollScreenOpen && _pendingRivenCycleDialog && line.Contains("Dialog.lua: Dialog::SendResult(", StringComparison.Ordinal))
+            {
+                _pendingRivenCycleDialog = false;
+                if (line.Contains("Dialog::SendResult(4)", StringComparison.Ordinal))
+                    Raise(new LogDetectionEvent { Kind = "RivenRerollConfirmed", Detail = "确认洗卡循环或确认选定词条" });
+                return;
+            }
+
+            if (_isModStationOpen && line.Contains("UIConsoleTrigger::Close", StringComparison.Ordinal))
+            {
+                _isModStationOpen = false;
+                IsRivenRerollScreenOpen = false;
+                _pendingRivenCycleDialog = false;
+                Raise(new LogDetectionEvent { Kind = "RivenRerollClosed", Detail = "退出 MOD 台与洗紫卡界面" });
+                return;
+            }
+        }
+
+        // 9. 任务会话结束 / 返回飞船 / 游戏关闭
+        if (line.Contains("MatchingService::EndSession", StringComparison.Ordinal) ||
+            line.Contains("EndOfMatch.lua: ReturnedToShip", StringComparison.Ordinal))
+        {
+            IsRelicRewardOpen = false;
+            IsRivenRerollScreenOpen = _pendingRivenCycleDialog = false;
+            _isModStationOpen = false;
+            Raise(new LogDetectionEvent { Kind = "SessionEnded", Detail = "任务结束退出战局" });
+            NotifyState();
+            return;
+        }
+
+        if (line.Contains("Main Shutdown Complete", StringComparison.Ordinal))
+        {
+            CurrentScene = GameScene.Offline;
+            CurrentMissionName = "";
+            CurrentMissionType = "";
+            IsRelicRewardOpen = false;
+            IsRivenRerollScreenOpen = _pendingRivenCycleDialog = false;
+            _isModStationOpen = false;
+            Raise(new LogDetectionEvent { Kind = "GameShutdown", Detail = "Warframe 客户端已退出" });
+            NotifyState();
+        }
+    }
+
+    private void NotifyState()
+    {
+        if (!_restoring) StateUpdated?.Invoke();
+    }
+
+    private void ResetLocalAvatar()
+    {
+        var hadConfirmation = LastConfirmedWarframe != null;
+        _localLoadout.ResetSession();
+        if (hadConfirmation) Raise(new LogDetectionEvent { Kind = "LocalAvatarSuitPending" });
+    }
+
+    private void Raise(LogDetectionEvent ev)
+    {
+        if (!_restoring)
+        {
+            DetectionRaised?.Invoke(ev);
+            return;
+        }
+
+        // 启动只恢复最终结果，避免历史换甲、离场和私聊触发实时联动。
+        if (ev.Kind == "LocalAvatarSuit")
+            _restoredSuit = ev;
+        else if (ev.Kind == "LocalAvatarSuitPending")
+            _restoredSuit = null;
+        else if (ev.Kind is "EnteredMission" or "EnteredSafeZone" or "SessionEnded" or "GameShutdown")
+            _restoredScene = ev;
+    }
+
+    internal string FormatMiniBarScene()
+    {
+        var warframe = LastConfirmedWarframe?.NameEn;
+        if (CurrentScene == GameScene.InMission && CurrentMissionName.Length > 0)
+            return warframe == null ? CurrentMissionName : $"{warframe} · {CurrentMissionName}";
+
+        var scene = CurrentScene switch
+        {
+            GameScene.Orbiter => "飞船",
+            GameScene.Hub => "主城",
+            _ => "待机"
+        };
+        return warframe == null ? scene : $"{warframe} ({scene})";
+    }
+
+    public string FormatSceneSummary(string warframeName)
+    {
+        var wfText = string.IsNullOrWhiteSpace(warframeName) ? "未识别战甲" : warframeName;
+        return CurrentScene switch
+        {
+            GameScene.Offline => $"游戏未进图 ({wfText})",
+            GameScene.Orbiter => $"{wfText} · 飞船/营地",
+            GameScene.Hub => $"{wfText} · 主城/道场",
+            GameScene.InMission => !string.IsNullOrEmpty(CurrentMissionName)
+                ? $"{wfText} · {CurrentMissionName}" + (!string.IsNullOrEmpty(CurrentMissionType) ? $" [{CurrentMissionType}]" : "")
+                : $"{wfText} · 战斗任务中",
+            _ => wfText
+        };
+    }
+
+    public void Dispose()
+    {
+        _tailTimer?.Dispose();
+    }
+}

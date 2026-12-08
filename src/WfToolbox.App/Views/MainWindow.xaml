@@ -1,0 +1,1687 @@
+<Window Icon="/WfToolbox;component/Assets/WT.ico" x:Class="WfToolbox.App.Views.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:views="clr-namespace:WfToolbox.App.Views"
+        xmlns:services="clr-namespace:WfToolbox.App.Services"
+        Title="WfToolbox · 星际战甲一体化工具箱"
+        Width="1360" Height="820" MinWidth="1060" MinHeight="660"
+        WindowStartupLocation="CenterScreen"
+        Background="Transparent" Foreground="{StaticResource TextPrimary}">
+
+    <Window.Resources>
+        <Style x:Key="CircuitWatchedBtn" TargetType="Button" BasedOn="{StaticResource SegPillBtn}">
+            <Setter Property="Background" Value="#23564E"/>
+            <Setter Property="BorderBrush" Value="#75DFBB"/>
+            <Setter Property="Foreground" Value="#E0FFF3"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+        </Style>
+        <DataTemplate x:Key="PlannerRewardDetail">
+            <Border Style="{StaticResource CardBox}" Padding="9,6" Margin="0,2">
+                <DockPanel>
+                    <TextBlock DockPanel.Dock="Right" Width="65" TextAlignment="Right" Text="{Binding Chance}" Foreground="{StaticResource AccentCyan}" FontWeight="Bold" VerticalAlignment="Center"/>
+                    <TextBlock DockPanel.Dock="Right" Text="{Binding Value}" Foreground="{StaticResource AccentGold}" VerticalAlignment="Center"/>
+                    <Image DockPanel.Dock="Left" Width="32" Height="32" Source="{Binding Slot.IconSource}" Margin="0,0,8,0"/>
+                    <StackPanel><TextBlock Text="{Binding Slot.PartNameZh}" FontWeight="SemiBold"/><TextBlock Text="{Binding Slot.SlotTooltip}" Foreground="{StaticResource TextSecondary}"/></StackPanel>
+                </DockPanel>
+            </Border>
+        </DataTemplate>
+        <BooleanToVisibilityConverter x:Key="TaskSectionExpandedVisibility"/>
+        <DataTemplate x:Key="WeeklyExchangeCardHeader">
+            <StackPanel>
+                <Border BorderBrush="{StaticResource AccentPurple}" BorderThickness="2,0,0,0" Padding="8,0,0,0">
+                    <TextBlock Text="{Binding Title}" Foreground="#E9D6FF" FontSize="15" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                </Border>
+                <WrapPanel Margin="0,5,0,3">
+                    <Border Background="#24AA83FA" BorderBrush="#4BAA83FA" BorderThickness="1" CornerRadius="5"
+                            Padding="5,2" Margin="0,0,5,3">
+                        <StackPanel Orientation="Horizontal" TextElement.Foreground="#E0CBFC">
+                            <TextBlock Text="&#xE77B;" FontFamily="{StaticResource FluentIcons}" FontSize="10" VerticalAlignment="Center" Margin="0,0,4,0"/>
+                            <TextBlock Text="{Binding Vendor}" FontSize="11" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Border>
+                    <Border Background="#204DC8E8" BorderBrush="#484DC8E8" BorderThickness="1" CornerRadius="5"
+                            Padding="5,2" Margin="0,0,0,3">
+                        <StackPanel Orientation="Horizontal" TextElement.Foreground="#A9E5F4">
+                            <TextBlock Text="&#xE707;" FontFamily="{StaticResource FluentIcons}" FontSize="10" VerticalAlignment="Center" Margin="0,0,4,0"/>
+                            <TextBlock Text="{Binding Location}" FontSize="11" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Border>
+                </WrapPanel>
+            </StackPanel>
+        </DataTemplate>
+        <DataTemplate x:Key="TaskSectionTemplate">
+            <StackPanel Margin="0,3,0,12">
+                <DockPanel Margin="2,0,0,5">
+                    <TextBlock x:Name="HomeTraderClock" Tag="{Binding Trader}" DockPanel.Dock="Right"
+                               Loaded="TaskClockLoaded" Unloaded="TaskClockUnloaded" VerticalAlignment="Center" Margin="12,0,4,0"
+                               TextAlignment="Right" FontSize="12.5" FontWeight="SemiBold" Foreground="{StaticResource AccentGold}"/>
+                    <WrapPanel VerticalAlignment="Center">
+                        <ToggleButton x:Name="TaskSectionHeader" Content="{Binding Name}" IsChecked="{Binding Expansion.IsExpanded, Mode=TwoWay}"
+                                      AutomationProperties.Name="{Binding Name}" ToolTip="展开或收起任务" Cursor="Hand"
+                                      FontSize="16" FontWeight="SemiBold" Foreground="{StaticResource AccentCyan}" VerticalAlignment="Center">
+                            <ToggleButton.Template>
+                                <ControlTemplate TargetType="ToggleButton">
+                                    <Border x:Name="TitleHitArea" Background="Transparent" CornerRadius="4" Padding="2,1">
+                                        <StackPanel Orientation="Horizontal">
+                                            <TextBlock x:Name="Arrow" Text="▸" FontSize="11" Width="13" VerticalAlignment="Center"/>
+                                            <ContentPresenter VerticalAlignment="Center"/>
+                                        </StackPanel>
+                                    </Border>
+                                    <ControlTemplate.Triggers>
+                                        <Trigger Property="IsChecked" Value="True"><Setter TargetName="Arrow" Property="Text" Value="▾"/></Trigger>
+                                        <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="TitleHitArea" Property="Background" Value="#18FFFFFF"/></Trigger>
+                                    </ControlTemplate.Triggers>
+                                </ControlTemplate>
+                            </ToggleButton.Template>
+                        </ToggleButton>
+                        <TextBlock x:Name="StaticTaskSectionHeader" Text="{Binding Name}" Visibility="Collapsed"
+                                   FontSize="16" FontWeight="SemiBold" Foreground="{StaticResource AccentCyan}" VerticalAlignment="Center" Margin="2,1"/>
+                        <Image Source="{Binding ShardIcon}" Visibility="{Binding ShardVisibility}" ToolTip="{Binding ShardLabel}"
+                               AutomationProperties.Name="{Binding ShardLabel}" Width="23" Height="23" Margin="6,0,0,0" VerticalAlignment="Center"/>
+                        <Button Content="{Binding Action}" Tag="{Binding Name}" Visibility="{Binding ActionVisibility}" Click="TaskSectionAction_Click" Style="{StaticResource PillBtn}" Margin="8,0,0,0"/>
+                        <TextBlock Text="{Binding Completion}" Visibility="{Binding CompletionVisibility}" Foreground="{Binding CompletionColor}"
+                                   FontSize="11" FontWeight="SemiBold" VerticalAlignment="Center" Margin="8,0,0,0"/>
+                        <TextBlock Tag="{Binding SectionClock}" Loaded="TaskClockLoaded" Unloaded="TaskClockUnloaded"
+                                   VerticalAlignment="Bottom" Margin="8,0,0,2" Foreground="{StaticResource TextSecondary}" FontSize="11"/>
+                    </WrapPanel>
+                </DockPanel>
+                <DockPanel x:Name="TaskSectionBody" Visibility="{Binding Expansion.IsExpanded, Converter={StaticResource TaskSectionExpandedVisibility}}">
+                    <ItemsControl ItemsSource="{Binding Rows}" Grid.IsSharedSizeScope="True">
+                        <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate><DataTemplate>
+                            <Border x:Name="TaskTile" Style="{StaticResource CardBox}" Padding="10,8" Margin="0,2,5,3" BorderBrush="{Binding Edge}" Width="{Binding TileWidth}">
+                                <Grid>
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto" SharedSizeGroup="TaskBody"/>
+                                        <RowDefinition Height="Auto" SharedSizeGroup="TaskFooter"/>
+                                    </Grid.RowDefinitions>
+                                    <StackPanel>
+                                        <ContentControl x:Name="ExchangeHeading" Content="{Binding Task}" ContentTemplate="{StaticResource WeeklyExchangeCardHeader}"
+                                                        HorizontalContentAlignment="Stretch" Visibility="Collapsed"/>
+                                        <DockPanel x:Name="TaskHeading">
+                                            <Border x:Name="TaskBadge" DockPanel.Dock="Right" Background="{Binding GradeColor}" CornerRadius="5" Padding="6,1" Margin="5,0,0,0"
+                                                    VerticalAlignment="Top" Visibility="{Binding GradeVisibility}" ToolTip="{Binding TierTip}">
+                                                <TextBlock Text="{Binding Tier}" Foreground="White" FontWeight="Bold"/>
+                                            </Border>
+                                            <TextBlock Text="{Binding Title}" Foreground="{Binding Accent}" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                                        </DockPanel>
+                                        <Border Visibility="{Binding ConditionVisibility}" HorizontalAlignment="Left" Background="#443520" Padding="6,2" CornerRadius="4" Margin="0,4,0,0">
+                                            <TextBlock Text="{Binding Condition}" Foreground="{StaticResource AccentGold}" TextWrapping="Wrap"/>
+                                        </Border>
+                                        <TextBlock x:Name="TaskDetail" Text="{Binding Detail}" Visibility="{Binding DetailVisibility}" Foreground="{StaticResource TextSecondary}" TextWrapping="Wrap" Margin="0,3,0,0"/>
+                                        <TextBlock x:Name="TaskRowClock" Tag="{Binding TaskClock}" Loaded="TaskClockLoaded" Unloaded="TaskClockUnloaded" Margin="0,3,0,0" VerticalAlignment="Center" Foreground="{StaticResource AccentGold}" FontSize="11"/>
+                                        <ItemsControl ItemsSource="{Binding Rewards}">
+                                            <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                                            <ItemsControl.ItemTemplate><DataTemplate>
+                                                <Border Background="#253E4D" Padding="6,2" CornerRadius="4" Margin="0,4,4,0"
+                                                        MaxWidth="{Binding DataContext.ContentWidth, RelativeSource={RelativeSource AncestorType=ItemsControl}}">
+                                                    <TextBlock Text="{Binding}" Foreground="#A0E5F1" TextWrapping="Wrap"/>
+                                                </Border>
+                                            </DataTemplate></ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </StackPanel>
+                                    <WrapPanel Grid.Row="1" VerticalAlignment="Bottom">
+                                        <Button HorizontalAlignment="Left" Tag="{Binding Task}" Content="{Binding Status}" Foreground="{Binding StatusColor}" IsEnabled="{Binding CanMark}" Margin="0,5,0,0"
+                                                Visibility="{Binding MarkVisibility}" Click="TaskProgress_Click" Style="{StaticResource PillBtn}"/>
+                                        <TextBlock Text="{Binding Status}" Foreground="{Binding StatusColor}" Visibility="{Binding RunCountVisibility}" Margin="0,5,0,0" FontWeight="SemiBold"/>
+                                    </WrapPanel>
+                                </Grid>
+                            </Border>
+                            <DataTemplate.Triggers>
+                                <DataTrigger Binding="{Binding Task.Mode}" Value="exchange">
+                                    <Setter TargetName="ExchangeHeading" Property="Visibility" Value="Visible"/>
+                                    <Setter TargetName="TaskHeading" Property="Visibility" Value="Collapsed"/>
+                                    <Setter TargetName="TaskDetail" Property="Margin" Value="0"/>
+                                    <Setter TargetName="TaskRowClock" Property="Visibility" Value="Collapsed"/>
+                                </DataTrigger>
+                            </DataTemplate.Triggers>
+                        </DataTemplate></ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </DockPanel>
+            </StackPanel>
+            <DataTemplate.Triggers>
+                <DataTrigger Binding="{Binding Collapsible}" Value="False">
+                    <Setter TargetName="TaskSectionHeader" Property="Visibility" Value="Collapsed"/>
+                    <Setter TargetName="StaticTaskSectionHeader" Property="Visibility" Value="Visible"/>
+                    <Setter TargetName="TaskSectionBody" Property="Visibility" Value="Visible"/>
+                </DataTrigger>
+                <DataTrigger Binding="{Binding IsExchangeSection}" Value="True">
+                    <Setter TargetName="HomeTraderClock" Property="Visibility" Value="Collapsed"/>
+                </DataTrigger>
+            </DataTemplate.Triggers>
+        </DataTemplate>
+        <DataTemplate x:Key="CycleTile">
+            <Border Style="{StaticResource InvGridCard}" BorderBrush="{Binding Accent}" BorderThickness="2,0,0,0" Padding="9,6" Margin="0,0,5,5">
+                <DockPanel>
+                    <StackPanel x:Name="TileNextMood" DockPanel.Dock="Right" VerticalAlignment="Center" Margin="6,0,2,0" Visibility="Collapsed">
+                        <TextBlock Text="NEXT" FontSize="10.5" FontWeight="SemiBold" Foreground="{StaticResource TextSecondary}" TextAlignment="Center"/>
+                        <TextBlock Text="{Binding Cycle.NextStateName}" Foreground="{Binding Accent}" FontSize="14" FontWeight="SemiBold" TextAlignment="Center"/>
+                    </StackPanel>
+                    <StackPanel>
+                        <TextBlock Text="{Binding Zone}" FontSize="11.5" Foreground="{StaticResource TextSecondary}"/>
+                        <TextBlock Text="{Binding Cycle.StateLabel}" Foreground="{Binding Accent}" FontSize="15" FontWeight="SemiBold" Margin="0,1"/>
+                        <TextBlock Text="{Binding Cycle.TimeLeftText}" FontSize="12"/>
+                    </StackPanel>
+                </DockPanel>
+            </Border>
+            <DataTemplate.Triggers>
+                <DataTrigger Binding="{Binding Zone}" Value="双衍王境">
+                    <Setter TargetName="TileNextMood" Property="Visibility" Value="Visible"/>
+                </DataTrigger>
+            </DataTemplate.Triggers>
+        </DataTemplate>
+        <DataTemplate x:Key="FissureRow">
+            <StackPanel ToolTip="{Binding DisplayLine}">
+                <DockPanel>
+                    <TextBlock DockPanel.Dock="Right" Text="{Binding TimeLeftText}" Foreground="{StaticResource AccentCyan}" FontSize="11.5"/>
+                    <TextBlock x:Name="WatchStar" DockPanel.Dock="Left" Text="★" Margin="0,0,4,0" Foreground="{StaticResource AccentGold}" Visibility="Collapsed"/>
+                    <TextBlock Text="{Binding MissionTypeZh}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                </DockPanel>
+                <TextBlock FontSize="11.5" Margin="0,2,0,0" Foreground="{StaticResource TextSecondary}" TextTrimming="CharacterEllipsis"><Run Text="{Binding TierZh, Mode=OneWay}" Foreground="#DDBA80"/><Run Text=" · "/><Run Text="{Binding ModeTag, Mode=OneWay}"/><Run Text="   "/><Run Text="{Binding Location, Mode=OneWay}"/></TextBlock>
+            </StackPanel>
+            <DataTemplate.Triggers><DataTrigger Binding="{Binding IsWatchedHighlight}" Value="True"><Setter TargetName="WatchStar" Property="Visibility" Value="Visible"/></DataTrigger></DataTemplate.Triggers>
+        </DataTemplate>
+        <DataTemplate x:Key="BountyRow">
+            <StackPanel ToolTip="{Binding DisplayLine}">
+                <DockPanel>
+                    <TextBlock DockPanel.Dock="Right" Text="{Binding LevelText}" Foreground="{StaticResource AccentGold}" FontSize="11.5" Margin="5,0,0,0"/>
+                    <TextBlock x:Name="FastMark" DockPanel.Dock="Left" Text="◆" Margin="0,0,4,0" Foreground="{StaticResource AccentGold}" Visibility="Collapsed"/>
+                    <TextBlock Text="{Binding TitleZh}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                </DockPanel>
+                <TextBlock FontSize="11.5" Margin="0,2,0,0" Foreground="{StaticResource TextSecondary}" TextTrimming="CharacterEllipsis"><Run Text="{Binding RegionZh, Mode=OneWay}"/><Run Text="  "/><Run Text="{Binding SubDetailZh, Mode=OneWay}"/></TextBlock>
+            </StackPanel>
+            <DataTemplate.Triggers><DataTrigger Binding="{Binding IsExterminateHighlight}" Value="True"><Setter TargetName="FastMark" Property="Visibility" Value="Visible"/></DataTrigger></DataTemplate.Triggers>
+        </DataTemplate>
+        <DataTemplate x:Key="EquipmentSlotTemplate">
+            <Button Cursor="Hand" Margin="0,2,2,3" Tag="{Binding}" ToolTip="{Binding SlotTooltip}" Click="ComponentSlotBtn_Click">
+                <Button.Template>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="SlotFrame" Width="48" Height="48" CornerRadius="6" Background="{Binding SlotBg}"
+                                BorderBrush="{Binding SlotBorder}" BorderThickness="1.4">
+                            <Grid>
+                                <Image Source="{Binding IconSource}" Margin="4" Stretch="Uniform" Opacity="{Binding IconOpacity}" RenderOptions.BitmapScalingMode="HighQuality"/>
+                                <Border Visibility="{Binding CountBadgeVisibility}" Background="#EE111926" CornerRadius="3"
+                                        Padding="3,0" HorizontalAlignment="Right" VerticalAlignment="Bottom">
+                                    <TextBlock Text="{Binding CountText}" FontSize="11.5" FontWeight="Bold" Foreground="White"/>
+                                </Border>
+                            </Grid>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="SlotFrame" Property="BorderBrush" Value="#D8EDFA"/></Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Button.Template>
+            </Button>
+        </DataTemplate>
+        <Style x:Key="ModuleTab" TargetType="TabItem">
+            <Setter Property="Foreground" Value="{StaticResource TextSecondary}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="TabItem">
+                        <Border x:Name="TabHeader" Background="Transparent" Padding="9,7" Margin="0,0,4,0" CornerRadius="6">
+                            <ContentPresenter ContentSource="Header"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter TargetName="TabHeader" Property="Background" Value="#2460CDFF"/>
+                                <Setter Property="Foreground" Value="{StaticResource AccentCyan}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <views:InventoryArtworkWidthConverter x:Key="InventoryArtworkWidth"/>
+        <views:InventoryColumnCountConverter x:Key="InventoryColumnCount"/>
+        <DataTemplate x:Key="InventoryCardTemplate">
+            <Border Cursor="Hand" Tag="{Binding}" MouseLeftButtonUp="InvCardBorder_Click">
+                <Border.Style>
+                    <Style TargetType="Border" BasedOn="{StaticResource InvGridCard}">
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding MiniSlotsVisibility}" Value="Visible"><Setter Property="MinHeight" Value="165"/></DataTrigger>
+                            <DataTrigger Binding="{Binding UsesTallArtwork}" Value="True"><Setter Property="VerticalAlignment" Value="Top"/></DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </Border.Style>
+                <Grid x:Name="InventoryCardBody">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                        <RowDefinition Height="Auto"/>
+                    </Grid.RowDefinitions>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition>
+                            <ColumnDefinition.Style>
+                                <Style TargetType="ColumnDefinition">
+                                    <Setter Property="Width" Value="70"/>
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding MiniSlotsVisibility}" Value="Visible"><Setter Property="Width" Value="*"/></DataTrigger>
+                                        <DataTrigger Binding="{Binding UsesTallArtwork}" Value="True"><Setter Property="Width" Value="Auto"/></DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </ColumnDefinition.Style>
+                        </ColumnDefinition>
+                        <ColumnDefinition>
+                            <ColumnDefinition.Style>
+                                <Style TargetType="ColumnDefinition">
+                                    <Setter Property="Width" Value="*"/>
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding MiniSlotsVisibility}" Value="Visible"><Setter Property="Width" Value="103"/></DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </ColumnDefinition.Style>
+                        </ColumnDefinition>
+                    </Grid.ColumnDefinitions>
+
+                    <!-- 左列：物品缩略图 + 左下持有数量角标 -->
+                    <Grid Grid.Row="1" Grid.Column="0" Margin="0,0,6,0">
+                        <Grid.Style>
+                            <Style TargetType="Grid">
+                                <Setter Property="MinHeight" Value="78"/>
+                                <Setter Property="Height" Value="{Binding ActualHeight, ElementName=InventoryParts}"/>
+                                <Setter Property="VerticalAlignment" Value="Center"/>
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding UsesTallArtwork}" Value="True">
+                                        <Setter Property="MinHeight" Value="0"/>
+                                        <Setter Property="Height" Value="Auto"/>
+                                        <Setter Property="VerticalAlignment" Value="Bottom"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Grid.Style>
+                        <Border CornerRadius="7" Background="#161D2A" BorderBrush="#24FFFFFF" BorderThickness="1" Padding="3">
+                            <Border.Style>
+                                <Style TargetType="Border">
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding CategoryKind}" Value="arcanes">
+                                            <Setter Property="Width" Value="{Binding ActualWidth, ElementName=InventoryCardBody, Converter={StaticResource InventoryArtworkWidth}, ConverterParameter=ArcaneWidth, Mode=OneWay}"/>
+                                            <Setter Property="Height" Value="{Binding ActualWidth, ElementName=InventoryCardBody, Converter={StaticResource InventoryArtworkWidth}, ConverterParameter=ArcaneHeight, Mode=OneWay}"/>
+                                            <Setter Property="LayoutTransform">
+                                                <Setter.Value><ScaleTransform ScaleX="0.9" ScaleY="0.9"/></Setter.Value>
+                                            </Setter>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Border.Style>
+                            <Image Source="{Binding ItemImage}" RenderOptions.BitmapScalingMode="HighQuality">
+                                <Image.Style>
+                                    <Style TargetType="Image">
+                                        <Setter Property="Stretch" Value="Uniform"/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding UsesTallArtwork}" Value="True">
+                                                <Setter Property="MaxHeight" Value="108"/>
+                                                <Setter Property="MaxWidth" Value="{Binding ActualWidth, ElementName=InventoryCardBody, Converter={StaticResource InventoryArtworkWidth}, Mode=OneWay}"/>
+                                                <Setter Property="HorizontalAlignment" Value="Center"/>
+                                                <Setter Property="VerticalAlignment" Value="Center"/>
+                                            </DataTrigger>
+                                            <DataTrigger Binding="{Binding UsesWidenedArcaneArtwork}" Value="True">
+                                                <Setter Property="Stretch" Value="Fill"/>
+                                                <Setter Property="HorizontalAlignment" Value="Stretch"/>
+                                                <Setter Property="VerticalAlignment" Value="Stretch"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Image.Style>
+                            </Image>
+                        </Border>
+                        <Image Source="{Binding CornerStatusIcon}" Visibility="{Binding CornerStatusVisibility}" Width="15" Height="15"
+                               HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="-3,0,0,-3" ToolTip="{Binding StatusTip}"/>
+                        <Border Background="#E00F172A" BorderBrush="#33FFFFFF" BorderThickness="1" CornerRadius="4" Padding="4,0"
+                                HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,-3,-3">
+                            <TextBlock Text="{Binding QuantityBadgeText}" FontSize="12" FontWeight="Bold" Foreground="#FFFFFF"/>
+                        </Border>
+                    </Grid>
+
+                    <StackPanel Grid.ColumnSpan="2" Margin="0,0,0,5">
+                        <DockPanel>
+                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="6,0,0,0">
+                                <StackPanel Orientation="Horizontal" Visibility="{Binding PlatBadgeVisibility}" ToolTip="{Binding PriceDetails}" Margin="0,0,6,0" VerticalAlignment="Center">
+                                    <TextBlock Text="{Binding PlatBadgeText}" FontSize="14" FontWeight="Bold" Foreground="#F8FAFC" Margin="0,0,3,0" VerticalAlignment="Center"/>
+                                    <Image Source="{StaticResource IconPlatinum}" Width="20" Height="20" VerticalAlignment="Center"/>
+                                </StackPanel>
+                                <StackPanel Orientation="Horizontal" Visibility="{Binding DucatCoinVisibility}" VerticalAlignment="Center">
+                                    <TextBlock Text="{Binding DucatBadgeText}" FontSize="14" FontWeight="Bold" Foreground="{StaticResource AccentGold}" Margin="0,0,3,0" VerticalAlignment="Center"/>
+                                    <Image Source="{StaticResource IconDucats}" Width="20" Height="20" VerticalAlignment="Center"/>
+                                </StackPanel>
+                                <TextBlock Text="{Binding TextTagRight}" Visibility="{Binding TextTagRightVisibility}" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource AccentCyan}" VerticalAlignment="Center"/>
+                            </StackPanel>
+                            <TextBlock Text="{Binding TitleZh}" FontSize="15" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}"
+                                       TextTrimming="CharacterEllipsis" ToolTip="{Binding FullTooltip}"/>
+                        </DockPanel>
+                        <TextBlock Text="{Binding SubtitleText}" Foreground="{Binding SubtitleBrush}" FontSize="11"
+                                   TextTrimming="CharacterEllipsis" ToolTip="{Binding SubtitleText}">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding CategoryKind}" Value="arcanes">
+                                            <Setter Property="Visibility" Value="Visible"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
+                    </StackPanel>
+                    <StackPanel Grid.Row="1" Grid.Column="1" Margin="3,0,0,0" VerticalAlignment="Center">
+
+                        <!-- 若为 Prime 整套模式，直接显示绿/灰部件槽小格子；否则显示副标题 -->
+                        <ItemsControl x:Name="InventoryParts" ItemsSource="{Binding MiniPartSlots}" ItemTemplate="{StaticResource EquipmentSlotTemplate}" MaxWidth="100" HorizontalAlignment="Left" Visibility="{Binding MiniSlotsVisibility}" Margin="0,7,0,7">
+                            <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                        </ItemsControl>
+
+                        <TextBlock Text="{Binding SubtitleText}" FontSize="11" Foreground="{Binding SubtitleBrush}"
+                                   Margin="0,3,0,5" TextTrimming="CharacterEllipsis" ToolTip="{Binding SubtitleText}">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="Visibility" Value="{Binding SubtitleVisibility}"/>
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding CategoryKind}" Value="arcanes"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
+
+                    </StackPanel>
+                    <DockPanel VerticalAlignment="Bottom" Margin="0,5,0,0">
+                        <DockPanel.Style>
+                            <Style TargetType="DockPanel">
+                                <Setter Property="Grid.Row" Value="2"/>
+                                <Setter Property="Grid.ColumnSpan" Value="2"/>
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding UsesTallArtwork}" Value="True">
+                                        <Setter Property="Grid.Row" Value="1"/>
+                                        <Setter Property="Grid.Column" Value="1"/>
+                                        <Setter Property="Grid.ColumnSpan" Value="1"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </DockPanel.Style>
+                        <Button DockPanel.Dock="Right" Content="交易 ➔" Style="{StaticResource TradeBtn}"
+                                Visibility="{Binding TradeBtnVisibility}" Tag="{Binding}" Click="InvCardTrade_Click"/>
+
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <Image Source="{Binding VaultBadgeIcon}" Visibility="{Binding VaultBadgeVisibility}" Width="15" Height="15" Margin="0,0,5,0" ToolTip="{Binding VaultTip}"/>
+                            <StackPanel Orientation="Horizontal" Visibility="{Binding StepperVisibility}" VerticalAlignment="Center">
+                                <Button Content="－" Style="{StaticResource PillBtn}" Padding="5,0" FontSize="10" Margin="0,0,2,0" Tag="{Binding Slug}" Click="CardMinus_Click"/>
+                                <Button Content="＋" Style="{StaticResource PillBtn}" Padding="5,0" FontSize="10" Tag="{Binding Slug}" Click="CardPlus_Click"/>
+                            </StackPanel>
+                        </StackPanel>
+                    </DockPanel>
+
+                </Grid>
+            </Border>
+        </DataTemplate>
+        <DataTemplate x:Key="GuideRelicTemplate">
+            <Border Style="{StaticResource InvGridCard}" Padding="10" Cursor="Hand" MouseLeftButtonUp="RelicCard_MouseUp">
+                <StackPanel>
+                    <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
+                        <Image Source="{Binding Icon}" Width="36" Height="36" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality" Margin="0,0,8,0"/>
+                        <TextBlock Text="{Binding Name}" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                    </StackPanel>
+                    <ItemsControl ItemsSource="{Binding Rewards}">
+                        <ItemsControl.ItemTemplate><DataTemplate>
+                            <DockPanel Margin="0,2">
+                                <TextBlock DockPanel.Dock="Left" Text="{Binding Grade}" Foreground="{Binding Color}" FontSize="11" Margin="0,0,6,0" VerticalAlignment="Center"/>
+                                <TextBlock Text="{Binding Name}" ToolTip="{Binding Tip}" FontSize="12" TextTrimming="CharacterEllipsis"/>
+                            </DockPanel>
+                        </DataTemplate></ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <Border Height="1" Background="#25FFFFFF" Margin="0,7,0,6"/>
+                    <Button HorizontalContentAlignment="Left" Style="{StaticResource PillBtn}" Padding="5,3" Click="OpenRelicSources_Click" ToolTip="查看完整获取方式和掉率">
+                        <TextBlock Text="{Binding SourcePreview}" TextTrimming="CharacterEllipsis"/>
+                    </Button>
+                </StackPanel>
+            </Border>
+        </DataTemplate>
+    </Window.Resources>
+
+    <WindowChrome.WindowChrome>
+        <WindowChrome x:Name="MainWindowChrome" CaptionHeight="40"
+                      ResizeBorderThickness="6"
+                      GlassFrameThickness="-1"
+                      UseAeroCaptionButtons="False"/>
+    </WindowChrome.WindowChrome>
+
+    <Grid x:Name="RootWindowGrid" Background="{StaticResource MainMicaTint}">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+
+        <!-- ==================== Win11 顶部云母标题栏（右侧自绘 Win11 最小化/最大化/关闭三键） ==================== -->
+        <Border x:Name="MainTitleBar" Grid.Row="0" Height="40" Background="#CC0D1420" BorderBrush="#1E293B" BorderThickness="0,0,0,1">
+            <Border.LayoutTransform>
+                <ScaleTransform x:Name="MainTitleScale"/>
+            </Border.LayoutTransform>
+            <Grid>
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="16,0,0,0">
+                    <Image Source="/WfToolbox;component/Assets/WT.ico" Width="21" Height="21" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                    <TextBlock Text="WfToolbox" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" VerticalAlignment="Center"/>
+                    <Border Background="#2260CDFF" BorderBrush="#4060CDFF" BorderThickness="1" CornerRadius="4" Padding="6,1" Margin="8,0,0,0" VerticalAlignment="Center">
+                        <TextBlock x:Name="VersionBadgeText" FontSize="10.5" FontWeight="SemiBold" Foreground="{StaticResource AccentCyan}"/>
+                    </Border>
+                    <TextBlock Text="·  星际战甲工作台 (国际服简中)" FontSize="12" Foreground="{StaticResource TextMuted}" VerticalAlignment="Center" Margin="8,0,0,0"/>
+                </StackPanel>
+
+                <!-- 标题栏右侧快捷状态区 + 原生风格窗口三键 -->
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Stretch"
+                            WindowChrome.IsHitTestVisibleInChrome="True">
+                    <Button x:Name="MarketAccountButton" Content="登录市场账号" Style="{StaticResource PillBtn}" VerticalAlignment="Center" Margin="0,0,8,0" Click="OpenMarketAccount_Click"/>
+                    <Button x:Name="BtnToggleRightDrawer" Content="◫ 收起侧栏" Style="{StaticResource PillBtn}" VerticalAlignment="Center" Margin="0,0,12,0" Click="ToggleRightDrawer_Click"/>
+                    <Button x:Name="BtnTitleMinimize" Width="46" Height="39" ToolTip="最小化" Click="TitleMinimize_Click"
+                            Background="Transparent" BorderThickness="0" Foreground="{StaticResource TextSecondary}"
+                            FontFamily="{StaticResource FluentIcons}" FontSize="10" Content="&#xE921;" Cursor="Hand">
+                        <Button.Template>
+                            <ControlTemplate TargetType="Button">
+                                <Border x:Name="Bg" Background="{TemplateBinding Background}">
+                                    <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                </Border>
+                                <ControlTemplate.Triggers>
+                                    <Trigger Property="IsMouseOver" Value="True">
+                                        <Setter TargetName="Bg" Property="Background" Value="#22FFFFFF"/>
+                                        <Setter Property="Foreground" Value="White"/>
+                                    </Trigger>
+                                    <Trigger Property="IsPressed" Value="True">
+                                        <Setter TargetName="Bg" Property="Background" Value="#14FFFFFF"/>
+                                    </Trigger>
+                                </ControlTemplate.Triggers>
+                            </ControlTemplate>
+                        </Button.Template>
+                    </Button>
+                    <Button x:Name="BtnTitleMaximize" Width="46" Height="39" ToolTip="最大化 / 还原" Click="TitleMaximize_Click"
+                            Background="Transparent" BorderThickness="0" Foreground="{StaticResource TextSecondary}"
+                            FontFamily="{StaticResource FluentIcons}" FontSize="10" Content="&#xE922;" Cursor="Hand">
+                        <Button.Template>
+                            <ControlTemplate TargetType="Button">
+                                <Border x:Name="Bg" Background="{TemplateBinding Background}">
+                                    <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                </Border>
+                                <ControlTemplate.Triggers>
+                                    <Trigger Property="IsMouseOver" Value="True">
+                                        <Setter TargetName="Bg" Property="Background" Value="#22FFFFFF"/>
+                                        <Setter Property="Foreground" Value="White"/>
+                                    </Trigger>
+                                    <Trigger Property="IsPressed" Value="True">
+                                        <Setter TargetName="Bg" Property="Background" Value="#14FFFFFF"/>
+                                    </Trigger>
+                                </ControlTemplate.Triggers>
+                            </ControlTemplate>
+                        </Button.Template>
+                    </Button>
+                    <Button x:Name="BtnTitleClose" Width="46" Height="39" ToolTip="关闭" Click="TitleClose_Click"
+                            Background="Transparent" BorderThickness="0" Foreground="{StaticResource TextSecondary}"
+                            FontFamily="{StaticResource FluentIcons}" FontSize="10" Content="&#xE8BB;" Cursor="Hand">
+                        <Button.Template>
+                            <ControlTemplate TargetType="Button">
+                                <Border x:Name="Bg" Background="{TemplateBinding Background}">
+                                    <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                </Border>
+                                <ControlTemplate.Triggers>
+                                    <Trigger Property="IsMouseOver" Value="True">
+                                        <Setter TargetName="Bg" Property="Background" Value="#E81123"/>
+                                        <Setter Property="Foreground" Value="White"/>
+                                    </Trigger>
+                                    <Trigger Property="IsPressed" Value="True">
+                                        <Setter TargetName="Bg" Property="Background" Value="#B80E1C"/>
+                                        <Setter Property="Foreground" Value="White"/>
+                                    </Trigger>
+                                </ControlTemplate.Triggers>
+                            </ControlTemplate>
+                        </Button.Template>
+                    </Button>
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <!-- ==================== 三栏式主体工作台：左分组导航 + 中主工作台 + 右常驻联动抽屉 ==================== -->
+        <ScrollViewer x:Name="MainContentViewport" Grid.Row="1" Focusable="False"
+                      HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Disabled">
+            <Grid x:Name="MainContentGrid">
+                <Grid.LayoutTransform>
+                    <ScaleTransform x:Name="MainContentScale"/>
+                </Grid.LayoutTransform>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="206"/>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition x:Name="RightDrawerCol" Width="328"/>
+            </Grid.ColumnDefinitions>
+
+            <!-- ==================== COLUMN 0: 左侧分组导航栏（致敬 AlecaFrame 账号卡 + 分组菜单） ==================== -->
+            <Border Grid.Column="0" Background="#D90E1522" BorderBrush="#1E293B" BorderThickness="0,0,1,0" Padding="10,11,10,12">
+                <DockPanel>
+                    <!-- 顶部账号与极简校准时间卡 -->
+                    <Border DockPanel.Dock="Top" Background="{StaticResource CardSurfaceBrush}" BorderBrush="{StaticResource FluentCardStroke}" BorderThickness="1" CornerRadius="9" Padding="9,8" Margin="0,0,0,11">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="34"/>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <Button Grid.ColumnSpan="2" Click="OpenHome_Click" Style="{StaticResource PillBtn}" Background="Transparent" BorderThickness="0" Cursor="Hand" ToolTip="打开主页"/>
+                            <Border IsHitTestVisible="False" Grid.Column="0" Width="30" Height="30" CornerRadius="6" Background="#2460CDFF" BorderBrush="#5560CDFF" BorderThickness="1" VerticalAlignment="Center">
+                                <Grid><Image x:Name="SideRankIcon" Stretch="Uniform"/><TextBlock x:Name="SideMrBadgeText" Text="--" FontSize="12" FontWeight="Bold" Foreground="{StaticResource AccentCyan}" HorizontalAlignment="Center" VerticalAlignment="Center"/></Grid>
+                            </Border>
+                            <StackPanel IsHitTestVisible="False" Grid.Column="1" Margin="7,0,4,0" VerticalAlignment="Center">
+                                <TextBlock x:Name="SideAccountNameText" Text="Tenno" FontSize="12.5" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" TextTrimming="CharacterEllipsis"/>
+                                <TextBlock x:Name="SideLastSyncText" Text="最近校准：暂无" FontSize="10.5" Foreground="{StaticResource AccentGreen}" Margin="0,2,0,0" TextTrimming="CharacterEllipsis"/>
+                            </StackPanel>
+                            <Button Grid.Column="2" x:Name="BtnSidebarQuickSync" Content="🔄" Style="{StaticResource PillBtn}" Padding="6,4" VerticalAlignment="Center"
+                                    ToolTip="立即刷新本地库存缓存（需保持 AlecaFrame 运行）" Click="ManualSyncInventory_Click"/>
+                        </Grid>
+                    </Border>
+
+                    <!-- 底部固定区：当前战甲状态 + 主设置与收起按钮 -->
+                    <StackPanel DockPanel.Dock="Bottom">
+                        <Border Background="#10FFFFFF" BorderBrush="#1AFFFFFF" BorderThickness="1" CornerRadius="7" Padding="10,7" Margin="0,6,0,8">
+                            <StackPanel>
+                                <TextBlock x:Name="SideWarframeText" Text="战甲：待识别" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource AccentCyan}" TextTrimming="CharacterEllipsis"/>
+                                <TextBlock x:Name="SideHotkeysText" Text="框选 Ctrl+Alt+Q · 出处 Ctrl+Alt+G" FontSize="10" Foreground="{StaticResource TextMuted}" Margin="0,3,0,0" TextWrapping="Wrap"/>
+                            </StackPanel>
+                        </Border>
+
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <Button x:Name="NavSettingsBtn" Grid.Column="0" Content="⚙️   主设置" Style="{StaticResource NavItemBtn}" Click="NavBtn_Click" Tag="7"/>
+                            <Button Grid.Column="1" Content="🗕" Style="{StaticResource ActionBtn}" Padding="9,6" Margin="6,0,0,0" ToolTip="收起主窗口至顶部迷你悬浮条" Click="MinimizeToBar_Click"/>
+                        </Grid>
+                    </StackPanel>
+
+                    <!-- 中部分组菜单 -->
+                    <ScrollViewer VerticalScrollBarVisibility="Auto">
+                        <StackPanel x:Name="NavigationItems" AllowDrop="True">
+                            <TextBlock Text="收藏与进度" FontSize="10.5" FontWeight="SemiBold" Foreground="{StaticResource TextMuted}" Margin="8,2,0,4"/>
+                            <Button x:Name="NavMasteryBtn" Content="🏆   精通助手" Style="{StaticResource NavItemBtn}" Margin="0,0,0,2" Click="NavBtn_Click" Tag="0"/>
+
+                            <TextBlock Text="我的仓库" FontSize="10.5" FontWeight="SemiBold" Foreground="{StaticResource TextMuted}" Margin="8,10,0,4"/>
+                            <Button x:Name="NavInventoryBtn" Content="📦   我的库存" Style="{StaticResource NavItemActiveBtn}" Margin="0,0,0,2" Click="NavBtn_Click" Tag="1"/>
+                            <Button x:Name="NavPlannerBtn" Content="◈   我的遗物" Style="{StaticResource NavItemBtn}" Margin="0,0,0,2" Click="NavBtn_Click" Tag="13"/>
+                            <Button x:Name="NavDropBtn" Content="📖   Wiki" Style="{StaticResource NavItemBtn}" Margin="0,0,0,2" Click="NavBtn_Click" Tag="2"/>
+                            <Button x:Name="NavRelicsBtn" Content="◈   出库遗物和重生" Style="{StaticResource NavItemBtn}" Margin="0,0,0,2" Click="NavBtn_Click" Tag="8"/>
+                            <Button x:Name="NavBuildsBtn" Content="▦   配装库" Style="{StaticResource NavItemBtn}" Margin="0,0,0,2" Click="NavBtn_Click" Tag="9"/>
+
+                            <TextBlock Text="交易中心" FontSize="10.5" FontWeight="SemiBold" Foreground="{StaticResource TextMuted}" Margin="8,10,0,4"/>
+                            <Button x:Name="NavMarketBtn" Content="💰   交易市场" Style="{StaticResource NavItemBtn}" Margin="0,0,0,2" Click="NavBtn_Click" Tag="3"/>
+                            <Button x:Name="NavRivenBtn" Content="🔮   紫卡评级与拍卖" Style="{StaticResource NavItemBtn}" Margin="0,0,0,2" Click="NavBtn_Click" Tag="4"/>
+
+                            <TextBlock Text="世界与盯盘" FontSize="10.5" FontWeight="SemiBold" Foreground="{StaticResource TextMuted}" Margin="8,10,0,4"/>
+                            <Button x:Name="NavWorldBtn" Content="🌍   世界与裂隙赏金" Style="{StaticResource NavItemBtn}" Margin="0,0,0,2" Click="NavBtn_Click" Tag="6"/>
+                            <Button x:Name="NavTasksBtn" Content="◎   任务推荐" Style="{StaticResource NavItemBtn}" Margin="0,0,0,2" Click="NavBtn_Click" Tag="11"/>
+                            <Button x:Name="NavExchangesBtn" Content="⇄   每周物品兑换" Style="{StaticResource NavItemBtn}" Margin="0,0,0,2" Click="NavBtn_Click" Tag="14"/>
+                        </StackPanel>
+                    </ScrollViewer>
+                </DockPanel>
+            </Border>
+
+            <!-- ==================== COLUMN 1: 中间主工作区（8 个独立模块页） ==================== -->
+            <Border Grid.Column="1" Padding="18,14,16,14">
+                <Grid>
+                    <!-- ==================== PAGE 0: 🏆 精通助手（独立模块） ==================== -->
+                    <DockPanel x:Name="Page0" Visibility="Collapsed">
+                        <!-- 总体精通进度条卡 -->
+                        <Border DockPanel.Dock="Top" Style="{StaticResource CardBox}" Padding="14,10" Margin="0,0,0,10">
+                            <StackPanel>
+                                <Grid Margin="0,0,0,6">
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" MaxWidth="{Binding ActualWidth, ElementName=MasteryOverallBar}"/><ColumnDefinition Width="Auto"/><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                    <TextBlock x:Name="MasterySummaryBadge" Text="读取账号精通数据中…" FontSize="13.5" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" VerticalAlignment="Center"/>
+                                    <Button x:Name="MasteryQuickSync" Grid.Column="1" Width="21" Height="20" Padding="0" Margin="5,0,0,0" Style="{StaticResource PillBtn}" ToolTip="同步精通档案" AutomationProperties.Name="同步精通档案" Click="SyncGidBtn_Click">
+                                        <Path Data="M 12,5 A 5,5 0 1 0 12,9 M 12,1 L 12,5 L 8,5" Width="13" Height="13" Stretch="Uniform" Stroke="{StaticResource AccentCyan}" StrokeThickness="1.5" StrokeLineJoin="Round"/>
+                                    </Button>
+                                    <TextBlock x:Name="MasteryOverallPercentText" Grid.Column="3" Text="0%" FontSize="13.5" FontWeight="Bold" Foreground="{StaticResource AccentCyan}" VerticalAlignment="Center"/>
+                                </Grid>
+                                <ProgressBar x:Name="MasteryOverallBar" Height="7" Minimum="0" Maximum="100" Value="0"
+                                             Background="#1AFFFFFF" Foreground="{StaticResource AccentCyan}" BorderThickness="0"/>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- 三列分类完成率卡片（复刻 AlecaFrame Mastery Helper 中栏统计） -->
+                        <UniformGrid DockPanel.Dock="Top" Columns="3" Margin="0,0,0,10">
+                            <Button x:Name="MasteryGroup1Button" Tag="0" Click="MasteryGroup_Click" ToolTip="筛选此组装备，再点一次显示全部组" HorizontalContentAlignment="Stretch" Style="{StaticResource SegPillBtn}" Padding="12,9" Margin="0,0,8,0">
+                                <StackPanel>
+                                    <DockPanel>
+                                        <TextBlock Text="🛡️ 战甲 / 曲翼 / 机甲" FontSize="12" Foreground="{StaticResource TextSecondary}"/>
+                                        <TextBlock x:Name="MasteryGroup1Pct" DockPanel.Dock="Right" HorizontalAlignment="Right" Text="0%" FontSize="13" FontWeight="Bold" Foreground="{StaticResource AccentCyan}"/>
+                                    </DockPanel>
+                                    <TextBlock x:Name="MasteryGroup1Count" Text="已满级 0 / 0" FontSize="12.5" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" Margin="0,4,0,0"/>
+                                </StackPanel>
+                            </Button>
+                            <Button x:Name="MasteryGroup2Button" Tag="1" Click="MasteryGroup_Click" ToolTip="筛选此组装备，再点一次显示全部组" HorizontalContentAlignment="Stretch" Style="{StaticResource SegPillBtn}" Padding="12,9" Margin="0,0,8,0">
+                                <StackPanel>
+                                    <DockPanel>
+                                        <TextBlock Text="⚔️ 主 / 副 / 近战武器" FontSize="12" Foreground="{StaticResource TextSecondary}"/>
+                                        <TextBlock x:Name="MasteryGroup2Pct" DockPanel.Dock="Right" HorizontalAlignment="Right" Text="0%" FontSize="13" FontWeight="Bold" Foreground="{StaticResource AccentGold}"/>
+                                    </DockPanel>
+                                    <TextBlock x:Name="MasteryGroup2Count" Text="已满级 0 / 0" FontSize="12.5" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" Margin="0,4,0,0"/>
+                                </StackPanel>
+                            </Button>
+                            <Button x:Name="MasteryGroup3Button" Tag="2" Click="MasteryGroup_Click" ToolTip="筛选此组装备，再点一次显示全部组" HorizontalContentAlignment="Stretch" Style="{StaticResource SegPillBtn}" Padding="12,9">
+                                <StackPanel>
+                                    <DockPanel>
+                                        <TextBlock Text="🐾 同伴 / 守护 / 增幅滑板" FontSize="12" Foreground="{StaticResource TextSecondary}"/>
+                                        <TextBlock x:Name="MasteryGroup3Pct" DockPanel.Dock="Right" HorizontalAlignment="Right" Text="0%" FontSize="13" FontWeight="Bold" Foreground="{StaticResource AccentGreen}"/>
+                                    </DockPanel>
+                                    <TextBlock x:Name="MasteryGroup3Count" Text="已满级 0 / 0" FontSize="12.5" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" Margin="0,4,0,0"/>
+                                </StackPanel>
+                            </Button>
+                        </UniformGrid>
+
+                        <!-- 筛选工具栏 -->
+                        <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                                <ComboBox x:Name="MasteryCategoryCombo" Width="122" Height="30" SelectionChanged="MasteryFilter_Changed"/>
+                                <TextBox x:Name="MasterySearchInput" Width="175" Style="{StaticResource DarkInput}" Margin="6,0,0,0" Padding="8,4"
+                                         TextChanged="MasteryFilter_Changed" ToolTip="输入装备中文或英文名搜索"/>
+                            </StackPanel>
+                            <WrapPanel VerticalAlignment="Center">
+                                <Button x:Name="MasteryModeUnmasteredBtn" Content="⬜ 未精通" Style="{StaticResource SegPillActiveBtn}" Margin="0,0,5,0" Tag="未精通" Click="MasteryModeBtn_Click"/>
+                                <Button x:Name="MasteryModeOwnedPartsBtn" Content="🔥 仓库已有部件" Style="{StaticResource SegPillBtn}" Margin="0,0,5,0" Tag="已有部件" Click="MasteryModeBtn_Click"/>
+                                <Button x:Name="MasteryModeLevelingBtn" Content="📈 升级中" Style="{StaticResource SegPillBtn}" Margin="0,0,5,0" Tag="升级中" Click="MasteryModeBtn_Click"/>
+                                <Button x:Name="MasteryModeDoneBtn" Content="✅ 已精通" Style="{StaticResource SegPillBtn}" Margin="0,0,5,0" Tag="已精通" Click="MasteryModeBtn_Click"/>
+                                <Button x:Name="MasteryModeAllBtn" Content="全部" Style="{StaticResource SegPillBtn}" Tag="全部" Click="MasteryModeBtn_Click"/>
+                            </WrapPanel>
+                        </DockPanel>
+
+                        <!-- 三列铸造式精通装备卡片矩阵（虚拟化网格面板 · 秒开全量 900+ 装备卡片无卡顿） -->
+                        <Grid>
+                            <ItemsControl x:Name="MasteryCardsControl"
+                                          VirtualizingPanel.IsVirtualizing="True"
+                                          VirtualizingPanel.VirtualizationMode="Recycling"
+                                          ScrollViewer.CanContentScroll="True">
+                                <ItemsControl.Template>
+                                    <ControlTemplate TargetType="ItemsControl">
+                                        <ScrollViewer Focusable="False" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" CanContentScroll="True">
+                                            <ItemsPresenter/>
+                                        </ScrollViewer>
+                                    </ControlTemplate>
+                                </ItemsControl.Template>
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <views:VirtualizingTilePanel Columns="3" EstimatedRowHeight="146"/>
+                                    </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border Style="{StaticResource InvGridCard}" VerticalAlignment="Top" Cursor="Hand" Tag="{Binding}" MouseLeftButtonUp="MasteryCardBorder_Click">
+                                            <StackPanel>
+                                                <!-- 顶行：装备名 + 右上角经验与等级 -->
+                                                <DockPanel Margin="0,0,0,9">
+                                                    <Border DockPanel.Dock="Right" Background="#1CFFFFFF" CornerRadius="4" Padding="6,1" VerticalAlignment="Center">
+                                                        <TextBlock Text="{Binding XpBadge}" FontSize="10.5" FontWeight="SemiBold" Foreground="{Binding XpColorBrush}"/>
+                                                    </Border>
+                                                    <TextBlock Text="{Binding NameZh}" FontSize="15.5" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" TextTrimming="CharacterEllipsis" ToolTip="{Binding FullTitleTip}"/>
+                                                </DockPanel>
+
+                                                <Grid Margin="0,0,0,6" Height="74">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="*"/>
+                                                        <ColumnDefinition Width="Auto"/>
+                                                    </Grid.ColumnDefinitions>
+                                                    <Border Margin="0,0,6,0" CornerRadius="8" Background="#161D2A" BorderBrush="#22FFFFFF" BorderThickness="1" Padding="2">
+                                                        <Image RenderOptions.BitmapScalingMode="HighQuality" Source="{Binding EquipmentImage}" Stretch="Uniform"/>
+                                                    </Border>
+                                                    <Viewbox Grid.Column="1" Stretch="Uniform" StretchDirection="DownOnly" Height="74" Width="90">
+                                                        <ItemsControl ItemsSource="{Binding ComponentSlots}" ItemTemplate="{StaticResource EquipmentSlotTemplate}">
+                                                            <ItemsControl.ItemsPanel><ItemsPanelTemplate>
+                                                                <UniformGrid Columns="{Binding DataContext.ComponentColumns, RelativeSource={RelativeSource AncestorType=ItemsControl}}"/>
+                                                            </ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                                                        </ItemsControl>
+                                                    </Viewbox>
+                                                </Grid>
+
+                                                <Border Height="1" Background="#16FFFFFF" Margin="0,0,0,6"/>
+
+                                                <!-- 底行：精通月桂冠图标 + 成品状态 + 等级 + 出入库图标 -->
+                                                <DockPanel VerticalAlignment="Center">
+                                                    <Image DockPanel.Dock="Left" Source="{Binding MasteryIcon}" Width="20" Height="20" ToolTip="{Binding MasteryTip}" Margin="0,0,6,0"/>
+                                                    <Image DockPanel.Dock="Left" Source="{StaticResource IconOwnedBadge}" Width="18" Height="18" Visibility="{Binding OwnedBuiltVisibility}" ToolTip="仓库已拥有该成品装备" Margin="0,0,6,0"/>
+                                                    <Image DockPanel.Dock="Right" Source="{Binding VaultIcon}" Width="20" Height="20" Visibility="{Binding VaultIconVisibility}" ToolTip="{Binding VaultTip}"/>
+                                                    <TextBlock Text="{Binding CategoryAndRankText}" FontSize="11" Foreground="{StaticResource TextSecondary}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                                                </DockPanel>
+                                            </StackPanel>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                            <Button x:Name="BtnMasteryShowAll" Visibility="Collapsed"/>
+                        </Grid>
+                    </DockPanel>
+
+                    <!-- ==================== PAGE 1: 📦 我的库存（独立模块 · 真实白金/杜卡德图标 + 交互详情弹窗） ==================== -->
+                    <DockPanel x:Name="Page1">
+                        <!-- 页头：左侧标题 + 右侧白金与总杜卡德矢量币徽章 -->
+                        <DockPanel DockPanel.Dock="Top" Margin="0,0,0,10">
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <TextBlock Text="我的库存" FontSize="22" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                <TextBlock x:Name="InvInlineSyncHint" Text="" FontSize="11.5" Foreground="{StaticResource AccentCyan}" VerticalAlignment="Center" Margin="12,3,0,0"/>
+                            </StackPanel>
+
+                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                                <Border Background="#16FFFFFF" BorderBrush="#24FFFFFF" BorderThickness="1" CornerRadius="7" Padding="11,5" Margin="0,0,8,0">
+                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                        <Image Source="{StaticResource IconPlatinum}" Width="20" Height="20" VerticalAlignment="Center" Margin="0,0,7,0"/>
+                                        <StackPanel>
+                                            <TextBlock Text="持有白金" FontSize="10" Foreground="{StaticResource TextMuted}"/>
+                                            <TextBlock x:Name="InvHeaderPlatText" Text="0" FontSize="14.5" FontWeight="Bold" Foreground="{StaticResource TextPrimary}"/>
+                                        </StackPanel>
+                                    </StackPanel>
+                                </Border>
+
+                                <Border Background="#16FFFFFF" BorderBrush="#24FFFFFF" BorderThickness="1" CornerRadius="7" Padding="11,5" Margin="0,0,10,0">
+                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                        <Image Source="{StaticResource IconDucats}" Width="20" Height="20" VerticalAlignment="Center" Margin="0,0,7,0"/>
+                                        <StackPanel>
+                                            <TextBlock x:Name="InvHeaderDucatsLabel" Text="散件杜卡德" FontSize="10" Foreground="{StaticResource TextMuted}"/>
+                                            <TextBlock x:Name="InvHeaderDucatsText" Text="0" FontSize="14.5" FontWeight="Bold" Foreground="{StaticResource AccentGold}"/>
+                                        </StackPanel>
+                                    </StackPanel>
+                                </Border>
+                                <Button x:Name="InvQuoteButton" Content="一键查价" Style="{StaticResource ActionBtn}" Click="InventoryQuote_Click"/>
+                                <TextBlock x:Name="InvQuoteStatus" Foreground="{StaticResource AccentCyan}" FontSize="11.5"
+                                           Margin="8,0,0,0" VerticalAlignment="Center" MaxWidth="175" TextTrimming="CharacterEllipsis"
+                                           ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
+                            </StackPanel>
+                        </DockPanel>
+
+                        <!-- 一级工具栏：5 大分类胶囊 + 搜索 + 排序 -->
+                        <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                                <TextBox x:Name="InvSearchInput" Width="172" Style="{StaticResource DarkInput}" Padding="8,4" FontSize="12"
+                                         TextChanged="InvFilterControl_Changed" ToolTip="搜索物品名称、遗物编号（如 K12、Gauss）"/>
+                                <ComboBox x:Name="InvSortCombo" Width="118" Height="30" Margin="6,0,0,0" SelectionChanged="InvFilterControl_Changed"/>
+                            </StackPanel>
+
+                            <WrapPanel VerticalAlignment="Center">
+                                <Button x:Name="InvCatPartsBtn" Content="∞ 全部散件" Style="{StaticResource SegPillActiveBtn}" Margin="0,0,5,0" Tag="parts" Click="InvCategoryBtn_Click"/>
+                                <Button x:Name="InvCatSetsBtn" Content="🧩 Prime 整套" Style="{StaticResource SegPillBtn}" Margin="0,0,5,0" Tag="sets" Click="InvCategoryBtn_Click"/>
+                                <Button x:Name="InvCatModsBtn" Content="🃏 MOD" Style="{StaticResource SegPillBtn}" Margin="0,0,5,0" Tag="mods" Click="InvCategoryBtn_Click"/>
+                                <Button x:Name="InvCatArcanesBtn" Content="✨ 赋能" Style="{StaticResource SegPillBtn}" Tag="arcanes" Click="InvCategoryBtn_Click"/>
+                            </WrapPanel>
+                        </DockPanel>
+
+                        <!-- 二级子筛选条 + 保留未精通自用件开关 -->
+                        <DockPanel DockPanel.Dock="Top" Margin="0,0,0,10">
+                            <CheckBox x:Name="ChkKeepUnmastered" DockPanel.Dock="Right" Content="保留未精通装备自用 1 件"
+                                      IsChecked="True" FontSize="11.5" Checked="InvFilterControl_Changed" Unchecked="InvFilterControl_Changed"/>
+                            <ItemsControl x:Name="InvSubFilterPanel">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <WrapPanel/>
+                                    </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Button Content="{Binding Label}" Style="{Binding PillStyle}" Margin="0,0,5,0" Tag="{Binding Key}" Click="InvSubFilterBtn_Click"/>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </DockPanel>
+
+                        <!-- 主体：3 列虚拟化圆角库存卡片矩阵（MOD/赋能窄屏自适应 2 列） -->
+                        <Grid>
+                            <Border x:Name="InvEmptyStateCard" Visibility="Collapsed" Style="{StaticResource CardBox}" Padding="24" HorizontalAlignment="Stretch" VerticalAlignment="Top">
+                                <StackPanel HorizontalAlignment="Center">
+                                    <TextBlock x:Name="InvEmptyTitle" Text="暂无匹配的库存物品" FontSize="15" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" HorizontalAlignment="Center"/>
+                                    <TextBlock x:Name="InvEmptyDesc" Text="尝试更换搜索词，或点击头像旁的同步按钮校准库存。" FontSize="12" Foreground="{StaticResource TextSecondary}" Margin="0,6,0,0" HorizontalAlignment="Center"/>
+                                </StackPanel>
+                            </Border>
+
+                            <ItemsControl x:Name="InvCardsItemsControl"
+                                          ItemTemplate="{StaticResource InventoryCardTemplate}"
+                                          VirtualizingPanel.IsVirtualizing="True"
+                                          VirtualizingPanel.VirtualizationMode="Recycling"
+                                          ScrollViewer.CanContentScroll="True">
+                                <ItemsControl.Template>
+                                    <ControlTemplate TargetType="ItemsControl">
+                                        <ScrollViewer Focusable="False" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" CanContentScroll="True">
+                                            <ItemsPresenter/>
+                                        </ScrollViewer>
+                                    </ControlTemplate>
+                                </ItemsControl.Template>
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <views:VirtualizingTilePanel Columns="3" EstimatedRowHeight="152">
+                                            <views:VirtualizingTilePanel.Style>
+                                                <Style TargetType="views:VirtualizingTilePanel">
+                                                    <Setter Property="AutoTwoColumnsBelowWidth" Value="0"/>
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource AncestorType=ItemsControl}}" Value="True">
+                                                            <Setter Property="AutoTwoColumnsBelowWidth" Value="550"/>
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </views:VirtualizingTilePanel.Style>
+                                        </views:VirtualizingTilePanel>
+                                    </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                            </ItemsControl>
+
+                            <Button x:Name="BtnInvShowAll" Visibility="Collapsed"/>
+                        </Grid>
+                    </DockPanel>
+
+                    <!-- ==================== PAGE 2: 📖 万物出处与遗物百科 ==================== -->
+                    <DockPanel x:Name="Page2" Visibility="Collapsed">
+                        <!-- 页头：标题 + 词条总数摘要 -->
+                        <DockPanel DockPanel.Dock="Top" Margin="0,0,0,10">
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <TextBlock Text="百科与万物出处" FontSize="22" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                <TextBlock x:Name="CodexHeaderSummary" Text="" FontSize="11.5" Foreground="{StaticResource TextSecondary}" VerticalAlignment="Center" Margin="12,3,0,0"/>
+                            </StackPanel>
+                        </DockPanel>
+
+                        <!-- 搜索栏（全宽） + 下方实时弹出候选列表 -->
+                        <StackPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <TextBox x:Name="DropCodexInput" Style="{StaticResource DarkInput}" Padding="10,6" FontSize="13"
+                                         PreviewKeyDown="DropCodexInput_KeyDown" TextChanged="DropCodexInput_TextChanged" Text=""
+                                         ToolTip="输入任意 MOD、赋能、Prime 部件、武器、战甲、遗物、制作材料或星图节点"/>
+                                <Button Grid.Column="1" Content="查出处" Style="{StaticResource PrimaryBtn}" Margin="6,0,0,0" Click="DropCodexSearchBtn_Click"/>
+                                <Button Grid.Column="2" Content="🌐 灰机 Wiki ↗" Style="{StaticResource ActionBtn}" Margin="6,0,0,0"
+                                        ToolTip="在灰机 Wiki 中查询（Ctrl+W）" AutomationProperties.AcceleratorKey="Ctrl+W" Click="OpenCodexWiki_Click"/>
+                            </Grid>
+
+                            <ListBox x:Name="DropCodexCandidatesBox" MaxHeight="165" Margin="0,6,0,0" Visibility="Collapsed"
+                                     SelectionChanged="DropCodexCandidatesBox_SelectionChanged"
+                                     PreviewMouseLeftButtonUp="DropCandidate_Click"
+                                     PreviewKeyDown="DropCandidate_KeyDown">
+                                <ListBox.ItemTemplate>
+                                    <DataTemplate>
+                                        <DockPanel Margin="0,1">
+                                            <Border DockPanel.Dock="Right" Background="#16FFFFFF" CornerRadius="3" Padding="6,1" Margin="8,0,0,0" VerticalAlignment="Center">
+                                                <TextBlock Text="{Binding Category}" FontSize="10.5" Foreground="{StaticResource TextSecondary}"/>
+                                            </Border>
+                                            <TextBlock Text="{Binding DisplayTitle}" FontSize="12.5" Foreground="{StaticResource TextPrimary}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                                        </DockPanel>
+                                    </DataTemplate>
+                                </ListBox.ItemTemplate>
+                            </ListBox>
+                        </StackPanel>
+
+                        <!-- 历史搜索条 -->
+                        <DockPanel x:Name="CodexHistoryBar" DockPanel.Dock="Top" Margin="0,0,0,10" Visibility="Collapsed">
+                            <Button DockPanel.Dock="Right" Content="清空" Style="{StaticResource PillBtn}" Padding="7,2" FontSize="11" Margin="6,0,0,0" VerticalAlignment="Center" Click="ClearCodexHistory_Click"/>
+                            <TextBlock DockPanel.Dock="Left" Text="历史搜索：" FontSize="11.5" Foreground="{StaticResource TextMuted}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                            <WrapPanel x:Name="CodexHistoryPills" VerticalAlignment="Center"/>
+                        </DockPanel>
+
+                        <!-- 全宽风格化出处详情卡 -->
+                        <Border Style="{StaticResource CardBox}" Padding="14,12">
+                            <views:CodexArticle x:Name="DropArticle"/>
+                        </Border>
+                    </DockPanel>
+
+                    <DockPanel x:Name="Page13" Visibility="Collapsed">
+                        <StackPanel DockPanel.Dock="Top">
+                            <DockPanel Margin="0,0,0,8">
+                                <ComboBox x:Name="PlannerSort" DockPanel.Dock="Right" Width="118" Height="30" Margin="6,0,0,0" SelectionChanged="PlannerSort_Changed" SelectedIndex="0">
+                                    <ComboBoxItem Content="按持有数量"/><ComboBoxItem Content="按名称"/><ComboBoxItem Content="出库优先"/><ComboBoxItem Content="按光辉数量"/><ComboBoxItem Content="按白金排序"/>
+                                </ComboBox>
+                                <TextBox x:Name="PlannerQuery" DockPanel.Dock="Right" Style="{StaticResource DarkInput}" Width="172" Height="30" Padding="8,4" FontSize="12" ToolTip="搜索核桃名称或奖励" VerticalContentAlignment="Center" TextChanged="PlannerQuery_Changed"/>
+                                <Button x:Name="PlannerQuoteButton" DockPanel.Dock="Right" Content="一键查价" Margin="6,0,8,0" Style="{StaticResource ActionBtn}" Click="InventoryQuote_Click"/>
+                                <TextBlock DockPanel.Dock="Left" Text="我的遗物" FontSize="21" FontWeight="Bold" VerticalAlignment="Center"/>
+                                <TextBlock x:Name="PlannerQuoteStatus" Foreground="{StaticResource AccentCyan}" FontSize="11.5"
+                                           Margin="8,0,0,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                                           ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
+                            </DockPanel>
+                            <WrapPanel x:Name="PlannerEras" Margin="0,0,0,4"/>
+                            <DockPanel Margin="0,0,0,8">
+                                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Margin="6,0,0,0" VerticalAlignment="Top">
+                                    <Button x:Name="PlannerUnvaulted" Content="出库" Margin="0,0,5,3" Style="{StaticResource SegPillBtn}" Click="PlannerVault_Click"/>
+                                    <Button x:Name="PlannerVaulted" Content="入库" Margin="0,0,0,3" Style="{StaticResource SegPillBtn}" Click="PlannerVault_Click"/>
+                                </StackPanel>
+                                <WrapPanel x:Name="PlannerOwnership"/>
+                            </DockPanel>
+                        </StackPanel>
+                        <DockPanel DockPanel.Dock="Bottom" Margin="0,5">
+                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                                <Button x:Name="PlannerPrev" Content="上一页" Style="{StaticResource PillBtn}" Click="PlannerPage_Click"/>
+                                <Button x:Name="PlannerNext" Content="下一页" Style="{StaticResource PillBtn}" Click="PlannerPage_Click" Margin="5,0,0,0"/>
+                            </StackPanel>
+                            <TextBlock x:Name="PlannerCount" VerticalAlignment="Center" Foreground="{StaticResource TextSecondary}"/>
+                        </DockPanel>
+                        <ScrollViewer x:Name="PlannerScroll" VerticalScrollBarVisibility="Auto">
+                            <ItemsControl x:Name="PlannerCards" VerticalAlignment="Top">
+                                <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Columns="2"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate><DataTemplate>
+                                    <Border Style="{StaticResource InvGridCard}" Padding="10" Margin="0,0,6,6" Cursor="Hand" VerticalAlignment="Top" MouseLeftButtonUp="PlannerCard_Click">
+                                        <StackPanel>
+                                            <DockPanel ToolTip="{Binding PriceDetails}">
+                                                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Visibility="{Binding PlatBadgeVisibility}">
+                                                    <TextBlock Text="{Binding PlatBadgeText}" FontSize="16" FontWeight="Bold" Foreground="{StaticResource TextPrimary}" VerticalAlignment="Center"/>
+                                                    <Image Source="{StaticResource IconPlatinum}" VerticalAlignment="Center" Height="21" Width="21" Margin="4,0,1,0"/>
+                                                </StackPanel>
+                                                <Image DockPanel.Dock="Left" Source="{Binding ItemImage}" Width="43" Height="43" Margin="0,0,9,0"/>
+                                                <StackPanel VerticalAlignment="Center"><TextBlock Text="{Binding TitleZh}" FontSize="16" FontWeight="Bold"/><TextBlock Text="{Binding VaultTip}" Foreground="{Binding StatusColor}"/></StackPanel>
+                                            </DockPanel>
+                                            <TextBlock Text="{Binding SubtitleText}" TextTrimming="CharacterEllipsis" ToolTip="{Binding SubtitleText}" Margin="0,6" Foreground="{StaticResource AccentCyan}"/>
+                                            <ItemsControl x:Name="PlannerRewardGrid" ItemsSource="{Binding Rewards}" MinHeight="114">
+                                                <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Columns="2"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                                                <ItemsControl.ItemTemplate><DataTemplate>
+                                                    <Border Height="36" Background="#192230" CornerRadius="4" Margin="0,1,3,1" Padding="5,3" VerticalAlignment="Top">
+                                                        <DockPanel ToolTip="{Binding PartNameZh}"><Image DockPanel.Dock="Left" Source="{Binding IconSource}" Width="22" Height="22" Margin="0,0,4,0"/>
+                                                        <StackPanel><TextBlock Text="{Binding PartNameZh}" FontSize="11" TextTrimming="CharacterEllipsis"/><TextBlock Text="{Binding SlotTooltip}" FontSize="10" Foreground="{StaticResource TextSecondary}"/></StackPanel></DockPanel>
+                                                    </Border>
+                                                </DataTemplate></ItemsControl.ItemTemplate>
+                                            </ItemsControl>
+                                        </StackPanel>
+                                    </Border>
+                                </DataTemplate></ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </ScrollViewer>
+                    </DockPanel>
+                    <DockPanel x:Name="Page8" Visibility="Collapsed">
+                        <StackPanel DockPanel.Dock="Top">
+                            <DockPanel Margin="0,0,0,10">
+                                <TextBox DockPanel.Dock="Right" x:Name="RelicSearchInput" Width="155" Style="{StaticResource DarkInput}" ToolTip="输入核桃编号、装备或部件名称" TextChanged="RelicSearchInput_TextChanged"/>
+                                <TextBlock DockPanel.Dock="Right" Text="查询核桃或奖励" VerticalAlignment="Center" Foreground="{StaticResource TextSecondary}" FontSize="11" Margin="0,0,6,0"/>
+                                <TextBlock Text="出库遗物和重生" FontSize="22" FontWeight="SemiBold"/>
+                            </DockPanel>
+                            <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+                                <Button x:Name="RegularRelicsBtn" Content="出库遗物" Style="{StaticResource SegPillActiveBtn}" Click="RelicGroup_Click" Margin="0,0,6,0"/>
+                                <Button x:Name="ResurgenceRelicsBtn" Content="重生遗物" Style="{StaticResource SegPillBtn}" Click="RelicGroup_Click"/>
+                            </StackPanel>
+                            <WrapPanel x:Name="RelicEraFilters" Margin="0,0,0,8"/>
+                            <TextBlock x:Name="RotationClock" Visibility="Collapsed" Foreground="{StaticResource AccentGold}" FontWeight="SemiBold" Margin="0,0,0,8"/>
+                            <TextBlock x:Name="RelicEmpty" Foreground="{StaticResource TextSecondary}" TextWrapping="Wrap" Margin="0,4"/>
+                        </StackPanel>
+                        <DockPanel>
+                            <Border x:Name="RelicSourcePanel" DockPanel.Dock="Bottom" Background="#FF252D3B" Style="{StaticResource CardBox}" Visibility="Collapsed" Margin="0,6,8,0">
+                                <DockPanel>
+                                    <DockPanel DockPanel.Dock="Top"><Button DockPanel.Dock="Right" Style="{StaticResource PillBtn}" Content="收起" Margin="0,0,20,0" Click="CloseRelicSources_Click"/>
+                                        <TextBlock x:Name="RelicSourceTitle" FontWeight="SemiBold" Foreground="{StaticResource AccentCyan}"/>
+                                    </DockPanel>
+                                    <ScrollViewer MaxHeight="160" VerticalScrollBarVisibility="Auto">
+                                        <ItemsControl x:Name="RelicSourceLines" ItemTemplate="{StaticResource RelicNodeTemplate}"/>
+                                    </ScrollViewer>
+                                </DockPanel>
+                            </Border>
+                            <ItemsControl x:Name="RelicCards"
+                                          ItemTemplate="{StaticResource GuideRelicTemplate}"
+                                          VirtualizingPanel.IsVirtualizing="True"
+                                          VirtualizingPanel.VirtualizationMode="Recycling"
+                                          ScrollViewer.CanContentScroll="True">
+                                <ItemsControl.Template>
+                                    <ControlTemplate TargetType="ItemsControl">
+                                        <ScrollViewer Focusable="False" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" CanContentScroll="True">
+                                            <ItemsPresenter/>
+                                        </ScrollViewer>
+                                    </ControlTemplate>
+                                </ItemsControl.Template>
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <views:VirtualizingTilePanel Columns="3" EstimatedRowHeight="195"/>
+                                    </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                            </ItemsControl>
+                        </DockPanel>
+                    </DockPanel>
+
+                    <views:BuildLibraryView x:Name="Page9" Visibility="Collapsed"/>
+
+                    <!-- ==================== PAGE 3: 💰 交易市场 ==================== -->
+                    <DockPanel x:Name="Page3" Visibility="Collapsed">
+                        <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+                            <TextBlock Text="交易市场" FontWeight="SemiBold" FontSize="22"/>
+                        </DockPanel>
+                        <DockPanel DockPanel.Dock="Bottom" Margin="0,10,0,0">
+                            <Button DockPanel.Dock="Right" Content="开源许可证声明" Style="{StaticResource PillBtn}" Click="OpenLicenseBtn_Click"/>
+                            <TextBlock x:Name="MarketStatus" Text="登录后可以管理自己的挂单。" Foreground="{StaticResource TextSecondary}" TextWrapping="Wrap" VerticalAlignment="Center"/>
+                        </DockPanel>
+                        <views:MarketOrdersView x:Name="OrderManager"/>
+                    </DockPanel>
+
+                    <!-- ==================== PAGE 4: 🔮 紫卡评级与游戏内浮层 ==================== -->
+                    <Grid x:Name="Page4" Visibility="Collapsed">
+                        <ScrollViewer VerticalScrollBarVisibility="Auto">
+                            <StackPanel>
+                                <Border Style="{StaticResource CardBox}">
+                                    <StackPanel>
+                                        <DockPanel Margin="0,0,0,10">
+                                            <CheckBox x:Name="ChkRivenMode" DockPanel.Dock="Right" Content="游戏内紫卡自动识别" ToolTip="进入紫卡详情或洗卡界面后自动识别。手动框选快捷键可在主设置修改。" Checked="RivenMode_Changed" Unchecked="RivenMode_Changed"/>
+                                            <TextBlock Text="紫卡评级与拍卖" FontSize="18" FontWeight="SemiBold" Foreground="{StaticResource AccentPurple}"/>
+                                        </DockPanel>
+                                        <TextBlock Text="武器名称" Foreground="{StaticResource TextSecondary}"/>
+                                        <DockPanel Margin="0,4,0,8">
+                                            <Button DockPanel.Dock="Right" Content="查在线拍卖" Margin="6,0,0,0" Style="{StaticResource ActionBtn}" Click="SearchRivenAuction_Click"/>
+                                            <Button DockPanel.Dock="Right" Content="导入图片" ToolTip="也可以按 Ctrl+V 粘贴图片" Margin="6,0,0,0" Style="{StaticResource ActionBtn}" Click="ImportRiven_Click"/>
+                                            <TextBox x:Name="RivenWeaponInput" Style="{StaticResource DarkInput}" ToolTip="输入武器中文名或英文名"/>
+                                        </DockPanel>
+                                        <DockPanel Margin="0,2,0,4">
+                                            <ComboBox x:Name="RivenRank" DockPanel.Dock="Right" Width="100"/>
+                                            <TextBlock Text="选择属性并填写卡面数值（含正负号）" Foreground="{StaticResource TextSecondary}" VerticalAlignment="Center"/>
+                                        </DockPanel>
+                                        <UniformGrid x:Name="RivenSelectors" Columns="2"/>
+                                        <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                                            <Button Content="本地评级" Click="AnalyzeRivenTextBtn_Click" Style="{StaticResource PrimaryBtn}"/>
+                                            <TextBlock Text="Ctrl+V 粘贴紫卡图片" Margin="12,0,0,0" VerticalAlignment="Center" Foreground="{StaticResource TextMuted}"/>
+                                        </StackPanel>
+                                    </StackPanel>
+                                </Border>
+                                <TextBlock x:Name="RivenStatus" Margin="4,8" TextWrapping="Wrap" Foreground="{StaticResource AccentGold}"/>
+                                <Border x:Name="GradePanel" Visibility="Collapsed" Style="{StaticResource CardBox}">
+                                    <StackPanel>
+                                        <TextBlock x:Name="GradeSummary" FontWeight="Bold" FontSize="16" Foreground="{StaticResource AccentPurple}"/>
+                                        <ItemsControl x:Name="GradeRows" Margin="0,8,0,0">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate>
+                                                    <Border Background="#181F2C" Padding="10,6" CornerRadius="5" Margin="0,2">
+                                                        <StackPanel>
+                                                            <DockPanel><TextBlock DockPanel.Dock="Right" Text="{Binding Score}" Foreground="{StaticResource AccentCyan}"/><TextBlock Text="{Binding Name}" FontWeight="SemiBold" Foreground="{Binding Accent}"/></DockPanel>
+                                                            <TextBlock Text="{Binding Equivalent}" HorizontalAlignment="Right" Foreground="{StaticResource TextSecondary}" FontSize="11"/>
+                                                            <TextBlock Text="{Binding Range}" Foreground="{StaticResource TextSecondary}" Margin="0,2" TextWrapping="Wrap"/>
+                                                            <views:RivenDispositionBar Style="{StaticResource RivenDispositionBar}" Value="{Binding Disposition, Mode=OneWay}"
+                                                                                       ToolTip="折算倾向刻线 1.0"/>
+                                                        </StackPanel>
+                                                    </Border>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                        <TextBlock Text="毕业词条参考" Foreground="{StaticResource AccentPurple}" FontWeight="Bold" Margin="0,12,0,5"/>
+                                        <TextBlock x:Name="RivenRollTargets" TextWrapping="Wrap"/>
+                                        <TextBlock x:Name="RivenRollSourceNote" Text="来源：融合社区评级机器人精修流派库、DE 官方解包武器面板分型模型与在线市场去离群值共识校验。" Foreground="{StaticResource TextSecondary}" FontSize="11" TextWrapping="Wrap" Margin="0,4,0,0"/>
+                                        <TextBlock x:Name="RivenRefPrice" Foreground="{StaticResource AccentCyan}" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,11,0,4"/>
+                                        <ItemsControl x:Name="RivenRefOffers">
+                                            <ItemsControl.ItemTemplate><DataTemplate>
+                                                <Border Background="#181F2C" CornerRadius="6" Padding="9,5" Margin="0,2">
+                                                    <DockPanel>
+                                                        <Button DockPanel.Dock="Right" Content="复制私聊" Style="{StaticResource PillBtn}" Tag="{Binding WhisperCommand}" Click="CopyRivenReference_Click" Margin="6,0,0,0"/>
+                                                        <TextBlock DockPanel.Dock="Right" Text="{Binding PriceText}" FontWeight="Bold" Foreground="{StaticResource AccentGold}" Margin="8,0" VerticalAlignment="Center"/>
+                                                        <StackPanel><TextBlock Text="{Binding SimilarityText, StringFormat=词条重合 {0}}" Foreground="{StaticResource AccentPurple}"/><TextBlock Text="{Binding AttrLinesText}" TextWrapping="Wrap"/></StackPanel>
+                                                    </DockPanel>
+                                                </Border>
+                                            </DataTemplate></ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </StackPanel>
+                                </Border>
+                                <ListBox x:Name="RivenOutputBox" Visibility="Collapsed" Margin="0,8,0,0" MouseDoubleClick="RivenOutputBox_MouseDoubleClick"/>
+                            </StackPanel>
+                        </ScrollViewer>
+                    </Grid>
+
+                    <!-- ==================== PAGE 6: 🌍 世界与裂隙赏金 ==================== -->
+                    <Grid x:Name="Page6" Visibility="Collapsed">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="*"/>
+                        </Grid.RowDefinitions>
+
+                        <ItemsControl Grid.Row="0" x:Name="CyclesControl" Margin="0,0,0,6" ItemTemplate="{StaticResource CycleTile}">
+                            <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Columns="4"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                        </ItemsControl>
+
+                        <Border Grid.Row="1" Background="#232D3B" CornerRadius="5" Padding="8,5" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="0,0,0,6">
+                            <StackPanel>
+                                <TextBlock x:Name="TraderTitle" FontWeight="SemiBold" Foreground="{StaticResource AccentGold}"/>
+                                <TextBlock x:Name="TraderClock" Foreground="{StaticResource TextSecondary}" FontSize="11"/>
+                            </StackPanel>
+                        </Border>
+                        <StackPanel Grid.Row="1" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,0,0,8">
+                            <Button x:Name="LoopTimerBtn" Content="启动循环提醒" Style="{StaticResource ActionBtn}" Click="ToggleLoopTimer_Click"/>
+                            <Button Content="刷新状态" Style="{StaticResource ActionBtn}" Margin="8,0,0,0" Click="RefreshWorldBtn_Click"/>
+                        </StackPanel>
+
+                        <Grid Grid.Row="2">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="1.15*"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+                            <Border Grid.Column="0" Style="{StaticResource CardBox}" Margin="0,0,10,0">
+                                <DockPanel>
+                                    <TextBlock DockPanel.Dock="Top" Text="虚空裂隙" FontSize="13.5" FontWeight="SemiBold" Foreground="{StaticResource AccentCyan}" Margin="0,0,0,8"/>
+                                    <ListBox x:Name="FissuresListBox" ItemTemplate="{StaticResource FissureRow}"/>
+                                </DockPanel>
+                            </Border>
+                            <Border Grid.Column="1" Style="{StaticResource CardBox}">
+                                <DockPanel>
+                                    <TextBlock DockPanel.Dock="Top" Text="开放世界与基地赏金" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource AccentGold}" Margin="0,0,0,8"/>
+                                    <ListBox x:Name="BountiesListBox" ItemTemplate="{StaticResource BountyRow}"/>
+                                </DockPanel>
+                            </Border>
+                        </Grid>
+                    </Grid>
+
+                    <ScrollViewer x:Name="Page12" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
+                        <StackPanel>
+                            <ItemsControl x:Name="HomeCycles" ItemTemplate="{StaticResource CycleTile}" Margin="0,0,0,12">
+                                <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Columns="4"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                            </ItemsControl>
+                            <ItemsControl x:Name="HomeTasks" ItemTemplate="{StaticResource TaskSectionTemplate}"/>
+                        </StackPanel>
+                    </ScrollViewer>
+                    <ScrollViewer x:Name="Page11" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
+                        <ItemsControl x:Name="RecommendedTasks" ItemTemplate="{StaticResource TaskSectionTemplate}"/>
+                    </ScrollViewer>
+                    <ScrollViewer x:Name="Page14" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
+                        <ItemsControl x:Name="ExchangeTasks" ItemTemplate="{StaticResource TaskSectionTemplate}"/>
+                    </ScrollViewer>
+                    <!-- ==================== PAGE 7: ⚙️ 主设置 ==================== -->
+                    <DockPanel x:Name="Page7" Visibility="Collapsed">
+                        <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,12">
+                            <TextBlock Text="主设置" FontSize="22" FontWeight="SemiBold" Margin="0,0,18,0"/>
+                            <CheckBox x:Name="MiniBarSwitch" Content="迷你悬浮条" VerticalAlignment="Center" Checked="MiniBarSwitch_Changed" Unchecked="MiniBarSwitch_Changed"/>
+                            <CheckBox x:Name="MiniBarForeground" Content="仅游戏或工具箱在前台时显示" Margin="10,0,0,0" VerticalAlignment="Center" Checked="MiniBarSwitch_Changed" Unchecked="MiniBarSwitch_Changed"/>
+                        </StackPanel>
+                        <Border DockPanel.Dock="Top" Style="{StaticResource CardBox}" Padding="12,8" Margin="0,0,0,10">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="界面缩放" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                <Slider x:Name="MainWindowScaleSlider" Width="142" Margin="12,0" VerticalAlignment="Center"
+                                        Minimum="100" Maximum="150" Value="100" SmallChange="5" LargeChange="5"
+                                        TickFrequency="5" IsSnapToTickEnabled="True" IsMoveToPointEnabled="True"
+                                        AutomationProperties.Name="主窗口界面缩放"
+                                        ValueChanged="MainWindowScale_ValueChanged" Thumb.DragCompleted="MainWindowScale_DragCompleted"/>
+                                <TextBlock Text="{Binding Value, ElementName=MainWindowScaleSlider, StringFormat={}{0:0}%}"
+                                           Foreground="{StaticResource AccentCyan}" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </Border>
+                        <TabControl x:Name="SettingsTabs" ItemContainerStyle="{StaticResource ModuleTab}" Background="Transparent" BorderThickness="0" Padding="0,10,0,0">
+                            <TabControl.Template>
+                                <ControlTemplate TargetType="TabControl">
+                                    <DockPanel>
+                                        <ScrollViewer DockPanel.Dock="Top" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled" Focusable="False">
+                                            <TabPanel IsItemsHost="True" KeyboardNavigation.TabIndex="1"/>
+                                        </ScrollViewer>
+                                        <ContentPresenter x:Name="PART_SelectedContentHost" ContentSource="SelectedContent" Margin="{TemplateBinding Padding}"/>
+                                    </DockPanel>
+                                </ControlTemplate>
+                            </TabControl.Template>
+                            <TabItem Header="世界状态与提醒">
+                                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                                    <StackPanel>
+                                        <Border Style="{StaticResource CardBox}" Margin="0,0,0,10">
+                                            <StackPanel>
+                                                <TextBlock Text="悬浮条显示的世界周期" Foreground="{StaticResource TextPrimary}" FontSize="14" FontWeight="SemiBold" Margin="0,0,0,10"/>
+                                                <ItemsControl x:Name="WorldPinOptions">
+                                                    <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                                                    <ItemsControl.ItemTemplate>
+                                                        <DataTemplate>
+                                                            <CheckBox Content="{Binding Zone}" IsChecked="{Binding IsPinned}" Margin="0,3,18,3"/>
+                                                        </DataTemplate>
+                                                    </ItemsControl.ItemTemplate>
+                                                </ItemsControl>
+                                            </StackPanel>
+                                        </Border>
+
+                                        <Border Style="{StaticResource CardBox}" Margin="0,0,0,10" Padding="13,10">
+                                            <StackPanel>
+                                                <TextBlock Text="裂隙盯盘" Foreground="{StaticResource TextPrimary}" FontSize="14" FontWeight="SemiBold" Margin="0,0,0,4"/>
+                                                <TextBlock Text="难度、纪元、类型各选至少一项。新裂隙同时匹配三项才会置顶并提醒。" Foreground="{StaticResource TextSecondary}" TextWrapping="Wrap" Margin="0,0,0,8"/>
+                                                <WrapPanel VerticalAlignment="Center">
+                                                    <TextBlock Text="难度：" Foreground="{StaticResource TextSecondary}" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,2,4,2"/>
+                                                    <ItemsControl x:Name="ModeTagsPanel" Margin="0,0,14,0">
+                                                        <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                                                        <ItemsControl.ItemTemplate>
+                                                            <DataTemplate>
+                                                                <Button Content="{Binding Label}" Background="{Binding BgBrush}" BorderBrush="{Binding BdBrush}" Foreground="{Binding FgBrush}"
+                                                                        Style="{StaticResource PillBtn}" Margin="0,2,5,2" Tag="{Binding Key}" Click="ModeTag_Click"/>
+                                                            </DataTemplate>
+                                                        </ItemsControl.ItemTemplate>
+                                                    </ItemsControl>
+
+                                                    <TextBlock Text="纪元：" Foreground="{StaticResource TextSecondary}" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,2,4,2"/>
+                                                    <ItemsControl x:Name="TierTagsPanel" Margin="0,0,14,0">
+                                                        <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                                                        <ItemsControl.ItemTemplate>
+                                                            <DataTemplate>
+                                                                <Button Content="{Binding Label}" Background="{Binding BgBrush}" BorderBrush="{Binding BdBrush}" Foreground="{Binding FgBrush}"
+                                                                        Style="{StaticResource PillBtn}" Margin="0,2,5,2" Tag="{Binding Key}" Click="TierTag_Click"/>
+                                                            </DataTemplate>
+                                                        </ItemsControl.ItemTemplate>
+                                                    </ItemsControl>
+                                                </WrapPanel>
+
+                                                <WrapPanel VerticalAlignment="Center" Margin="0,4,0,0">
+                                                    <TextBlock Text="类型：" Foreground="{StaticResource TextSecondary}" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,2,4,2"/>
+                                                    <ItemsControl x:Name="MissionTagsPanel">
+                                                        <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                                                        <ItemsControl.ItemTemplate>
+                                                            <DataTemplate>
+                                                                <Button Content="{Binding Label}" Background="{Binding BgBrush}" BorderBrush="{Binding BdBrush}" Foreground="{Binding FgBrush}"
+                                                                        Style="{StaticResource PillBtn}" Margin="0,2,5,2" Tag="{Binding Key}" Click="MissionTag_Click"/>
+                                                            </DataTemplate>
+                                                        </ItemsControl.ItemTemplate>
+                                                    </ItemsControl>
+                                                    <Button x:Name="OtherMissionToggleBtn" Content="＋ 其他类型 ▾" Style="{StaticResource PillBtn}" Margin="2,2,6,2" Click="ToggleOtherMissionInput_Click"/>
+                                                    <StackPanel x:Name="ExtraMissionPanel" Orientation="Horizontal" Visibility="Collapsed" VerticalAlignment="Center">
+                                                        <TextBox x:Name="ExtraMissionInput" Width="170" Style="{StaticResource DarkInput}" Padding="6,2" FontSize="12"
+                                                                 ToolTip="输入补充任务名，如 防御,间谍,挖掘,虚空洪流" TextChanged="ExtraMissionInput_TextChanged"/>
+                                                    </StackPanel>
+                                                </WrapPanel>
+                                            </StackPanel>
+                                        </Border>
+
+                                        <Border Style="{StaticResource CardBox}" Margin="0,0,0,10" Padding="13,10">
+                                            <Border.Resources>
+                                                <Style x:Key="BountyTagButton" TargetType="Button" BasedOn="{StaticResource PillBtn}">
+                                                    <Style.Triggers>
+                                                        <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.45"/></Trigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                                <Style x:Key="BountyTags" TargetType="ItemsControl">
+                                                    <Setter Property="ItemsPanel">
+                                                        <Setter.Value><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></Setter.Value>
+                                                    </Setter>
+                                                    <Setter Property="ItemTemplate">
+                                                        <Setter.Value>
+                                                            <DataTemplate>
+                                                                <Button Content="{Binding Label}" Background="{Binding BgBrush}" BorderBrush="{Binding BdBrush}"
+                                                                        Foreground="{Binding FgBrush}" Tag="{Binding Key}" Margin="0,2,5,2"
+                                                                        CommandParameter="{Binding Tag, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                                                        IsEnabled="{Binding IsEnabled}" ToolTip="{Binding Hint}" ToolTipService.ShowOnDisabled="True"
+                                                                        Style="{StaticResource BountyTagButton}" Click="BountyTag_Click"/>
+                                                            </DataTemplate>
+                                                        </Setter.Value>
+                                                    </Setter>
+                                                </Style>
+                                            </Border.Resources>
+                                            <StackPanel>
+                                                <TextBlock Text="赏金关注与提醒" Foreground="{StaticResource TextPrimary}" FontSize="14" FontWeight="SemiBold" Margin="0,0,0,4"/>
+                                                <TextBlock Text="任务类型、地图、等级各选至少一项。等级随所选任务和地图调整，当前命中显示在侧栏。"
+                                                           Foreground="{StaticResource TextSecondary}" TextWrapping="Wrap" Margin="0,0,0,6"/>
+                                                <DockPanel Margin="0,2">
+                                                    <TextBlock DockPanel.Dock="Left" Text="任务类型" Width="64" Margin="0,4,4,0" Foreground="{StaticResource TextSecondary}" FontWeight="SemiBold"/>
+                                                    <ItemsControl x:Name="BountyTypeTags" Tag="type" Style="{StaticResource BountyTags}"/>
+                                                </DockPanel>
+                                                <DockPanel Margin="0,2">
+                                                    <TextBlock DockPanel.Dock="Left" Text="地图" Width="64" Margin="0,4,4,0" Foreground="{StaticResource TextSecondary}" FontWeight="SemiBold"/>
+                                                    <ItemsControl x:Name="BountyRegionTags" Tag="region" Style="{StaticResource BountyTags}"/>
+                                                </DockPanel>
+                                                <DockPanel Margin="0,2">
+                                                    <TextBlock DockPanel.Dock="Left" Text="等级" Width="64" Margin="0,4,4,0" Foreground="{StaticResource TextSecondary}" FontWeight="SemiBold"/>
+                                                    <ItemsControl x:Name="BountyTierTags" Tag="tier" Style="{StaticResource BountyTags}"/>
+                                                </DockPanel>
+                                                <TextBlock x:Name="BountyWatchStatus" Visibility="Collapsed" TextWrapping="Wrap" Margin="0,6,0,0"/>
+                                            </StackPanel>
+                                        </Border>
+
+                                        <Border Style="{StaticResource CardBox}" Margin="0,0,0,10">
+                                            <StackPanel x:Name="NoticeOptions">
+                                                <StackPanel Orientation="Horizontal" Margin="0,4,0,8">
+                                                    <TextBlock Text="提示音音量" VerticalAlignment="Center"/>
+                                                    <Slider x:Name="NoticeVolume" Width="180" Margin="12,0" Minimum="0" Maximum="100" TickFrequency="1"
+                                                            IsSnapToTickEnabled="True" VerticalAlignment="Center" AutomationProperties.Name="提示音音量"
+                                                            Value="{Binding NotificationVolume, Mode=OneWay}" ValueChanged="NoticeVolume_Changed"/>
+                                                    <TextBlock Text="{Binding Value,ElementName=NoticeVolume,StringFormat={}{0:0}%}" VerticalAlignment="Center" Width="45"/>
+                                                </StackPanel>
+                                                <TextBlock Text="活动与市场提醒 · 弹窗和声音" FontSize="14" FontWeight="SemiBold" Margin="0,0,0,10"/>
+                                                <CheckBox Content="关注的裂隙开放" Margin="0,6" IsChecked="{Binding NotifyFissure}" Click="NoticeOptions_Click"/>
+                                                <CheckBox Content="关注的赏金开放" Margin="0,6" IsChecked="{Binding NotifyBounty}" Click="NoticeOptions_Click"/>
+                                                <CheckBox Content="入侵出现关注的奖励" Margin="0,6" IsChecked="{Binding NotifyInvasion}" Click="NoticeOptions_Click"/>
+                                                <CheckBox Content="高价值仲裁 · 开始前 10 分钟" Margin="0,6" IsChecked="{Binding NotifyArbStart}" Click="NoticeOptions_Click"/>
+                                                <CheckBox Content="高价值仲裁 · 结束前 10 分钟" Margin="0,6" IsChecked="{Binding NotifyArbEnd}" Click="NoticeOptions_Click"/>
+                                                <CheckBox Content="关注商品出现可购买低价" Margin="0,6" IsChecked="{Binding NotifyMarket}" Click="NoticeOptions_Click"/>
+                                                <CheckBox Content="关注商品出现可出售高价" Margin="0,6" IsChecked="{Binding NotifyMarketHigh}" Click="NoticeOptions_Click"/>
+                                            </StackPanel>
+                                        </Border>
+
+                                        <Border Style="{StaticResource CardBox}" Margin="0,0,0,10">
+                                            <StackPanel>
+                                                <DockPanel>
+                                                    <TextBlock Text="💬 后台私聊交易盯盘提醒" Foreground="{StaticResource TextPrimary}" FontSize="14" FontWeight="SemiBold"/>
+                                                    <Button DockPanel.Dock="Right" HorizontalAlignment="Right" Content="🔔 测试声音与弹窗" Style="{StaticResource ActionBtn}" Click="TestWhisperAlert_Click"/>
+                                                </DockPanel>
+                                                <TextBlock Text="挂机看视频或浏览网页（Market 在线卖货）时，一旦游戏内收到新私聊窗口，立即播放提示音并在右下角弹出切回游戏卡片。"
+                                                           Foreground="{StaticResource TextSecondary}" TextWrapping="Wrap" Margin="0,4,0,8"/>
+                                                <WrapPanel VerticalAlignment="Center">
+                                                    <CheckBox x:Name="ChkWhisperAlert" Content="开启私聊提醒" Margin="0,3,22,3" Checked="SettingChk_Changed" Unchecked="SettingChk_Changed"/>
+                                                    <CheckBox x:Name="ChkWhisperBgOnly" Content="仅当游戏在后台运行时触发" Margin="0,3,22,3" Checked="SettingChk_Changed" Unchecked="SettingChk_Changed"/>
+                                                </WrapPanel>
+                                                <TextBlock x:Name="WhisperRecentStatusText" Text="最近私聊记录：本次启动暂未收到新私聊" FontSize="11.5" Foreground="{StaticResource TextMuted}" Margin="0,6,0,0" TextWrapping="Wrap"/>
+                                            </StackPanel>
+                                        </Border>
+
+                                        <Border Style="{StaticResource CardBox}">
+                                            <StackPanel Orientation="Horizontal">
+                                                <TextBlock Text="刷图循环提醒间隔（分钟）" Foreground="{StaticResource TextPrimary}" VerticalAlignment="Center" Margin="0,0,12,0"/>
+                                                <TextBox x:Name="LoopMinutesInput" Width="70" Style="{StaticResource DarkInput}" TextChanged="LoopMinutesInput_TextChanged" LostFocus="LoopMinutesInput_LostFocus"/>
+                                            </StackPanel>
+                                        </Border>
+                                    </StackPanel>
+                                </ScrollViewer>
+                            </TabItem>
+
+                            <TabItem Header="快捷键">
+                                <StackPanel x:Name="ShortcutOptions" Loaded="ShortcutOptions_Loaded" Margin="8"/>
+                            </TabItem>
+                            <TabItem x:Name="CircuitWatchTab" Header="无尽回廊">
+                                <ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel>
+                                    <TextBlock Text="普通回廊 · 关注战甲" FontSize="15" FontWeight="SemiBold" Margin="0,6,0,8"/>
+                                    <StackPanel x:Name="FrameWatchChoices"/>
+                                    <TextBlock Text="钢铁回廊 · 关注武器灵化" FontSize="15" FontWeight="SemiBold" Margin="0,15,0,8"/>
+                                    <StackPanel x:Name="WeaponWatchChoices"/>
+                                </StackPanel></ScrollViewer>
+                            </TabItem>
+                            <TabItem x:Name="StandingWatchTab" Header="声望关注">
+                                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                                    <StackPanel>
+                                        <DockPanel Margin="0,2,0,12">
+                                            <Button DockPanel.Dock="Right" Content="同步官网档案" Style="{StaticResource ActionBtn}" Click="SyncStanding_Click"/>
+                                            <TextBlock x:Name="StandingSyncText" VerticalAlignment="Center" Foreground="{StaticResource TextSecondary}" TextWrapping="Wrap" Margin="0,0,8,0"/>
+                                        </DockPanel>
+                                        <Grid Margin="10,0,10,4">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*"/><ColumnDefinition Width="78"/><ColumnDefinition Width="106"/><ColumnDefinition Width="132"/><ColumnDefinition Width="78"/>
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Text="势力" Foreground="{StaticResource TextSecondary}"/>
+                                            <TextBlock Grid.Column="1" Text="当前 / 最高等级" TextAlignment="Center" Foreground="{StaticResource TextSecondary}"/>
+                                            <TextBlock Grid.Column="2" Text="今日可获取" TextAlignment="Center" Foreground="{StaticResource TextSecondary}"/>
+                                            <TextBlock Grid.Column="3" Text="当前值 / 最高值" TextAlignment="Center" Foreground="{StaticResource TextSecondary}"/>
+                                        </Grid>
+                                        <ItemsControl x:Name="StandingWatchRows">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate>
+                                                    <Border Style="{StaticResource CardBox}" Margin="0,0,0,4" Padding="10,5">
+                                                        <Grid>
+                                                            <Grid.ColumnDefinitions>
+                                                                <ColumnDefinition Width="*"/><ColumnDefinition Width="78"/><ColumnDefinition Width="106"/><ColumnDefinition Width="132"/><ColumnDefinition Width="78"/>
+                                                            </Grid.ColumnDefinitions>
+                                                            <TextBlock Text="{Binding Name}" FontWeight="SemiBold" VerticalAlignment="Center" TextWrapping="Wrap"/>
+                                                            <TextBlock Grid.Column="1" Text="{Binding Rank}" TextAlignment="Center" VerticalAlignment="Center"/>
+                                                            <TextBlock Grid.Column="2" Text="{Binding Today}" TextAlignment="Center" VerticalAlignment="Center"/>
+                                                            <TextBlock Grid.Column="3" Text="{Binding Balance}" TextAlignment="Center" VerticalAlignment="Center"/>
+                                                            <Button x:Name="StandingFollowBtn" Grid.Column="4" Tag="{Binding Tag}" Content="关注" Style="{StaticResource SegPillBtn}"
+                                                                    HorizontalAlignment="Stretch" ToolTip="在主页和任务推荐中显示" Click="ToggleStandingWatch_Click"/>
+                                                        </Grid>
+                                                    </Border>
+                                                    <DataTemplate.Triggers>
+                                                        <DataTrigger Binding="{Binding IsWatched}" Value="True">
+                                                            <Setter TargetName="StandingFollowBtn" Property="Style" Value="{StaticResource CircuitWatchedBtn}"/>
+                                                            <Setter TargetName="StandingFollowBtn" Property="Content" Value="✓ 已关注"/>
+                                                        </DataTrigger>
+                                                    </DataTemplate.Triggers>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </StackPanel>
+                                </ScrollViewer>
+                            </TabItem>
+                            <TabItem x:Name="RelicSyncTab" Header="库存同步">
+                                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                                    <StackPanel>
+                                        <Border Style="{StaticResource CardBox}" Margin="0,0,0,10">
+                                            <StackPanel>
+                                                <CheckBox x:Name="InventoryMasterSwitch" Checked="InventoryMaster_Changed" Unchecked="InventoryMaster_Changed" Content="启用个人库存实时同步" FontWeight="SemiBold" FontSize="15" Foreground="{StaticResource TextPrimary}"/>
+                                                <TextBlock Text="使用个人库存与遗物实时同步功能时，请在本机下载并保持 AlecaFrame 运行。本工具仅以纯只读方式监听 %LOCALAPPDATA%\AlecaFrame\lastData.dat，在游戏进出地图写入缓存时自动解码同步，绝不干预或关闭第三方进程；亦支持手动导入标准 inventory.json 快照。"
+                                                           Foreground="{StaticResource TextSecondary}" TextWrapping="Wrap" Margin="0,6,0,10"/>
+
+                                                <TextBlock x:Name="InvConnectionInfo" Text="最近校准：暂无记录" Foreground="{StaticResource AccentCyan}" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                                                <TextBlock x:Name="InvSettingsStatus" Foreground="{StaticResource TextSecondary}" TextWrapping="Wrap" Margin="0,4,0,10"/>
+
+                                                <WrapPanel x:Name="SyncActions" VerticalAlignment="Center">
+                                                    <Button x:Name="BtnSettingsSyncAction" Content="🔄 立即同步本地库存" Style="{StaticResource PrimaryBtn}" Margin="0,2,8,2" Click="ManualSyncInventory_Click"/>
+                                                    <Button Content="📖 重读现有缓存" Style="{StaticResource ActionBtn}" Margin="0,2,8,2" Click="ReloadLocalCache_Click"/>
+                                                    <Button Content="📂 导入快照 (.dat/.json)" Style="{StaticResource ActionBtn}" Margin="0,2,8,2" Click="ImportInventoryFile_Click"/>
+                                                    <Button Content="打开我的库存" Style="{StaticResource ActionBtn}" Margin="0,2,8,2" Click="OpenOwnedRelics_Click"/>
+                                                    <Button Content="🧹 清空本机缓存" Style="{StaticResource PillBtn}" Margin="0,2,0,2" Click="ClearInventoryCache_Click"/>
+                                                </WrapPanel>
+
+                                            </StackPanel>
+                                        </Border>
+
+                                        <Border Style="{StaticResource CardBox}" Visibility="Collapsed">
+                                            <StackPanel>
+                                                <WrapPanel x:Name="SyncSchedule" VerticalAlignment="Center">
+                                                    <CheckBox x:Name="ChkAutoInvSync" Content="启用自动监听" Margin="0,3,24,3" Checked="AutoInvSyncChk_Changed" Unchecked="AutoInvSyncChk_Changed"/>
+                                                    <TextBox x:Name="AutoInvMinutesInput" Width="72" Style="{StaticResource DarkInput}" TextChanged="AutoInvMinutesInput_TextChanged" LostFocus="AutoInvMinutesInput_LostFocus"/>
+                                                </WrapPanel>
+                                            </StackPanel>
+                                        </Border>
+                                    </StackPanel>
+                                </ScrollViewer>
+                            </TabItem>
+
+                            <TabItem x:Name="MasterySettingsTab" Header="精通助手">
+                                <Border Style="{StaticResource CardBox}" VerticalAlignment="Top">
+                                    <StackPanel>
+                                        <TextBlock Text="同步游戏账号精通档案" FontWeight="SemiBold" Margin="0,0,0,8"/>
+                                        <WrapPanel>
+                                            <TextBox x:Name="GidInputBox" Width="178" Style="{StaticResource DarkInput}" FontSize="11.5" Padding="8,4" ToolTip="24 位账号 GID (AccountId)"/>
+                                <Button x:Name="SyncGidBtn" Content="🔄 官网同步" Style="{StaticResource PrimaryBtn}" Margin="6,0,0,0" Click="SyncGidBtn_Click"/>
+                                <Button Content="📂 导入档案" Style="{StaticResource ActionBtn}" Margin="6,0,0,0" Click="ImportGidFileBtn_Click"/>
+                                        </WrapPanel>
+                                    </StackPanel>
+                                </Border>
+                            </TabItem>
+                            <TabItem x:Name="AccountTab" Header="市场账号">
+                                <Border x:Name="MarketAccountCard" VerticalAlignment="Top" Style="{StaticResource CardBox}">
+                                    <StackPanel>
+                                        <TextBlock Foreground="{StaticResource TextPrimary}" x:Name="Identity" Text="Warframe Market 账号" FontWeight="SemiBold"/>
+                                        <Button x:Name="LoginForm" Content="登录" HorizontalAlignment="Left" Style="{StaticResource ActionBtn}" Margin="0,8,0,0" Click="OpenMarketAccount_Click"/>
+                                        <Button x:Name="DisconnectButton" Visibility="Collapsed" Content="退出登录" HorizontalAlignment="Left" Margin="0,8,0,0" Style="{StaticResource ActionBtn}" Click="Disconnect_Click"/>
+                                        <TextBlock x:Name="AccountFeedback" TextWrapping="Wrap" Foreground="{StaticResource TextSecondary}" Margin="0,8,0,0"/>
+                                    </StackPanel>
+                                </Border>
+                            </TabItem>
+
+                            <TabItem Header="游戏内浮窗">
+                                <StackPanel Loaded="OverlayPreviewSettings_Loaded">
+                                    <Border Style="{StaticResource CardBox}" Margin="0,0,0,10">
+                                        <StackPanel>
+                                            <CheckBox x:Name="ChkRelicAutoOverlay" Content="开核桃选奖自动浮窗" FontWeight="SemiBold" Checked="SettingChk_Changed" Unchecked="SettingChk_Changed"/>
+                                            <TextBlock Text="裂隙选奖时自动识别候选部件，同屏显示白金报价、杜卡德价值、当前持有库存及「差 1 件凑齐整套」提示。" Foreground="{StaticResource TextSecondary}" TextWrapping="Wrap" Margin="0,6,0,10"/>
+                                            <Button Content="预览核桃 4 格浮窗" HorizontalAlignment="Left" Style="{StaticResource ActionBtn}" Click="PreviewRelicOverlay_Click"/>
+                                        </StackPanel>
+                                    </Border>
+
+                                    <Border Style="{StaticResource CardBox}">
+                                        <StackPanel>
+                                            <CheckBox x:Name="ChkRivenAutoOverlay" Content="紫卡查看与赤毒洗卡自动浮层（支持简中客户端）" FontWeight="SemiBold" Checked="RivenMode_Changed" Unchecked="RivenMode_Changed"/>
+                                            <TextBlock Text="游戏内点击聊天紫卡链接或进入赤毒洗紫卡页面时，自动通过 EE.log 触发浮层展示完美度进度条、相似拍卖价、毕业词条推荐及洗卡左旧右新双栏对比。" Foreground="{StaticResource TextSecondary}" TextWrapping="Wrap" Margin="0,6,0,10"/>
+                                            <StackPanel Orientation="Horizontal" Margin="0,2,0,8">
+                                                <TextBlock Text="浮窗大小" VerticalAlignment="Center"/>
+                                                <Slider x:Name="RivenScaleSlider" Minimum="60" Maximum="150" TickFrequency="10" IsSnapToTickEnabled="True" Width="154" Margin="12,0" VerticalAlignment="Center" ValueChanged="RivenScale_Changed"/>
+                                                <TextBlock Text="{Binding Value, ElementName=RivenScaleSlider, StringFormat={}{0:0}%}" VerticalAlignment="Center"/>
+                                            </StackPanel>
+                                            <TextBlock Text="打开预览后拖动卡片标题即可保存位置。单卡、旧卡和新卡各自记忆。" Foreground="{StaticResource TextSecondary}" TextWrapping="Wrap" Margin="0,0,0,8"/>
+                                            <WrapPanel>
+                                                <Button Content="🧪 预览单卡浮层" Style="{StaticResource ActionBtn}" Margin="0,0,8,0" Click="PreviewSingleRivenOverlay_Click"/>
+                                                <Button Content="🧪 预览洗卡左右对比浮层" Style="{StaticResource PrimaryBtn}" Click="PreviewDualRivenOverlay_Click"/>
+                                            </WrapPanel>
+                                        </StackPanel>
+                                    </Border>
+                                </StackPanel>
+                            </TabItem>
+                        </TabControl>
+                    </DockPanel>
+                </Grid>
+            </Border>
+
+            <!-- ==================== COLUMN 2: 右侧常驻三合一侧边栏（世界周期 | 实时裂隙 | 查价与速挂 · 无广告位） ==================== -->
+            <Border x:Name="RightDrawerBorder" Grid.Column="2" Background="#D90E1522" BorderBrush="#1E293B" BorderThickness="1,0,0,0" Padding="12,11,12,12">
+                <DockPanel>
+                    <!-- 顶部三段式页签切换 -->
+                    <UniformGrid DockPanel.Dock="Top" Columns="3" Margin="0,0,0,10">
+                        <Button x:Name="SideTabTimersBtn" Content="⏱ 世界周期" Style="{StaticResource SegPillActiveBtn}" Margin="0,0,4,0" Tag="0" Click="SideDrawerTab_Click"/>
+                        <Button x:Name="SideTabFissuresBtn" Content="⚡ 实时裂隙" Style="{StaticResource SegPillBtn}" Margin="0,0,4,0" Tag="1" Click="SideDrawerTab_Click"/>
+                        <Button x:Name="SideTabMarketBtn" Content="💎 查价速挂" Style="{StaticResource SegPillBtn}" Tag="2" Click="SideDrawerTab_Click"/>
+                    </UniformGrid>
+
+                    <Grid>
+                        <!-- 侧栏页 0：世界周期与定时提醒 -->
+                        <DockPanel x:Name="SidePanelTimers">
+                            <Button DockPanel.Dock="Bottom" x:Name="SideLoopTimerBtn" Content="启动刷图循环提醒" Style="{StaticResource ActionBtn}" Margin="0,8,0,0" Click="ToggleLoopTimer_Click"/>
+                            <ItemsControl x:Name="SideCyclesControl" DockPanel.Dock="Top" Margin="0,0,0,7">
+                                <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Columns="2"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border Style="{StaticResource InvGridCard}" Padding="9,7" Margin="1,1,4,4">
+                                            <StackPanel>
+                                                <TextBlock Text="{Binding Zone}" FontSize="11.5" Foreground="{StaticResource TextSecondary}"/>
+                                                <Grid x:Name="SideCycleViewport" ClipToBounds="True" Margin="0,4,0,0">
+                                                    <Grid x:Name="SideCycleTrack">
+                                                        <DockPanel>
+                                                            <TextBlock DockPanel.Dock="Right" Text="{Binding Cycle.Countdown}" VerticalAlignment="Center" FontSize="11.5"/>
+                                                            <TextBlock Text="{Binding Cycle.StateLabel}" Foreground="{Binding Accent}" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                                        </DockPanel>
+                                                        <StackPanel x:Name="SideNextMood" Orientation="Horizontal" Visibility="Collapsed">
+                                                            <StackPanel.RenderTransform>
+                                                                <TranslateTransform Y="{x:Static views:MainWindow.SideDuviriMoodRowHeight}"/>
+                                                            </StackPanel.RenderTransform>
+                                                            <TextBlock Text="NEXT" Foreground="{Binding Accent}" FontSize="11.5" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                                            <TextBlock Text="{Binding Cycle.NextStateName}" Foreground="{Binding Accent}" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center" Margin="7,0,0,0"/>
+                                                        </StackPanel>
+                                                    </Grid>
+                                                </Grid>
+                                            </StackPanel>
+                                        </Border>
+                                        <DataTemplate.Triggers>
+                                            <DataTrigger Binding="{Binding Zone}" Value="双衍王境">
+                                                <Setter TargetName="SideCycleViewport" Property="Height" Value="{x:Static views:MainWindow.SideDuviriMoodRowHeight}"/>
+                                                <Setter TargetName="SideCycleTrack" Property="RenderTransform" Value="{Binding SideDuviriMoodScroll, RelativeSource={RelativeSource AncestorType=Window}}"/>
+                                                <Setter TargetName="SideNextMood" Property="Visibility" Value="Visible"/>
+                                            </DataTrigger>
+                                        </DataTemplate.Triggers>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                            <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                                <ItemsControl x:Name="WorldSidebarGroups">
+                                    <ItemsControl.Resources>
+                                        <DataTemplate DataType="{x:Type services:FissureItem}">
+                                            <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource FissureRow}" Margin="0,3"/>
+                                        </DataTemplate>
+                                        <DataTemplate DataType="{x:Type views:WorldSidebarRow}">
+                                            <StackPanel Margin="0,3">
+                                                <DockPanel>
+                                                    <TextBlock DockPanel.Dock="Right" Tag="{Binding Clock}" Loaded="TaskClockLoaded"
+                                                               Unloaded="TaskClockUnloaded" FontSize="11.5" Margin="6,0,0,0"
+                                                               Foreground="{StaticResource AccentCyan}" VerticalAlignment="Top"/>
+                                                    <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                                                </DockPanel>
+                                                <TextBlock Text="{Binding Detail}" Foreground="{StaticResource TextSecondary}" FontSize="11.5"
+                                                           TextWrapping="Wrap" Margin="0,2,0,0"/>
+                                            </StackPanel>
+                                        </DataTemplate>
+                                    </ItemsControl.Resources>
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <StackPanel Margin="0,0,0,9">
+                                                <TextBlock Text="{Binding Title}" FontSize="13" FontWeight="SemiBold" Margin="2,3,0,5"
+                                                           Foreground="{StaticResource AccentCyan}"/>
+                                                <Border Style="{StaticResource InvGridCard}" Padding="9,4" Margin="1,0,3,0">
+                                                    <ItemsControl ItemsSource="{Binding Rows}"/>
+                                                </Border>
+                                            </StackPanel>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </ScrollViewer>
+                        </DockPanel>
+
+                        <!-- 侧栏页 1：实时裂隙快览 -->
+                        <DockPanel x:Name="SidePanelFissures" Visibility="Collapsed">
+                            <StackPanel DockPanel.Dock="Top" Margin="0,0,0,6">
+                                <UniformGrid x:Name="QuickTiers" Rows="1">
+                                    <Button Content="古" Tag="古纪" Click="TierTag_Click" Style="{StaticResource SegPillBtn}" Padding="2,3" Margin="1,1" />
+                                    <Button Content="前" Tag="前纪" Click="TierTag_Click" Style="{StaticResource SegPillBtn}" Padding="2,3" Margin="1,1" />
+                                    <Button Content="中" Tag="中纪" Click="TierTag_Click" Style="{StaticResource SegPillBtn}" Padding="2,3" Margin="1,1" />
+                                    <Button Content="后" Tag="后纪" Click="TierTag_Click" Style="{StaticResource SegPillBtn}" Padding="2,3" Margin="1,1" />
+                                    <Button Content="安魂" Tag="安魂" Click="TierTag_Click" Style="{StaticResource SegPillBtn}" Padding="2,3" Margin="1,1" />
+                                    <Button Content="全能" Tag="全能" Click="TierTag_Click" Style="{StaticResource SegPillBtn}" Padding="2,3" Margin="1,1" />
+                                </UniformGrid>
+                                <UniformGrid x:Name="QuickMissions" Rows="1">
+                                    <Button Content="歼灭" Tag="歼灭" Click="MissionTag_Click" Style="{StaticResource SegPillBtn}" Padding="2,3" Margin="1,1" />
+                                    <Button Content="捕获" Tag="捕获" Click="MissionTag_Click" Style="{StaticResource SegPillBtn}" Padding="2,3" Margin="1,1" />
+                                    <Button Content="破坏" Tag="破坏" Click="MissionTag_Click" Style="{StaticResource SegPillBtn}" Padding="2,3" Margin="1,1" />
+                                    <Button Content="更多设置" Style="{StaticResource PillBtn}" Padding="2,3" Margin="1,1" Click="OpenFissureSettings_Click"/>
+                                </UniformGrid>
+                            </StackPanel>
+                            <Grid>
+                                <ListBox x:Name="SideFissuresListBox" ItemTemplate="{StaticResource FissureRow}"/>
+                                <TextBlock x:Name="SideFissuresEmpty" IsHitTestVisible="False" HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,14" Foreground="{StaticResource TextSecondary}"/>
+                            </Grid>
+                        </DockPanel>
+
+                        <!-- 侧栏页 2：Buy / Sell 实时查价与底部快速发单抽屉（致敬 AlecaFrame Buy/Sell 侧栏） -->
+                        <DockPanel x:Name="SidePanelMarket" Visibility="Collapsed">
+                            <!-- 顶部搜索栏 -->
+                            <StackPanel DockPanel.Dock="Top">
+                                <Grid Margin="0,0,0,6">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBox x:Name="MarketSearchInput" Style="{StaticResource DarkInput}" FontSize="12" Padding="8,4"
+                                             TextChanged="MarketSearchInput_TextChanged" KeyDown="MarketSearchInput_KeyDown" ToolTip="搜索任意可交易物品名称"/>
+                                    <Button Grid.Column="1" Content="🔍" Style="{StaticResource ActionBtn}" Padding="9,4" Margin="4,0,0,0" Click="MarketSearchBtn_Click"/>
+                                    <Button Grid.Column="2" Content="📸" Style="{StaticResource ActionBtn}" Padding="9,4" Margin="4,0,0,0" ToolTip="框选物品或紫卡" Click="TriggerScreenOcr_Click"/>
+                                </Grid>
+
+                                <!-- 候选下拉列表（选中后自动折叠让出视野） -->
+                                <ListBox x:Name="MarketCandidatesBox" MaxHeight="125" Visibility="Collapsed" DisplayMemberPath="NameZh"
+                                         SelectionChanged="MarketCandidatesBox_SelectionChanged" Margin="0,0,0,6"/>
+
+                                <!-- 当前物品摘要条 -->
+                                <Border Background="#16FFFFFF" BorderBrush="#24FFFFFF" BorderThickness="1" CornerRadius="6" Padding="9,6" Margin="0,0,0,6">
+                                    <StackPanel>
+                                        <TextBlock x:Name="SideQuoteTitleText" Text="点击左侧库存卡片「交易 ➔」或上方搜索物品" FontSize="12.5" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" TextTrimming="CharacterEllipsis"/>
+                                        <TextBlock x:Name="MarketPriceHeader" Text="实时查看在线卖单/求购单，双击任意行复制 /w 私聊" FontSize="11" Foreground="{StaticResource AccentGold}" Margin="0,2,0,0" TextWrapping="Wrap"/>
+                                    </StackPanel>
+                                </Border>
+
+                                <!-- 卖单 / 求购单 切换按钮 -->
+                                <UniformGrid Columns="2" Margin="0,0,0,6">
+                                    <Button x:Name="BtnQuoteSideSell" Content="在线卖单" Style="{StaticResource SegPillActiveBtn}" Margin="0,0,4,0" Click="QuoteSideSell_Click"/>
+                                    <Button x:Name="BtnQuoteSideBuy" Content="在线求购" Style="{StaticResource SegPillBtn}" Click="QuoteSideBuy_Click"/>
+                                </UniformGrid>
+                            </StackPanel>
+
+                            <!-- 底部快速发单面板（取代 AlecaFrame 右下角广告位） -->
+                            <Border DockPanel.Dock="Bottom" Background="#16FFFFFF" BorderBrush="#26FFFFFF" BorderThickness="1" CornerRadius="8" Padding="10,8" Margin="0,8,0,0">
+                                <StackPanel>
+                                    <DockPanel Margin="0,0,0,6">
+                                        <TextBlock Text="快速发布挂单" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource AccentCyan}" VerticalAlignment="Center"/>
+                                        <Button DockPanel.Dock="Right" Content="全部挂单 ➔" Style="{StaticResource PillBtn}" Padding="7,2" Click="OpenMyOrdersPage_Click"/>
+                                    </DockPanel>
+                                    <Grid Margin="0,0,0,6">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="74"/>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+                                        <ComboBox x:Name="QuickOrderSideCombo" Grid.Column="0" Height="28" SelectedIndex="0">
+                                            <ComboBoxItem Content="出售"/>
+                                            <ComboBoxItem Content="求购"/>
+                                        </ComboBox>
+                                        <StackPanel Grid.Column="1" Margin="6,0,0,0">
+                                            <TextBlock Text="数量" FontSize="10" Foreground="{StaticResource TextMuted}"/>
+                                            <TextBox x:Name="QuickOrderQtyBox" Text="1" Style="{StaticResource DarkInput}" Padding="6,2" FontSize="12"/>
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="2" Margin="6,0,0,0">
+                                            <TextBlock Text="单价 (白金)" FontSize="10" Foreground="{StaticResource TextMuted}"/>
+                                            <TextBox x:Name="QuickOrderPriceBox" Text="" Style="{StaticResource DarkInput}" Padding="6,2" FontSize="12"/>
+                                        </StackPanel>
+                                        <StackPanel x:Name="QuickOrderRankPanel" Grid.Column="3" Width="52" Margin="6,0,0,0" Visibility="Collapsed">
+                                            <TextBlock Text="等级" FontSize="10" Foreground="{StaticResource TextMuted}"/>
+                                            <TextBox x:Name="QuickOrderRankBox" Text="0" Style="{StaticResource DarkInput}" Padding="6,2" FontSize="12"/>
+                                        </StackPanel>
+                                    </Grid>
+                                    <Button x:Name="BtnQuickPostSubmit" Content="🚀 立即发布挂单" Style="{StaticResource PrimaryBtn}" HorizontalContentAlignment="Center" Click="QuickPostSubmit_Click"/>
+                                    <TextBlock x:Name="QuickPostFeedbackText" Text="" FontSize="11" Foreground="{StaticResource TextSecondary}" TextWrapping="Wrap" Margin="0,4,0,0" Visibility="Collapsed"/>
+                                </StackPanel>
+                            </Border>
+
+                            <!-- 中部：实时报价列表 -->
+                            <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                                <StackPanel>
+                                    <ListBox x:Name="MarketOrdersBox" FontSize="11.5" MouseDoubleClick="MarketOrdersBox_MouseDoubleClick"/>
+                                    <views:TradeWeekView x:Name="SideHistory" Margin="0,8,0,0"/>
+                                </StackPanel>
+                            </ScrollViewer>
+                        </DockPanel>
+                    </Grid>
+                </DockPanel>
+            </Border>
+            </Grid>
+        </ScrollViewer>
+    </Grid>
+</Window>

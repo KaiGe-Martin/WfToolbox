@@ -1,0 +1,122 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
+namespace WfToolbox.App.Services;
+
+public sealed record BuildSlot(int Position, string Name = "", string Socket = "", bool Review = false, string CardPolarity = "", int? Rank = null, int? ObservedCost = null)
+{
+    public static readonly string[] Labels = ["槽 1", "槽 2", "槽 3", "槽 4", "槽 5", "槽 6", "槽 7", "槽 8",
+        "光环 / 架势", "特殊功能", "赋能 1", "赋能 2", "槽 9", "槽 10", "槽 11", "槽 12"];
+    public static int MainPosition(int index) => index < 8 ? index : index + 4;
+    public static BuildSlot[] Empty() => Enumerable.Range(0, Labels.Length).Select(i => new BuildSlot(i)).ToArray();
+    public static BuildSlot[] Complete(IEnumerable<BuildSlot>? saved)
+    {
+        var slots = Empty();
+        if (saved != null)
+            foreach (var slot in saved)
+                if (slot.Position >= 0 && slot.Position < slots.Length)
+                    slots[slot.Position] = slot;
+        return slots;
+    }
+
+    public BuildSlot FillMissingDetails(BuildSlot read)
+    {
+        bool sameCard = Name == read.Name;
+        return this with {
+            Socket = Socket.Length == 0 ? read.Socket : Socket,
+            CardPolarity = CardPolarity.Length == 0 && sameCard ? read.CardPolarity : CardPolarity,
+            Rank = Rank ?? (sameCard ? read.Rank : null),
+            ObservedCost = ObservedCost ?? (sameCard && (Socket.Length == 0 || Socket == read.Socket) ? read.ObservedCost : null)
+        };
+    }
+    [JsonIgnore] public string? LayoutLabel { get; init; }
+    [JsonIgnore] public string Label => LayoutLabel ?? Labels[Position];
+    [JsonIgnore] public bool IsArcane => Position is 10 or 11;
+    [JsonIgnore] public string Display => Name.Length == 0 ? (Rank.HasValue || ObservedCost.HasValue ? "卡名待确认" : IsMain ? "待填写" : "—") : Name;
+    [JsonIgnore] public BuildMod? Mod => BuildModCatalog.Find(Name);
+    [JsonIgnore] public BuildPolarity Native => BuildPolarity.Resolve(CardPolarity.Length > 0 ? CardPolarity : Mod?.PolarityText ?? "", false);
+    [JsonIgnore] public bool Matched => Socket == "匹配" || Socket == "通用" || (Native.Value.Length > 0 && Native.Value != "无" && Native.Value == Socket);
+    [JsonIgnore] public bool Conflicts => Socket == "不匹配" || (SocketBadge.Icon != null && Native.Icon != null && !Matched);
+    [JsonIgnore] public BuildPolarity SocketBadge => Socket == "匹配" && Native.Icon != null ? Native : BuildPolarity.Resolve(Socket, true);
+    [JsonIgnore] public string SocketHint => Socket == "匹配" ? "槽位与卡片匹配，可能为通用槽" : "槽位：" + BuildPolarity.Resolve(Socket, true).Title;
+    [JsonIgnore] public int? MaxRank => Mod?.MaxRank;
+    [JsonIgnore] public IEnumerable<bool> Lamps => Enumerable.Range(0, Rank.HasValue ? Math.Clamp(MaxRank ?? Rank ?? 0,0,10) : 0).Select(i => Rank.HasValue && i < Rank);
+    [JsonIgnore] public string RankLabel => Rank.HasValue ? $"等级 {Rank}" : "等级未知";
+    [JsonIgnore] public string CapacityLabel => (ObservedCost ?? DerivedCost)?.ToString() ?? "·";
+    [JsonIgnore] public int? DerivedCost
+    {
+        get
+        {
+            if (Rank is not int rank || Mod?.BaseDrain is not int drain || drain < 0 || IsArcane) return null;
+            return Matched ? (drain + rank + 1) / 2 : Socket == "无" ? drain + rank : null;
+        }
+    }
+    [JsonIgnore] public string FrameColor => Name.Length == 0 ? "#384451" : Mod?.Rarity switch {
+        "RARE" => "#BC9B59", "LEGENDARY" => "#D7CBA1", "UNCOMMON" => "#899FAB", "COMMON" => "#A47E62",
+        _ => Review && Mod == null ? "#9F81B7" : "#688595" };
+    [JsonIgnore] public bool MissingFromInventory { get; init; }
+    [JsonIgnore] public bool IsMain => Position < 8 || Position >= 12;
+    [JsonIgnore] public bool IsCard => !IsArcane && (Name.Length > 0 || Rank.HasValue || ObservedCost.HasValue);
+    [JsonIgnore] public string Detail
+    {
+        get
+        {
+            var native = CardPolarity.Length > 0 ? CardPolarity : BuildModCatalog.Find(Name)?.PolarityText;
+            return string.Join(" · ", new[] { Review ? "待核对" : "", string.IsNullOrEmpty(native) ? "" : "卡 " + native,
+                string.IsNullOrWhiteSpace(Socket) ? "" : "槽 " + Socket }.Where(x => x.Length > 0));
+        }
+    }
+    [JsonIgnore] public string Effect => BuildModCatalog.Find(Name)?.Stats is { Length: > 0 } stats ? "满级参考\n" + stats : "";
+}
+
+public sealed record BuildMod(string Name, string Type, bool Utility, string Polarity, string Stats, int? BaseDrain = null, int? MaxRank = null, string Rarity = "")
+{
+    public string PolarityText => Polarity switch
+    {
+        "AP_ATTACK" => "V", "AP_TACTIC" => "—", "AP_DEFENSE" => "D", "AP_POWER" => "Zenurik",
+        "AP_WARD" => "Unairu", "AP_PRECEPT" => "Penjaga", "AP_UMBRA" => "Umbra",
+        "AP_UNIVERSAL" => "通用", "AP_ANY" => "任意", _ => ""
+    };
+}
+
+public static class BuildModCatalog
+{
+    internal static string Key(string value) => string.Concat(value.Where(char.IsLetterOrDigit)).ToUpperInvariant();
+    private static readonly Dictionary<string, BuildMod> Mods = Load();
+
+    private static Dictionary<string, BuildMod> Load()
+    {
+        using var input = typeof(BuildMod).Assembly.GetManifestResourceStream("WfToolbox.BuildMods.json")!;
+        return JsonSerializer.Deserialize<BuildMod[]>(input)!.GroupBy(m => Key(m.Name))
+            .Where(g => g.Key.Length > 0).ToDictionary(g => g.Key, g => {
+                var mod = g.First();
+                if (g.Any(x => x.BaseDrain != mod.BaseDrain || x.MaxRank != mod.MaxRank))
+                    mod = mod with { BaseDrain = null, MaxRank = null };
+                return g.Any(x => x.Stats != mod.Stats || x.Polarity != mod.Polarity)
+                    ? mod with { Stats = "", Polarity = g.All(x => x.Polarity == mod.Polarity) ? mod.Polarity : "" } : mod;
+            });
+    }
+
+    public static BuildMod? Find(string name) => Mods.GetValueOrDefault(Key(name));
+    internal static BuildMod? Match(string text, Func<BuildMod, bool> allowed, out bool review)
+    {
+        review = false;
+        var key = Key(text).Replace("彈","弹").Replace("氵去", "法").Replace("纟合", "给");
+        if (Mods.TryGetValue(key, out var exact) && allowed(exact)) return exact;
+        if (key.Length < 3) return null;
+        BuildMod? found = null;
+        foreach (var (candidate, mod) in Mods)
+        {
+            if (!allowed(mod)) continue;
+            bool edgeMissing = candidate.Length == key.Length + 1 && Enumerable.Range(0,candidate.Length).Any(i=>candidate.Remove(i,1)==key);
+            if (!edgeMissing && (key.Length < 4 || candidate.Length != key.Length)) continue;
+            int mismatch = edgeMissing ? 1 : 0;
+            for (int i = 0; !edgeMissing && i < key.Length && mismatch < 2; i++) if (key[i] != candidate[i]) mismatch++;
+            if (mismatch != 1) continue;
+            if (found != null) return null;
+            found = mod;
+        }
+        review = found != null;
+        return found;
+    }
+}

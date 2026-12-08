@@ -1,0 +1,333 @@
+using System.Diagnostics;
+using System.IO;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+using WfToolbox.App.Models;
+
+namespace WfToolbox.App.Services;
+
+public class DropSourceRecord
+{
+    public string Kind { get; set; } = "";
+    public string Where { get; set; } = "";
+    public string Detail { get; set; } = "";
+    public string? Target { get; set; }
+    public string? LinkText { get; set; }
+    public string FormattedLine => $"• [{Kind}]  {Where}   —   {Detail}";
+}
+
+public class DropCodexEntry
+{
+    public string NameZh { get; set; } = "";
+    public string NameEn { get; set; } = "";
+    public string Category { get; set; } = "";
+    public List<DropSourceRecord> Sources { get; set; } = new();
+
+    public string DisplayTitle => string.Equals(NameZh, NameEn, StringComparison.OrdinalIgnoreCase)
+        ? NameZh
+        : $"{NameZh}  ({NameEn})";
+
+    internal string NormalizedZh { get; set; } = "";
+    internal string NormalizedEn { get; set; } = "";
+}
+
+/// <summary>
+/// 国际服简体中文全量物品出处离线查询引擎（MOD、蓝图、Prime 部件、遗物、赋能、特殊武器、采集与星图节点）
+/// 支持后台异步预热加载与按类别秒级筛选。
+/// </summary>
+public class DropCodexService
+{
+    public static readonly string[] Categories = ["全部", "MOD", "赋能", "装备与蓝图", "虚空遗物", "资源与杂项", "星图与敌人"];
+
+    private static readonly Regex RxRelicName = new(
+        @"^(Lith|Meso|Neo|Axi|Requiem|Vanguard|Omnia)\s+[A-Z0-9]+(?:\s+Relic)?(?:\s+\(.+\))?$",
+        RegexOptions.Compiled | RegexOptions.IgnoreCase);
+
+    private static readonly Regex RxQtyResource = new(
+        @"^\d+X?\s+",
+        RegexOptions.Compiled | RegexOptions.IgnoreCase);
+
+    private readonly Task<CodexIndex> _indexTask;
+    private volatile CodexIndex? _readyIndex;
+
+    public event Action? Ready;
+
+    private sealed record CodexIndex(
+        List<DropCodexEntry> Entries,
+        Dictionary<string, DropCodexEntry> ByNameEn,
+        Dictionary<string, DropCodexEntry> ByNameZh);
+
+    public bool IsLoaded => _readyIndex != null;
+
+    public DropCodexService(bool loadSynchronously = false, MarketService? market = null)
+    {
+        if (loadSynchronously)
+        {
+            _readyIndex = BuildIndex(market);
+            _indexTask = Task.FromResult(_readyIndex);
+        }
+        else
+        {
+            _indexTask = Task.Run(() =>
+            {
+                var idx = BuildIndex(market);
+                _readyIndex = idx;
+                Ready?.Invoke();
+                return idx;
+            });
+        }
+    }
+
+    private CodexIndex EnsureIndex() => _readyIndex ??= _indexTask.GetAwaiter().GetResult();
+
+    public IReadOnlyList<DropCodexEntry> Entries => EnsureIndex().Entries;
+
+    public DropCodexEntry? FindExact(string? name)
+    {
+        if (string.IsNullOrWhiteSpace(name)) return null;
+        var idx = EnsureIndex();
+        var key = name.Trim();
+        return idx.ByNameEn.GetValueOrDefault(key) ?? idx.ByNameZh.GetValueOrDefault(key);
+    }
+
+    public void EnrichCategories(MarketService market)
+    {
+        if (_readyIndex is { } idx)
+        {
+            ApplyCategories(idx.Entries, market);
+        }
+        else
+        {
+            _ = _indexTask.ContinueWith(t =>
+            {
+                if (t.IsCompletedSuccessfully)
+                    ApplyCategories(t.Result.Entries, market);
+            }, TaskScheduler.Default);
+        }
+    }
+
+    private static CodexIndex BuildIndex(MarketService? market)
+    {
+        var entries = new List<DropCodexEntry>(4096);
+        var byEn = new Dictionary<string, DropCodexEntry>(StringComparer.OrdinalIgnoreCase);
+        var byZh = new Dictionary<string, DropCodexEntry>(StringComparer.OrdinalIgnoreCase);
+
+        var path = Path.Combine(AppPaths.DataDir, "drop_codex_zh.json");
+        if (File.Exists(path))
+        {
+            try
+            {
+                using var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 65536);
+                var opts = new JsonSerializerOptions { PropertyNameCaseInsensitive = true };
+                var loaded = JsonSerializer.Deserialize<List<DropCodexEntry>>(fs, opts);
+                if (loaded != null)
+                {
+                    entries.AddRange(loaded);
+                }
+            }
+            catch { }
+        }
+
+        ApplyCategories(entries, market);
+        foreach (var entry in entries)
+        {
+            entry.NormalizedZh = entry.NameZh.ToLowerInvariant();
+            entry.NormalizedEn = entry.NameEn.ToLowerInvariant();
+            if (!string.IsNullOrEmpty(entry.NameEn))
+                byEn.TryAdd(entry.NameEn, entry);
+            if (!string.IsNullOrEmpty(entry.NameZh))
+                byZh.TryAdd(entry.NameZh, entry);
+        }
+
+        return new CodexIndex(entries, byEn, byZh);
+    }
+
+    private static void ApplyCategories(List<DropCodexEntry> entries, MarketService? market)
+    {
+        foreach (var e in entries)
+        {
+            if (!string.IsNullOrEmpty(e.Category) && market == null)
+                continue;
+            e.Category = InferCategory(e, market);
+        }
+    }
+
+    public static string InferCategory(DropCodexEntry e, MarketService? market)
+    {
+        var en = e.NameEn;
+        var zh = e.NameZh;
+
+        bool hasNodeKind = false;
+        bool hasRelicSource = false;
+        bool hasRecipeSource = false;
+        bool hasEnemyDrop = false;
+        bool allHabitatOrQuest = e.Sources.Count > 0;
+
+        foreach (var s in e.Sources)
+        {
+            if (s.Kind == "星图节点") hasNodeKind = true;
+            if (s.Kind == "虚空遗物") hasRelicSource = true;
+            if (s.Kind is "制作材料" or "制作费用") hasRecipeSource = true;
+            if (s.Kind == "敌人掉落") hasEnemyDrop = true;
+            if (s.Kind is not ("出现地点" or "召唤" or "掉落条件" or "任务" or "祭坛"))
+                allHabitatOrQuest = false;
+        }
+
+        if (hasNodeKind || en.Contains(" / ", StringComparison.Ordinal) || allHabitatOrQuest)
+            return "星图与敌人";
+
+        if (RxRelicName.IsMatch(en) || zh.EndsWith("遗物", StringComparison.Ordinal) || zh.Contains("遗物 (", StringComparison.Ordinal))
+            return "虚空遗物";
+
+        var mkt = market?.FindByEnglishName(en) ??
+                  (en.EndsWith(" Blueprint", StringComparison.OrdinalIgnoreCase)
+                      ? market?.FindByEnglishName(en[..^10].Trim())
+                      : null);
+
+        if (mkt != null)
+        {
+            if (mkt.Tags.Contains("relic", StringComparer.OrdinalIgnoreCase)) return "虚空遗物";
+            if (mkt.Tags.Contains("arcane_enhancement", StringComparer.OrdinalIgnoreCase)) return "赋能";
+            if (mkt.Tags.Contains("mod", StringComparer.OrdinalIgnoreCase)) return "MOD";
+            if (mkt.Tags.Contains("scene", StringComparer.OrdinalIgnoreCase) || mkt.Tags.Contains("lens", StringComparer.OrdinalIgnoreCase))
+                return "资源与杂项";
+            if (mkt.Tags.Contains("component", StringComparer.OrdinalIgnoreCase) ||
+                mkt.Tags.Contains("blueprint", StringComparer.OrdinalIgnoreCase) ||
+                mkt.Tags.Contains("weapon", StringComparer.OrdinalIgnoreCase) ||
+                mkt.Tags.Contains("warframe", StringComparer.OrdinalIgnoreCase) ||
+                mkt.Tags.Contains("sentinel", StringComparer.OrdinalIgnoreCase) ||
+                mkt.Tags.Contains("archwing", StringComparer.OrdinalIgnoreCase))
+                return "装备与蓝图";
+        }
+
+        if (en.StartsWith("Arcane ", StringComparison.OrdinalIgnoreCase) ||
+            en.StartsWith("Magus ", StringComparison.OrdinalIgnoreCase) ||
+            en.StartsWith("Virtuos ", StringComparison.OrdinalIgnoreCase) ||
+            en.StartsWith("Exodia ", StringComparison.OrdinalIgnoreCase) ||
+            en.StartsWith("Pax ", StringComparison.OrdinalIgnoreCase) ||
+            en.StartsWith("Theorem ", StringComparison.OrdinalIgnoreCase) ||
+            en.StartsWith("Residual ", StringComparison.OrdinalIgnoreCase) ||
+            en.StartsWith("Molt ", StringComparison.OrdinalIgnoreCase) ||
+            en.StartsWith("Cascadia ", StringComparison.OrdinalIgnoreCase) ||
+            en.StartsWith("Eternal ", StringComparison.OrdinalIgnoreCase) ||
+            en.StartsWith("Fractalized ", StringComparison.OrdinalIgnoreCase) ||
+            en.StartsWith("Primary ", StringComparison.OrdinalIgnoreCase) ||
+            en.StartsWith("Secondary ", StringComparison.OrdinalIgnoreCase) ||
+            en.StartsWith("Melee ", StringComparison.OrdinalIgnoreCase) ||
+            en.StartsWith("Longbow ", StringComparison.OrdinalIgnoreCase) ||
+            en.StartsWith("Shotgun ", StringComparison.OrdinalIgnoreCase) ||
+            zh.Contains("赋能", StringComparison.Ordinal) ||
+            zh.StartsWith("魔导·", StringComparison.Ordinal) ||
+            zh.StartsWith("美德·", StringComparison.Ordinal) ||
+            zh.StartsWith("神威·", StringComparison.Ordinal) ||
+            zh.StartsWith("蜕化·", StringComparison.Ordinal) ||
+            zh.StartsWith("近战·", StringComparison.Ordinal) ||
+            zh.StartsWith("主要·", StringComparison.Ordinal) ||
+            zh.StartsWith("次要·", StringComparison.Ordinal))
+        {
+            if (!en.EndsWith(" Blueprint", StringComparison.OrdinalIgnoreCase))
+                return "赋能";
+        }
+
+        if (RxQtyResource.IsMatch(en) ||
+            en.EndsWith(" Endo", StringComparison.OrdinalIgnoreCase) ||
+            en.EndsWith(" Credits Cache", StringComparison.OrdinalIgnoreCase) ||
+            en.Contains(" Scene", StringComparison.OrdinalIgnoreCase) ||
+            zh.Contains("内融核心", StringComparison.Ordinal) ||
+            zh.Contains("现金匣", StringComparison.Ordinal) ||
+            zh.EndsWith("场景", StringComparison.Ordinal) ||
+            e.Sources.Any(s => s.Kind is "采集" or "采集节点" or "蓝图来源"))
+            return "资源与杂项";
+
+        if (hasRelicSource || hasRecipeSource ||
+            en.EndsWith(" Blueprint", StringComparison.OrdinalIgnoreCase) ||
+            zh.EndsWith("蓝图", StringComparison.Ordinal) ||
+            en.Contains(" Prime ", StringComparison.OrdinalIgnoreCase) ||
+            en.Contains(" Wraith", StringComparison.OrdinalIgnoreCase) ||
+            en.Contains(" Vandal", StringComparison.OrdinalIgnoreCase) ||
+            en.EndsWith(" Barrel", StringComparison.OrdinalIgnoreCase) ||
+            en.EndsWith(" Receiver", StringComparison.OrdinalIgnoreCase) ||
+            en.EndsWith(" Stock", StringComparison.OrdinalIgnoreCase) ||
+            en.EndsWith(" Blade", StringComparison.OrdinalIgnoreCase) ||
+            en.EndsWith(" Handle", StringComparison.OrdinalIgnoreCase) ||
+            en.EndsWith(" Hilt", StringComparison.OrdinalIgnoreCase) ||
+            en.EndsWith(" Chassis", StringComparison.OrdinalIgnoreCase) ||
+            en.EndsWith(" Neuroptics", StringComparison.OrdinalIgnoreCase) ||
+            en.EndsWith(" Systems", StringComparison.OrdinalIgnoreCase))
+            return "装备与蓝图";
+
+        if (hasEnemyDrop)
+            return "MOD";
+
+        return "资源与杂项";
+    }
+
+    public List<DropCodexEntry> Search(string query, int maxResults = 30, string category = "全部")
+    {
+        var entries = EnsureIndex().Entries;
+        bool filterCat = !string.IsNullOrEmpty(category) && category != "全部";
+
+        if (string.IsNullOrWhiteSpace(query))
+        {
+            if (!filterCat) return new List<DropCodexEntry>();
+            return entries
+                .Where(e => e.Category == category)
+                .Take(maxResults)
+                .ToList();
+        }
+
+        var q = query.Trim();
+        var qLow = q.ToLowerInvariant();
+        var tokens = qLow.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+
+        var scored = new List<(DropCodexEntry Entry, int Score)>(64);
+        foreach (var e in entries)
+        {
+            if (filterCat && e.Category != category) continue;
+            int score = ComputeMatchScoreFast(e, qLow, tokens);
+            if (score > 0) scored.Add((e, score));
+        }
+
+        return scored
+            .OrderByDescending(x => x.Score)
+            .ThenBy(x => x.Entry.NameZh.Length)
+            .Take(maxResults)
+            .Select(x => x.Entry)
+            .ToList();
+    }
+
+    private static int ComputeMatchScoreFast(DropCodexEntry e, string qLow, string[] tokens)
+    {
+        if (e.NormalizedZh == qLow || e.NormalizedEn == qLow)
+            return 100;
+
+        if (e.NormalizedZh.StartsWith(qLow, StringComparison.Ordinal) ||
+            e.NormalizedEn.StartsWith(qLow, StringComparison.Ordinal))
+            return 85;
+
+        for (int i = 0; i < tokens.Length; i++)
+        {
+            var t = tokens[i];
+            if (!e.NormalizedZh.Contains(t, StringComparison.Ordinal) &&
+                !e.NormalizedEn.Contains(t, StringComparison.Ordinal))
+                return 0;
+        }
+        return 65;
+    }
+
+    public static string WikiUrl(string keyword, bool exactTitle)
+    {
+        var clean = string.IsNullOrWhiteSpace(keyword) ? "Mainpage" : keyword.Trim();
+        var value = Uri.EscapeDataString(clean);
+        return exactTitle ? $"https://warframe.huijiwiki.com/wiki/{value}" : $"https://warframe.huijiwiki.com/index.php?search={value}";
+    }
+
+    public static void OpenInHuijiWiki(string keyword, bool exactTitle = false)
+    {
+        Process.Start(new ProcessStartInfo
+        {
+            FileName = WikiUrl(keyword, exactTitle),
+            UseShellExecute = true
+        });
+    }
+}
