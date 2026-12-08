@@ -68,11 +68,11 @@ public partial class OverlayToastWindow : Window
             copyButtonLabel, primaryActionLabel, onPrimaryAction, selection);
     }
 
-    internal void ShowScreenQuotes(IReadOnlyList<(string Label, MarketItemEntry Item, MarketPriceResult? Price)> quotes,
-        System.Drawing.Rectangle selection, string? whisperCmd)
+    internal void ShowScreenQuotes(IReadOnlyList<(string Label, MarketItemEntry Item, MarketPriceResult? Price, string? SourceSummary)> quotes,
+        System.Drawing.Rectangle selection, string? whisperCmd, Action? onOpenWiki = null)
     {
         BodyBlock.Inlines.Clear();
-        foreach (var (label, item, price) in quotes)
+        foreach (var (label, item, price, sourceSummary) in quotes)
         {
             if (BodyBlock.Inlines.Count > 0) BodyBlock.Inlines.Add(new LineBreak());
             BodyBlock.Inlines.Add(new Run(label));
@@ -94,9 +94,17 @@ public partial class OverlayToastWindow : Window
                     Foreground = (System.Windows.Media.Brush)FindResource("AccentGold")
                 });
             }
+            if (!string.IsNullOrWhiteSpace(sourceSummary))
+            {
+                BodyBlock.Inlines.Add(new LineBreak());
+                BodyBlock.Inlines.Add(new Run($"📖 出处：{sourceSummary}")
+                {
+                    Foreground = (System.Windows.Media.Brush)FindResource("TextSecondary")
+                });
+            }
         }
-        ShowToast("💰 截图查价结果", selection.Left, selection.Bottom + 8, whisperCmd,
-            "#38BDF8", 11, null, null, null, selection);
+        ShowToast("💰 截图查价与出处", selection.Left, selection.Bottom + 8, whisperCmd,
+            "#38BDF8", 11, null, onOpenWiki != null ? "📖 展开 Wiki 出处" : null, onOpenWiki, selection);
     }
 
     private void AppendCurrencyIcon(string key, string title)

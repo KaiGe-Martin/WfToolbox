@@ -72,6 +72,7 @@ public class ModalDropRowVm : INotifyPropertyChanged
     public string NodeHeading => IsResurgence ? "本期兑换地点" : IsVaulted ? "已入库，无法掉落" : "刷取节点";
     public string? RelicEraEn { get; init; }
     public string? RelicCode { get; init; }
+    public string? WikiKeyword { get; init; }
     public long OwnedRelicAmount { get; init; }
     public MarketItemEntry? MarketItem { get; init; }
     private string _price="查价中…";
@@ -126,6 +127,7 @@ public partial class ItemDetailsWindow : Window
     private readonly DropCodexService _dropCodex;
     private readonly ItemVisualService _visuals;
     private readonly Func<MarketItemEntry, int, Task> _onOpenTrade;
+    private readonly Action<string>? _onOpenWiki;
 
     private int _request;
     private int? _rank;
@@ -139,7 +141,8 @@ public partial class ItemDetailsWindow : Window
         LocalInventoryService inventory,
         DropCodexService dropCodex,
         ItemVisualService visuals,
-        Func<MarketItemEntry, int, Task> onOpenTrade)
+        Func<MarketItemEntry, int, Task> onOpenTrade,
+        Action<string>? onOpenWiki = null)
     {
         InitializeComponent();
         Closed += (_,_) => ++_request;
@@ -148,6 +151,7 @@ public partial class ItemDetailsWindow : Window
         _dropCodex = dropCodex;
         _visuals = visuals;
         _onOpenTrade = onOpenTrade;
+        _onOpenWiki = onOpenWiki;
     }
 
     private IReadOnlyDictionary<string, int?>? _guidePool;
@@ -442,17 +446,21 @@ public partial class ItemDetailsWindow : Window
             {
                 foreach (var src in hit.Sources.Take(18))
                 {
+                    bool isMat = src.Kind == "制作材料" && !string.IsNullOrWhiteSpace(src.Where);
+                    bool isCredits = src.Kind == "制作费用" && src.Detail.Contains("现金");
+                    string? wikiTarget = isMat ? src.Where.Trim() : (isCredits ? "现金" : null);
                     var row = new ModalDropRowVm
                     {
                         SourceIcon = codexIcon,
                         PlaceTitleZh = $"[{src.Kind}] {src.Where}",
-                        ChanceText = src.Detail
+                        ChanceText = wikiTarget != null ? $"{src.Detail}  · 查出处 ↗" : src.Detail,
+                        WikiKeyword = wikiTarget
                     };
-                    if (src.Kind == "制作材料" && !string.IsNullOrWhiteSpace(src.Where))
+                    if (isMat)
                     {
                         row.SourceIcon = _visuals.GetImmediateOrCachedImage(null, src.Where.Trim(), img => row.SourceIcon = img);
                     }
-                    else if (src.Kind == "制作费用" && src.Detail.Contains("现金"))
+                    else if (isCredits)
                     {
                         row.SourceIcon = _visuals.GetImmediateOrCachedImage(null, "现金", img => row.SourceIcon = img);
                     }
@@ -467,8 +475,19 @@ public partial class ItemDetailsWindow : Window
 
     private void DropLocationRow_Click(object sender, RoutedEventArgs e)
     {
-        if (sender is not System.Windows.Controls.Button btn || btn.Tag is not ModalDropRowVm row || !row.IsRelicSource)
+        if (sender is not System.Windows.Controls.Button btn || btn.Tag is not ModalDropRowVm row)
             return;
+
+        if (!row.IsRelicSource)
+        {
+            if (!string.IsNullOrWhiteSpace(row.WikiKeyword) && _onOpenWiki != null)
+            {
+                var kw = row.WikiKeyword;
+                Close();
+                _onOpenWiki(kw);
+            }
+            return;
+        }
 
         var relicInfo = _market.Relics.FirstOrDefault(r =>
             r.EraEn.Equals(row.RelicEraEn, StringComparison.OrdinalIgnoreCase) &&

@@ -90,15 +90,20 @@
     </UserControl.Resources>
     <DockPanel>
         <DockPanel DockPanel.Dock="Top" Margin="0,0,0,12">
-            <Button DockPanel.Dock="Right" Content="＋ 粘贴截图   Ctrl+V" Style="{StaticResource PrimaryBtn}" Click="Paste_Click"/>
-            <TextBlock Text="配装库" FontSize="22" FontWeight="SemiBold"/>
+            <Button x:Name="PasteBtn" DockPanel.Dock="Right" Content="＋ 粘贴截图   Ctrl+V" Style="{StaticResource PrimaryBtn}" Click="Paste_Click"/>
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                <TextBlock Text="配装库" FontSize="22" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                <Button x:Name="BtnMyBuildsTab" Content="我的配装" Style="{StaticResource SegPillActiveBtn}" Margin="14,0,6,0" Click="SwitchBuildTab_Click" Tag="mine"/>
+                <Button x:Name="BtnRecBuildsTab" Content="★ 推荐配装" Style="{StaticResource SegPillBtn}" Click="SwitchBuildTab_Click" Tag="recommended"/>
+            </StackPanel>
         </DockPanel>
         <TextBlock x:Name="Status" DockPanel.Dock="Bottom" Foreground="{StaticResource TextSecondary}" FontSize="12" Margin="0,6,0,0" TextWrapping="Wrap"/>
         <Grid>
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="1*" MinWidth="108" MaxWidth="190"/>
-                <ColumnDefinition Width="3*"/>
-            </Grid.ColumnDefinitions>
+            <Grid x:Name="MyBuildsPanel">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="1*" MinWidth="108" MaxWidth="190"/>
+                    <ColumnDefinition Width="3*"/>
+                </Grid.ColumnDefinitions>
             <DockPanel Margin="0,0,10,0">
                 <TextBlock DockPanel.Dock="Top" Text="已保存配装" Foreground="{StaticResource TextSecondary}" Margin="2,0,0,6"/>
                 <ListBox x:Name="BuildList" SelectionChanged="BuildList_SelectionChanged" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
@@ -164,6 +169,67 @@
                     </ScrollViewer>
                 </Grid>
             </Border>
+            </Grid>
+
+            <!-- 推荐配装板块 -->
+            <ScrollViewer x:Name="RecommendedBuildsPanel" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
+                <StackPanel>
+                    <Border Style="{StaticResource CardBox}" Padding="12,9" Margin="0,0,0,10">
+                        <TextBlock Text="精选常用开荒与钢铁之路配装模板 · 已自动对照本地库存标注缺失 MOD，点击任意 MOD / 赋能即可一键跳转 Wiki 查看掉落出处。"
+                                   Foreground="{StaticResource TextSecondary}" FontSize="12.5" TextWrapping="Wrap"/>
+                    </Border>
+                    <ItemsControl x:Name="RecommendedBuildsList">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Border Style="{StaticResource CardBox}" Margin="0,0,0,10" Padding="14,12">
+                                    <StackPanel>
+                                        <DockPanel Margin="0,0,0,6">
+                                            <Border DockPanel.Dock="Right" Background="#20E5B85C" BorderBrush="#55E5B85C" BorderThickness="1" CornerRadius="5" Padding="7,2" VerticalAlignment="Center">
+                                                <TextBlock Text="{Binding Tag}" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource AccentGold}"/>
+                                            </Border>
+                                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                <Border Background="#2038BDF8" BorderBrush="#5538BDF8" BorderThickness="1" CornerRadius="5" Padding="6,1" Margin="0,0,8,0" VerticalAlignment="Center">
+                                                    <TextBlock Text="{Binding Category}" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource AccentCyan}"/>
+                                                </Border>
+                                                <TextBlock Text="{Binding Title}" FontSize="15" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" VerticalAlignment="Center"/>
+                                            </StackPanel>
+                                        </DockPanel>
+                                        <TextBlock Text="{Binding Summary}" Foreground="{StaticResource TextSecondary}" FontSize="12.5" TextWrapping="Wrap" Margin="0,0,0,8"/>
+                                        <ItemsControl ItemsSource="{Binding ModChips}">
+                                            <ItemsControl.ItemsPanel>
+                                                <ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate>
+                                            </ItemsControl.ItemsPanel>
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate>
+                                                    <Button Tag="{Binding NameZh}" Click="RecModChip_Click" Cursor="Hand" Margin="0,0,6,6" Padding="8,4"
+                                                            ToolTip="点击跳转 Wiki 查看该 MOD / 赋能的掉落出处">
+                                                        <Button.Template>
+                                                            <ControlTemplate TargetType="Button">
+                                                                <Border x:Name="ChipBg" Background="{Binding ChipBg}" BorderBrush="{Binding ChipBorder}" BorderThickness="1" CornerRadius="6" Padding="{TemplateBinding Padding}">
+                                                                    <StackPanel Orientation="Horizontal">
+                                                                        <TextBlock Text="{Binding Prefix}" Foreground="{Binding ChipFg}" FontWeight="Bold" FontSize="11.5" Margin="0,0,4,0"/>
+                                                                        <TextBlock Text="{Binding NameZh}" Foreground="{Binding ChipFg}" FontSize="12" FontWeight="SemiBold"/>
+                                                                    </StackPanel>
+                                                                </Border>
+                                                                <ControlTemplate.Triggers>
+                                                                    <Trigger Property="IsMouseOver" Value="True">
+                                                                        <Setter TargetName="ChipBg" Property="BorderBrush" Value="#38BDF8"/>
+                                                                    </Trigger>
+                                                                </ControlTemplate.Triggers>
+                                                            </ControlTemplate>
+                                                        </Button.Template>
+                                                    </Button>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                        <TextBlock Text="{Binding Notes}" Foreground="{StaticResource TextMuted}" FontSize="11.5" TextWrapping="Wrap" Margin="0,2,0,0"/>
+                                    </StackPanel>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+            </ScrollViewer>
         </Grid>
     </DockPanel>
 </UserControl>
