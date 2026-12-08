@@ -1,0 +1,612 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>WfToolbox · 星际战甲一体化桌面工作台（国际服简中）</title>
+  <meta name="description" content="专为 Warframe 星际战甲国际服简中玩家打造的免费开源桌面辅助工作台：开核桃估价、交易市场与目标价关注、紫卡评级浮层、精通助手与遗物百科，零内存读取、零自动化宏。" />
+  <style>
+    :root {
+      --bg-deep: #0B1018;
+      --bg-panel: #0E1522;
+      --bg-card-top: #172233;
+      --bg-card-bot: #121A26;
+      --bg-inset: #0E1520;
+      --border: #243247;
+      --border-hi: #334866;
+      --cyan: #38BDF8;
+      --gold: #E5B85C;
+      --purple: #C084FC;
+      --green: #34D399;
+      --red: #FB7185;
+      --text-1: #F1F5F9;
+      --text-2: #94A3B8;
+      --text-3: #64748B;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html { scroll-behavior: smooth; }
+    body {
+      font-family: "Segoe UI", "Microsoft YaHei UI", system-ui, -apple-system, sans-serif;
+      background:
+        radial-gradient(900px 480px at 15% -5%, rgba(56, 189, 248, 0.14), transparent 65%),
+        radial-gradient(760px 420px at 88% 8%, rgba(229, 184, 92, 0.10), transparent 60%),
+        var(--bg-deep);
+      color: var(--text-1);
+      line-height: 1.65;
+      min-height: 100vh;
+    }
+
+    a { color: var(--cyan); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+
+    /* Navbar */
+    .nav {
+      position: sticky; top: 0; z-index: 50;
+      backdrop-filter: blur(14px);
+      background: rgba(11, 16, 24, 0.82);
+      border-bottom: 1px solid rgba(36, 50, 71, 0.85);
+    }
+    .nav-inner {
+      max-width: 1120px; margin: 0 auto; padding: 12px 20px;
+      display: flex; align-items: center; justify-content: space-between; gap: 16px;
+    }
+    .brand {
+      display: flex; align-items: center; gap: 10px;
+      font-weight: 700; font-size: 16px; color: var(--text-1); text-decoration: none;
+    }
+    .brand-logo {
+      width: 30px; height: 30px; border-radius: 8px;
+      background: linear-gradient(135deg, #1E3A5F, #0F172A);
+      border: 1px solid rgba(56, 189, 248, 0.45);
+      display: grid; place-items: center; color: var(--cyan); font-weight: 800; font-size: 13px;
+      box-shadow: 0 0 18px rgba(56, 189, 248, 0.2);
+    }
+    .ver-pill {
+      font-size: 11px; font-weight: 600; padding: 2px 7px; border-radius: 5px;
+      background: rgba(56, 189, 248, 0.14); border: 1px solid rgba(56, 189, 248, 0.35); color: var(--cyan);
+    }
+    .nav-links { display: flex; align-items: center; gap: 20px; font-size: 13.5px; }
+    .nav-links a { color: var(--text-2); text-decoration: none; transition: color .15s; }
+    .nav-links a:hover { color: var(--text-1); }
+    .btn-ghost {
+      padding: 6px 13px; border-radius: 7px; font-size: 13px; font-weight: 600;
+      border: 1px solid var(--border-hi); background: rgba(23, 34, 51, 0.7); color: var(--text-1) !important;
+      transition: border-color .15s, background .15s;
+    }
+    .btn-ghost:hover { border-color: var(--cyan); background: rgba(56, 189, 248, 0.14); text-decoration: none; }
+
+    /* Layout */
+    .container { max-width: 1120px; margin: 0 auto; padding: 0 20px; }
+    section { padding: 56px 0; }
+    .section-kicker {
+      font-size: 12px; font-weight: 700; letter-spacing: 1.2px; text-transform: uppercase;
+      color: var(--gold); margin-bottom: 8px;
+    }
+    .section-title { font-size: 28px; font-weight: 700; margin-bottom: 10px; }
+    .section-sub { color: var(--text-2); font-size: 14.5px; max-width: 680px; margin-bottom: 28px; }
+
+    /* Hero */
+    .hero { padding: 72px 0 48px; text-align: center; }
+    .hero-badges {
+      display: inline-flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-bottom: 22px;
+    }
+    .badge {
+      font-size: 12px; padding: 4px 11px; border-radius: 999px;
+      background: rgba(23, 34, 51, 0.85); border: 1px solid var(--border);
+      color: var(--text-2);
+    }
+    .badge strong { color: var(--green); font-weight: 600; }
+    .hero h1 {
+      font-size: clamp(32px, 5vw, 48px); font-weight: 800; line-height: 1.18;
+      background: linear-gradient(180deg, #FFFFFF 20%, #94B8D8 100%);
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+      margin-bottom: 16px;
+    }
+    .hero p {
+      font-size: 16px; color: var(--text-2); max-width: 720px; margin: 0 auto 30px;
+    }
+    .cta-group {
+      display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; margin-bottom: 16px;
+    }
+    .btn-primary {
+      display: inline-flex; align-items: center; gap: 8px;
+      padding: 13px 24px; border-radius: 10px; font-size: 15px; font-weight: 700;
+      color: #06101B; background: linear-gradient(135deg, #56CCF2, #38BDF8);
+      box-shadow: 0 8px 26px rgba(56, 189, 248, 0.30);
+      transition: transform .15s, box-shadow .15s; text-decoration: none;
+    }
+    .btn-primary:hover { transform: translateY(-1px); box-shadow: 0 10px 30px rgba(56, 189, 248, 0.45); text-decoration: none; }
+    .btn-gold {
+      display: inline-flex; align-items: center; gap: 8px;
+      padding: 13px 22px; border-radius: 10px; font-size: 14.5px; font-weight: 600;
+      color: var(--gold); background: rgba(229, 184, 92, 0.10);
+      border: 1px solid rgba(229, 184, 92, 0.40);
+      transition: background .15s, border-color .15s; text-decoration: none;
+    }
+    .btn-gold:hover { background: rgba(229, 184, 92, 0.18); border-color: var(--gold); text-decoration: none; }
+    .hero-note { font-size: 12.5px; color: var(--text-3); }
+    .hero-note a { color: var(--text-2); text-decoration: underline; }
+
+    /* Cards */
+    .card {
+      background: linear-gradient(180deg, var(--bg-card-top), var(--bg-card-bot));
+      border: 1px solid var(--border); border-radius: 14px; padding: 22px;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
+    }
+
+    /* 3-Step Quick Start */
+    .steps-grid {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px;
+    }
+    .step-num {
+      width: 32px; height: 32px; border-radius: 8px;
+      display: grid; place-items: center; font-weight: 800; font-size: 14px;
+      background: rgba(56, 189, 248, 0.15); color: var(--cyan);
+      border: 1px solid rgba(56, 189, 248, 0.35); margin-bottom: 14px;
+    }
+    .step-title { font-size: 16px; font-weight: 700; margin-bottom: 8px; }
+    .step-desc { font-size: 13.5px; color: var(--text-2); }
+    .code-inline {
+      font-family: Consolas, monospace; font-size: 12px;
+      background: var(--bg-inset); border: 1px solid var(--border);
+      padding: 1px 6px; border-radius: 5px; color: #BAE6FD;
+    }
+
+    /* Interactive Demo Showcase */
+    .demo-shell {
+      background: var(--bg-panel); border: 1px solid var(--border); border-radius: 16px;
+      overflow: hidden; box-shadow: 0 22px 60px rgba(0, 0, 0, 0.45);
+    }
+    .demo-tabs {
+      display: flex; flex-wrap: wrap; gap: 8px; padding: 14px 18px;
+      background: rgba(11, 16, 24, 0.7); border-bottom: 1px solid var(--border);
+    }
+    .demo-tab {
+      padding: 8px 15px; border-radius: 8px; font-size: 13.5px; font-weight: 600;
+      border: 1px solid transparent; background: transparent; color: var(--text-2);
+      cursor: pointer; transition: all .15s;
+    }
+    .demo-tab:hover { color: var(--text-1); background: rgba(255, 255, 255, 0.04); }
+    .demo-tab.active {
+      color: var(--cyan); background: rgba(56, 189, 248, 0.12);
+      border-color: rgba(56, 189, 248, 0.4);
+    }
+    .demo-stage { padding: 26px; min-height: 360px; }
+    .demo-pane { display: none; animation: fadeIn .25s ease; }
+    .demo-pane.active { display: block; }
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
+
+    /* Demo 1: Relic Overlay */
+    .relic-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; margin-top: 16px; }
+    .relic-card {
+      background: var(--bg-inset); border: 1px solid var(--border); border-radius: 11px; padding: 14px;
+      position: relative; transition: transform .15s, border-color .15s;
+    }
+    .relic-card:hover { transform: translateY(-2px); }
+    .relic-card.best { border-color: var(--gold); box-shadow: 0 0 22px rgba(229, 184, 92, 0.18); }
+    .relic-badge {
+      position: absolute; top: -10px; right: 12px; font-size: 11px; font-weight: 700;
+      padding: 2px 8px; border-radius: 999px; background: var(--gold); color: #161006;
+    }
+    .relic-name { font-size: 14.5px; font-weight: 700; margin-bottom: 6px; }
+    .relic-meta { display: flex; align-items: center; justify-content: space-between; font-size: 13px; margin-top: 8px; }
+    .price-plat { font-family: Consolas, monospace; font-weight: 700; color: var(--cyan); font-size: 16px; }
+    .price-ducat { font-family: Consolas, monospace; font-weight: 700; color: var(--gold); font-size: 13.5px; }
+    .tag-row { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 10px; }
+    .mini-tag {
+      font-size: 11px; padding: 2px 7px; border-radius: 5px;
+      background: rgba(56, 189, 248, 0.12); color: #BAE6FD;
+    }
+    .mini-tag.vault { background: rgba(229, 184, 92, 0.15); color: var(--gold); }
+    .mini-tag.owned { background: rgba(52, 211, 153, 0.14); color: var(--green); }
+
+    /* Demo 2: Market Watch */
+    .watch-card {
+      background: var(--bg-inset); border: 1px solid rgba(52, 211, 153, 0.45);
+      border-radius: 12px; padding: 18px; margin-top: 14px;
+    }
+    .watch-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 14px; }
+    .watch-metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; }
+    .metric-box {
+      background: rgba(23, 34, 51, 0.65); border: 1px solid var(--border);
+      border-radius: 9px; padding: 10px 12px;
+    }
+    .metric-label { font-size: 11.5px; color: var(--text-3); }
+    .metric-val { font-family: Consolas, monospace; font-size: 17px; font-weight: 700; margin-top: 2px; }
+
+    /* Demo 3: Riven Grader */
+    .riven-stat {
+      background: var(--bg-inset); border: 1px solid var(--border); border-radius: 10px;
+      padding: 12px 14px; margin-top: 10px;
+    }
+    .riven-row { display: flex; justify-content: space-between; align-items: center; font-size: 13.5px; margin-bottom: 8px; }
+    .bar-track {
+      height: 8px; border-radius: 999px; background: #1D293B; position: relative; overflow: visible;
+    }
+    .bar-fill { height: 100%; border-radius: 999px; transition: width .4s ease; }
+    .bar-tick {
+      position: absolute; top: -4px; bottom: -4px; left: 72%; width: 2px;
+      background: #FFFFFF; box-shadow: 0 0 6px rgba(255,255,255,0.8);
+    }
+
+    /* Demo 4: World Cycles */
+    .cycle-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; margin-top: 16px; }
+    .cycle-card {
+      background: var(--bg-inset); border: 1px solid var(--border); border-radius: 11px; padding: 14px;
+    }
+    .cycle-zone { font-size: 12.5px; color: var(--text-2); margin-bottom: 4px; }
+    .cycle-state { font-size: 16px; font-weight: 700; display: flex; justify-content: space-between; align-items: baseline; }
+    .cycle-time { font-family: Consolas, monospace; font-size: 15px; color: var(--gold); }
+
+    /* Hotkeys */
+    .hotkey-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; }
+    .kbd-row { display: flex; align-items: center; gap: 6px; margin-bottom: 10px; }
+    kbd {
+      font-family: Consolas, monospace; font-size: 12.5px; font-weight: 700;
+      padding: 4px 8px; border-radius: 6px;
+      background: var(--bg-inset); border: 1px solid var(--border-hi);
+      color: var(--cyan); box-shadow: 0 2px 0 #070B11;
+    }
+
+    /* FAQ */
+    .faq-list { display: flex; flex-direction: column; gap: 10px; }
+    details.faq-item {
+      background: linear-gradient(180deg, var(--bg-card-top), var(--bg-card-bot));
+      border: 1px solid var(--border); border-radius: 12px; padding: 16px 20px;
+    }
+    details.faq-item summary {
+      cursor: pointer; font-weight: 600; font-size: 15px; list-style: none;
+      display: flex; justify-content: space-between; align-items: center;
+    }
+    details.faq-item summary::after { content: "＋"; color: var(--cyan); font-weight: 700; }
+    details.faq-item[open] summary::after { content: "－"; color: var(--gold); }
+    details.faq-item p { margin-top: 10px; font-size: 13.5px; color: var(--text-2); }
+
+    /* Footer */
+    footer {
+      border-top: 1px solid var(--border); padding: 34px 0 46px; margin-top: 36px;
+      color: var(--text-3); font-size: 12.5px; text-align: center;
+    }
+    footer p + p { margin-top: 6px; }
+
+    @media (max-width: 720px) {
+      .nav-links { display: none; }
+      .hero { padding-top: 46px; }
+    }
+  </style>
+</head>
+<body>
+  <header class="nav">
+    <div class="nav-inner">
+      <a class="brand" href="#">
+        <span class="brand-logo">WT</span>
+        <span>WfToolbox</span>
+        <span class="ver-pill">v0.9.0</span>
+      </a>
+      <nav class="nav-links">
+        <a href="#quickstart">3 步上手</a>
+        <a href="#features">功能演示</a>
+        <a href="#hotkeys">快捷键</a>
+        <a href="#faq">常见问题</a>
+        <a class="btn-ghost" href="https://github.com/KaiGe-Martin/WfToolbox" target="_blank" rel="noopener">GitHub 源码 ↗</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- Hero -->
+    <section class="hero">
+      <div class="hero-badges">
+        <span class="badge"><strong>●</strong> 零内存读取 · 零游戏注入</span>
+        <span class="badge"><strong>●</strong> 无自动化宏 · 合规安全</span>
+        <span class="badge">GPL-3.0 开源免费 · Win10/11 x64</span>
+      </div>
+      <h1>星际战甲一体化桌面工作台</h1>
+      <p>
+        专为 Warframe 国际服简体中文玩家打造。集开核桃选奖估价、交易市场目标价提醒、紫卡洗卡评级、个人库存与精通追踪、全量百科出处速查与世界状态盯盘于一体，开箱即用。
+      </p>
+      <div class="cta-group">
+        <a class="btn-primary" href="https://ghfast.top/https://github.com/KaiGe-Martin/WfToolbox/releases/download/v0.9.0/WfToolbox_v0.9.0_win-x64_standalone.zip">
+          ⚡ 国内高速下载 · 绿色独立版 (88 MB)
+        </a>
+        <a class="btn-gold" href="https://ghfast.top/https://github.com/KaiGe-Martin/WfToolbox/releases/download/v0.9.0/WfToolbox_v0.9.0.zip">
+          📦 国内加速 · 轻量版 (17 MB)
+        </a>
+      </div>
+      <div class="hero-note">
+        绿色独立版已内置 .NET 8.0，<strong>普通玩家无需安装 SDK 或任何运行库</strong>，解压双击 <span class="code-inline">WfToolbox.exe</span> 即可运行 ·
+        <a href="https://github.com/KaiGe-Martin/WfToolbox/releases/tag/v0.9.0" target="_blank" rel="noopener">GitHub 官方直链</a>
+      </div>
+    </section>
+
+    <!-- 3-Step Quick Start -->
+    <section id="quickstart">
+      <div class="section-kicker">Quick Start</div>
+      <h2 class="section-title">3 步快速上手</h2>
+      <p class="section-sub">无需繁琐配置，所有个人设置与本地缓存均独立保存在解压目录的 <span class="code-inline">config/</span> 文件夹中，绿色便携。</p>
+
+      <div class="steps-grid">
+        <div class="card">
+          <div class="step-num">01</div>
+          <div class="step-title">解压后双击根目录 EXE 启动</div>
+          <div class="step-desc">
+            推荐下载<strong>绿色独立版</strong>，解压到任意英文或中文文件夹，直接双击根目录的 <span class="code-inline">WfToolbox.exe</span> 即可运行。若选择 17 MB 轻量版，仅需本机安装微软 .NET 8.0 Desktop Runtime。
+          </div>
+        </div>
+        <div class="card">
+          <div class="step-num">02</div>
+          <div class="step-title">首次启动自动完成云端缓存</div>
+          <div class="step-desc">
+            首次打开软件时，后台会自动从国内高速源（ModelScope）拉取高精度离线 OCR 模型（约 30 MB，下载期间自动用 Windows OCR 兜底）；装备、遗物与 1,074 项制造材料图标会在首次浏览时从 DE 官方按需拉取并永久缓存。
+          </div>
+        </div>
+        <div class="card">
+          <div class="step-num">03</div>
+          <div class="step-title">按需开启个人库存同步（可选）</div>
+          <div class="step-desc">
+            如需「我的库存」「我的遗物」实时持仓同步，保持本机 <strong>AlecaFrame</strong> 运行即可——WfToolbox 仅以纯只读方式监听 <span class="code-inline">lastData.dat</span> 自动同步，绝不关闭或干扰第三方进程；也可手动导入 <span class="code-inline">inventory.json</span>。
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Interactive Feature Showcase -->
+    <section id="features">
+      <div class="section-kicker">Interactive Preview</div>
+      <h2 class="section-title">核心功能交互演示</h2>
+      <p class="section-sub">点击下方页签，直观预览 WfToolbox 在游戏实战与日常整理中的 4 大高频场景。</p>
+
+      <div class="demo-shell">
+        <div class="demo-tabs" role="tablist">
+          <button class="demo-tab active" data-tab="relic" role="tab">◈ 开核桃选奖浮层</button>
+          <button class="demo-tab" data-tab="market" role="tab">💰 市场目标价关注</button>
+          <button class="demo-tab" data-tab="riven" role="tab">🔮 紫卡洗卡评级</button>
+          <button class="demo-tab" data-tab="world" role="tab">🌍 世界周期与百科</button>
+        </div>
+
+        <div class="demo-stage">
+          <!-- Tab 1: Relic Overlay -->
+          <div class="demo-pane active" id="pane-relic">
+            <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+              <div>
+                <strong style="font-size:16px;">裂隙选奖自动识别浮层</strong>
+                <span style="color:var(--text-2);font-size:13px;margin-left:8px;">自动标注白金低价、杜卡德性价比、入库状态与个人持仓</span>
+              </div>
+              <span class="ver-pill">EE.log + 本地 OCR 双驱动</span>
+            </div>
+            <div class="relic-grid">
+              <div class="relic-card best">
+                <span class="relic-badge">★ 推荐首选</span>
+                <div class="relic-name" style="color:var(--gold);">高斯 Prime 系统蓝图</div>
+                <div class="relic-meta">
+                  <span class="price-plat">42 p</span>
+                  <span class="price-ducat">100 杜卡德</span>
+                </div>
+                <div class="tag-row">
+                  <span class="mini-tag vault">已入库</span>
+                  <span class="mini-tag owned">持有 ×0 · 未精通</span>
+                </div>
+              </div>
+              <div class="relic-card">
+                <div class="relic-name" style="color:#CBD5E1;">迅发电浆炮 Prime 枪管</div>
+                <div class="relic-meta">
+                  <span class="price-plat">14 p</span>
+                  <span class="price-ducat">45 杜卡德</span>
+                </div>
+                <div class="tag-row">
+                  <span class="mini-tag">出库可刷</span>
+                  <span class="mini-tag owned">持有 ×2</span>
+                </div>
+              </div>
+              <div class="relic-card">
+                <div class="relic-name" style="color:#D6A684;">布莱顿 Prime 蓝图</div>
+                <div class="relic-meta">
+                  <span class="price-plat">3 p</span>
+                  <span class="price-ducat">25 杜卡德</span>
+                </div>
+                <div class="tag-row">
+                  <span class="mini-tag">常驻</span>
+                  <span class="mini-tag owned">持有 ×7</span>
+                </div>
+              </div>
+              <div class="relic-card">
+                <div class="relic-name" style="color:#E2E8F0;">Forma 蓝图</div>
+                <div class="relic-meta">
+                  <span class="price-plat" style="color:var(--text-2);">不可交易</span>
+                  <span class="price-ducat">—</span>
+                </div>
+                <div class="tag-row">
+                  <span class="mini-tag owned">持有 ×18</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Tab 2: Market Watch -->
+          <div class="demo-pane" id="pane-market">
+            <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+              <div>
+                <strong style="font-size:16px;">交易市场「我的关注」双轨提醒</strong>
+                <span style="color:var(--text-2);font-size:13px;margin-left:8px;">支持自定义心理目标价 + 7 日均价对比与异常低价捡漏</span>
+              </div>
+              <span class="ver-pill" style="color:var(--green);border-color:rgba(52,211,153,0.4);background:rgba(52,211,153,0.12);">已同步行情（刚刚）</span>
+            </div>
+            <div class="watch-card">
+              <div class="watch-head">
+                <div>
+                  <span style="font-size:16px;font-weight:700;color:var(--text-1);">赋能·充沛</span>
+                  <span class="mini-tag" style="margin-left:8px;">满级 · 等级 5</span>
+                  <span class="mini-tag owned" style="margin-left:6px;">🎯 已达目标买价</span>
+                </div>
+                <span style="font-size:12.5px;color:var(--green);font-weight:600;">较关注时下降 -9.2%</span>
+              </div>
+              <div class="watch-metrics">
+                <div class="metric-box">
+                  <div class="metric-label">心理目标买价</div>
+                  <div class="metric-val" style="color:var(--gold);">≤ 480 p</div>
+                </div>
+                <div class="metric-box">
+                  <div class="metric-label">当前在线最优</div>
+                  <div class="metric-val" style="color:var(--green);">465 p</div>
+                </div>
+                <div class="metric-box">
+                  <div class="metric-label">关注时基准价</div>
+                  <div class="metric-val" style="color:var(--text-2);">512 p</div>
+                </div>
+                <div class="metric-box">
+                  <div class="metric-label">近 7 日成交均价</div>
+                  <div class="metric-val" style="color:var(--cyan);">498.5 p</div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Tab 3: Riven Grader -->
+          <div class="demo-pane" id="pane-riven">
+            <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+              <div>
+                <strong style="font-size:16px;color:var(--purple);">信条·典客 · 综合评级 A- (74.6%)</strong>
+                <span style="color:var(--text-2);font-size:13px;margin-left:8px;">游戏内洗卡自动弹出单卡/双卡对比浮层，支持 Ctrl+V 贴图评级</span>
+              </div>
+              <span class="ver-pill" style="color:var(--gold);border-color:rgba(229,184,92,0.4);">统一倾向 1.20 · 满级 8/8</span>
+            </div>
+            <div class="riven-stat">
+              <div class="riven-row">
+                <span style="color:var(--green);font-weight:600;">正面 · 暴击率 +174.4%</span>
+                <span style="color:var(--purple);font-weight:700;">折算倾向 1.13 / 1.20 · 区间 A</span>
+              </div>
+              <div class="bar-track">
+                <div class="bar-fill" style="width:88%;background:linear-gradient(90deg,#9333EA,#C084FC);"></div>
+                <div class="bar-tick" title="1.0 基准刻度"></div>
+              </div>
+            </div>
+            <div class="riven-stat">
+              <div class="riven-row">
+                <span style="color:var(--green);font-weight:600;">正面 · 毒素伤害 +108.6%</span>
+                <span style="color:var(--green);font-weight:700;">折算倾向 0.97 / 1.20 · 区间 B+</span>
+              </div>
+              <div class="bar-track">
+                <div class="bar-fill" style="width:76%;background:linear-gradient(90deg,#059669,#34D399);"></div>
+                <div class="bar-tick" title="1.0 基准刻度"></div>
+              </div>
+            </div>
+            <div class="riven-stat">
+              <div class="riven-row">
+                <span style="color:var(--gold);font-weight:600;">负面 · -50.5% 变焦（优质无伤负）</span>
+                <span style="color:var(--cyan);font-weight:700;">折算倾向 1.02 / 1.20 · 区间 A</span>
+              </div>
+              <div class="bar-track">
+                <div class="bar-fill" style="width:82%;background:linear-gradient(90deg,#0284C7,#38BDF8);"></div>
+                <div class="bar-tick" title="1.0 基准刻度"></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Tab 4: World & Codex -->
+          <div class="demo-pane" id="pane-world">
+            <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+              <div>
+                <strong style="font-size:16px;">世界周期盯盘 + 全量离线百科与材料图标</strong>
+                <span style="color:var(--text-2);font-size:13px;margin-left:8px;">顶部迷你悬浮条与右侧抽屉实时同步，任意界面按 Ctrl+Alt+G 速查掉落</span>
+              </div>
+              <span class="ver-pill">31,000+ 离线掉落记录</span>
+            </div>
+            <div class="cycle-grid">
+              <div class="cycle-card">
+                <div class="cycle-zone">夜灵平野 · 地球</div>
+                <div class="cycle-state"><span style="color:var(--gold);">白昼</span><span class="cycle-time">42m 18s</span></div>
+              </div>
+              <div class="cycle-card">
+                <div class="cycle-zone">奥布山谷 · 金星</div>
+                <div class="cycle-state"><span style="color:var(--cyan);">寒冷</span><span class="cycle-time">14m 05s</span></div>
+              </div>
+              <div class="cycle-card">
+                <div class="cycle-zone">魔胎之境 · 火卫二</div>
+                <div class="cycle-state"><span style="color:var(--red);">Fass</span><span class="cycle-time">51m 40s</span></div>
+              </div>
+              <div class="cycle-card">
+                <div class="cycle-zone">双衍王境 · 情绪循环</div>
+                <div class="cycle-state"><span style="color:var(--purple);">喜悦</span><span class="cycle-time">01h 12m</span></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Hotkeys -->
+    <section id="hotkeys">
+      <div class="section-kicker">Shortcuts</div>
+      <h2 class="section-title">常用快捷键一览</h2>
+      <p class="section-sub">全部全局热键均可在软件「主设置 → 快捷键」中按个人习惯自由重设。</p>
+      <div class="hotkey-grid">
+        <div class="card">
+          <div class="kbd-row"><kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Q</kbd></div>
+          <div class="step-title">全局屏幕框选查价 / 紫卡</div>
+          <div class="step-desc">游戏内任意界面框选物品名或紫卡卡片，自动 OCR 并弹出查价或紫卡评级。</div>
+        </div>
+        <div class="card">
+          <div class="kbd-row"><kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>G</kbd></div>
+          <div class="step-title">百科与出处快速浮窗</div>
+          <div class="step-desc">随时唤出可拖动记忆位置的极速搜索浮窗，查 MOD、赋能、遗物和材料出处。</div>
+        </div>
+        <div class="card">
+          <div class="kbd-row"><kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>B</kbd></div>
+          <div class="step-title">显隐顶部迷你悬浮条</div>
+          <div class="step-desc">一键显示或隐藏顶部世界周期与快速聊天悬浮条，不遮挡游戏视线。</div>
+        </div>
+        <div class="card">
+          <div class="kbd-row"><kbd>Ctrl</kbd>+<kbd>W</kbd> / <kbd>Ctrl</kbd>+<kbd>V</kbd></div>
+          <div class="step-title">跳灰机 Wiki / 贴图识别</div>
+          <div class="step-desc">在百科页按 Ctrl+W 一键打开灰机 Wiki；在紫卡页与配装库按 Ctrl+V 直接贴图识别。</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- FAQ -->
+    <section id="faq">
+      <div class="section-kicker">FAQ</div>
+      <h2 class="section-title">新手常见问题</h2>
+      <div class="faq-list">
+        <details class="faq-item" open>
+          <summary>使用 WfToolbox 会导致 Warframe 封号吗？</summary>
+          <p>不会。WfToolbox 开源版全程<strong>零游戏内存读取、零 DLL 注入、零自动化按键宏</strong>，只读取游戏本地纯文本日志（EE.log）、做屏幕画面 OCR 以及查询官方/市场公开接口，与 WFInfo 等知名纯信息展示类辅助处于同一合规安全边界。</p>
+        </details>
+        <details class="faq-item">
+          <summary>普通玩家需要安装 .NET 8.0 SDK 吗？</summary>
+          <p>不需要！只有自己拉源码编译的开发者才需要 .NET 8.0 SDK。普通玩家直接下载上方<strong>绿色独立版（standalone.zip）</strong>即可零依赖双击运行；若下载 17 MB 轻量版，仅需安装微软官方的 .NET 8.0 Desktop Runtime (x64)。</p>
+        </details>
+        <details class="faq-item">
+          <summary>为什么首次启动没有自带全部 900+ 张装备图和 OCR 模型？</summary>
+          <p>为了保证开源仓库轻量合规，同时避免在仓库内分发大体积游戏美术资产，装备/遗物/制造材料贴图会在首次浏览时从 Digital Extremes 官方 Public Export 按需拉取并永久缓存在本机 <span class="code-inline">config/thumb_cache/</span>；高精度 PP-OCRv6 模型会在首次启动时自动从国内 ModelScope 源后台下载缓存到 <span class="code-inline">config/ocr_models/</span>，下载完成后即完全离线瞬开。</p>
+        </details>
+        <details class="faq-item">
+          <summary>如何开启「我的库存」和「我的遗物」实时持仓同步？</summary>
+          <p>请在本机安装并保持 <strong>AlecaFrame</strong> 运行。WfToolbox 会自动以纯只读方式监听 <span class="code-inline">%LOCALAPPDATA%\AlecaFrame\lastData.dat</span>，每当你进出任务或道场触发缓存落盘时 1 秒内自动同步，绝不关闭或干扰 AlecaFrame 进程；也可以在设置页手动导入标准 <span class="code-inline">inventory.json</span>。</p>
+        </details>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="container">
+      <p><strong>WfToolbox</strong> 基于 <a href="https://github.com/KaiGe-Martin/WfToolbox/blob/main/LICENSE" target="_blank" rel="noopener">GNU General Public License v3.0 (GPL-3.0)</a> 开源发布 · <a href="https://github.com/KaiGe-Martin/WfToolbox" target="_blank" rel="noopener">GitHub 仓库</a></p>
+      <p>非官方玩家自制工具，与 Digital Extremes Ltd.、Overwolf 或 AlecaFrame 无任何隶属关系。Warframe 及相关游戏名称与图标版权归 Digital Extremes Ltd. 所有。</p>
+    </div>
+  </footer>
+
+  <script>
+    const tabs = document.querySelectorAll('.demo-tab');
+    const panes = document.querySelectorAll('.demo-pane');
+    tabs.forEach(tab => {
+      tab.addEventListener('click', () => {
+        tabs.forEach(t => t.classList.remove('active'));
+        panes.forEach(p => p.classList.remove('active'));
+        tab.classList.add('active');
+        document.getElementById('pane-' + tab.dataset.tab).classList.add('active');
+      });
+    });
+  </script>
+</body>
+</html>
