@@ -150,7 +150,7 @@ public partial class MainWindow : Window
         _riven = riven;
         _mastery = mastery;
         _inventory = inventory;
-        Page9.InitializeInventory(inventory, market, JumpToDropCodex, OpenRelicSellers);
+        Page9.InitializeInventory(inventory, market, JumpToDropCodex, OpenRelicSellers, visuals);
         Closed += (_, _) => Page9.CloseOverlay();
         _visuals = visuals;
         DropArticle.AttachServices(market, inventory, visuals, item => _ = OpenItemInRightMarketDrawerAsync(item, 1, null));
