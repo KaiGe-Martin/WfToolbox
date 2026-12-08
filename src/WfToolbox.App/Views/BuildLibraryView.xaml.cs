@@ -48,6 +48,62 @@ public partial class BuildLibraryView : System.Windows.Controls.UserControl
     internal void RefreshStock()
     {
         if (IsVisible && _active?.Content is SavedBuild build) ShowSlots(build);
+        if (IsVisible && RecommendedBuildsPanel.Visibility == Visibility.Visible) RefreshRecommendedBuilds();
+    }
+
+    private sealed record RecModChipVm(string NameZh, string Prefix, System.Windows.Media.Brush ChipBg, System.Windows.Media.Brush ChipBorder, System.Windows.Media.Brush ChipFg);
+    private sealed record RecBuildCardVm(string Title, string Category, string Tag, string Summary, string Notes, List<RecModChipVm> ModChips);
+
+    private void SwitchBuildTab_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not System.Windows.Controls.Button btn || btn.Tag is not string tab) return;
+        bool showRec = tab == "recommended";
+        MyBuildsPanel.Visibility = showRec ? Visibility.Collapsed : Visibility.Visible;
+        RecommendedBuildsPanel.Visibility = showRec ? Visibility.Visible : Visibility.Collapsed;
+        PasteBtn.Visibility = showRec ? Visibility.Collapsed : Visibility.Visible;
+        BtnMyBuildsTab.Style = (Style)FindResource(showRec ? "SegPillBtn" : "SegPillActiveBtn");
+        BtnRecBuildsTab.Style = (Style)FindResource(showRec ? "SegPillActiveBtn" : "SegPillBtn");
+        if (showRec) RefreshRecommendedBuilds();
+    }
+
+    private void RefreshRecommendedBuilds()
+    {
+        var ownedBg = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromArgb(42, 52, 211, 153));
+        var ownedBd = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromArgb(120, 52, 211, 153));
+        var ownedFg = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(167, 243, 208));
+        var missBg = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromArgb(44, 251, 113, 133));
+        var missBd = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromArgb(140, 251, 113, 133));
+        var missFg = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(254, 205, 211));
+        var neutralBg = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(20, 31, 48));
+        var neutralBd = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(42, 61, 88));
+        var neutralFg = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(226, 232, 240));
+        bool hasStock = _inventory?.HasUpgradeInventory == true && _stockByName != null;
+
+        var ownedSlugs = hasStock
+            ? new HashSet<string>(_inventory!.ModsAndArcanes.Where(u => u.Count > 0).Select(u => u.Slug), StringComparer.OrdinalIgnoreCase)
+            : null;
+
+        RecommendedBuildsList.ItemsSource = RecommendedBuildCatalog.All.Select(t =>
+        {
+            var chips = t.Mods.Select(m =>
+            {
+                if (ownedSlugs == null)
+                    return new RecModChipVm(m.NameZh, m.IsArcane ? "◈" : "•", neutralBg, neutralBd, neutralFg);
+
+                var key = BuildModCatalog.Key(m.NameZh);
+                bool owned = _stockByName![(key, m.IsArcane)].Any(item => ownedSlugs.Contains(item.Slug));
+                return owned
+                    ? new RecModChipVm(m.NameZh, "✓", ownedBg, ownedBd, ownedFg)
+                    : new RecModChipVm(m.NameZh, "✕", missBg, missBd, missFg);
+            }).ToList();
+            return new RecBuildCardVm(t.Title, t.Category, t.Tag, t.Summary, t.Notes, chips);
+        }).ToList();
+    }
+
+    private void RecModChip_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is System.Windows.Controls.Button { Tag: string modName } && !string.IsNullOrWhiteSpace(modName))
+            _openWiki?.Invoke(modName);
     }
 
     internal void CloseOverlay()

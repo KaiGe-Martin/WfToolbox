@@ -340,11 +340,29 @@ public partial class App : System.Windows.Application
 
                 if (matchedItems.Count == 0)
                 {
-                    _toast.ShowResult("未匹配到可交易物品", $"OCR 读出：{string.Join(" | ", rawTexts)}", rect.Left, rect.Bottom + 8, null, "#F59E0B", 6, selection: rect);
+                    // 非交易物品（如制造材料、普通蓝图）自动降级检索离线百科出处
+                    var codexHit = rawTexts
+                        .SelectMany(line => _dropCodex.Search(line.Trim(), 3))
+                        .FirstOrDefault(e => e.Sources.Count > 0);
+                    if (codexHit != null)
+                    {
+                        var summary = string.Join("\n", codexHit.Sources.Take(3).Select(s => $"[{s.Kind}] {s.Where}（{s.Detail}）"));
+                        _toast.ShowResult($"📖 {codexHit.NameZh} · 掉落出处", summary, rect.Left, rect.Bottom + 8,
+                            null, "#38BDF8", 11, null, "展开完整 Wiki", () =>
+                            {
+                                _mainWindow.Show();
+                                if (_mainWindow.WindowState == WindowState.Minimized) _mainWindow.WindowState = WindowState.Normal;
+                                _mainWindow.Activate();
+                                _mainWindow.JumpToDropCodex(codexHit.NameZh);
+                            }, rect);
+                        return;
+                    }
+
+                    _toast.ShowResult("未匹配到可交易物品或百科词条", $"OCR 读出：{string.Join(" | ", rawTexts)}", rect.Left, rect.Bottom + 8, null, "#F59E0B", 6, selection: rect);
                     return;
                 }
 
-                var quotes = new List<(string Label, MarketItemEntry Item, MarketPriceResult? Price)>();
+                var quotes = new List<(string Label, MarketItemEntry Item, MarketPriceResult? Price, string? SourceSummary)>();
                 string? firstWhisper = null;
                 foreach (var it in matchedItems.Take(4))
                 {
@@ -354,9 +372,22 @@ public partial class App : System.Windows.Application
                     if (price is { LowestPlatinum: > 0 })
                         firstWhisper ??= price.TopOrders.FirstOrDefault()?.WhisperCommand;
                     var hot = price is { LowestPlatinum: >= 25 } ? "🔥 " : "";
-                    quotes.Add(($"{hot}{it.NameZh}{stockAndMastery}", it, price));
+                    var codexEntry = _dropCodex.Search(it.NameZh, 3).FirstOrDefault(e =>
+                        e.NameZh.Equals(it.NameZh, StringComparison.OrdinalIgnoreCase) ||
+                        e.NameEn.Equals(it.NameEn, StringComparison.OrdinalIgnoreCase));
+                    string? srcSummary = codexEntry is { Sources.Count: > 0 }
+                        ? string.Join(" / ", codexEntry.Sources.Take(2).Select(s => $"{s.Where}({s.Detail})"))
+                        : null;
+                    quotes.Add(($"{hot}{it.NameZh}{stockAndMastery}", it, price, srcSummary));
                 }
-                _toast.ShowScreenQuotes(quotes, rect, firstWhisper);
+                string firstWikiName = quotes[0].Item.NameZh;
+                _toast.ShowScreenQuotes(quotes, rect, firstWhisper, () =>
+                {
+                    _mainWindow.Show();
+                    if (_mainWindow.WindowState == WindowState.Minimized) _mainWindow.WindowState = WindowState.Normal;
+                    _mainWindow.Activate();
+                    _mainWindow.JumpToDropCodex(firstWikiName);
+                });
                 _mainWindow.RememberScreenQuote(quotes[0].Item, quotes[0].Price);
             }
         }

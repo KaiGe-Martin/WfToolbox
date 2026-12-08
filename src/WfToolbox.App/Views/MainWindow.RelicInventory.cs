@@ -763,7 +763,8 @@ public partial class MainWindow
             _inventory,
             _dropCodex,
             _visuals,
-            (item, qty) => OpenItemInRightMarketDrawerAsync(item, qty, card.SuggestedRank))
+            (item, qty) => OpenItemInRightMarketDrawerAsync(item, qty, card.SuggestedRank),
+            JumpToDropCodex)
         {
             Owner = this
         };
@@ -790,7 +791,8 @@ public partial class MainWindow
             _inventory,
             _dropCodex,
             _visuals,
-            (item, qty) => OpenItemInRightMarketDrawerAsync(item, qty, null))
+            (item, qty) => OpenItemInRightMarketDrawerAsync(item, qty, null),
+            JumpToDropCodex)
         {
             Owner = this
         };
