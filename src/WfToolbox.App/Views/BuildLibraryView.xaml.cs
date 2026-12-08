@@ -430,7 +430,7 @@ public partial class BuildLibraryView : System.Windows.Controls.UserControl
             var current = (SavedBuild)row.Content;
             var slots = BuildSlot.Complete(current.Slots);
             var filled = slots.Where(slot => !string.IsNullOrWhiteSpace(slot.Name)).Select(slot => slot.Position).ToHashSet();
-            layout = BuildLayout.Find(current.Layout) ?? layout;
+            layout = BuildLayout.Find(current.Layout) ?? layout ?? BuildLayout.Find(BuildLayoutReader.InferLayout(current.Name, slots));
             bool automaticFallback = layout == null;
             layout ??= BuildLayout.All.OrderByDescending(candidate => candidate.Slots.Count(slot => filled.Contains(slot.Position)))
                 .ThenBy(candidate => candidate.Kind != BuildLayoutKind.Weapon).First();

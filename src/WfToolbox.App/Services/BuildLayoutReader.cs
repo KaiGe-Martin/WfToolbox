@@ -97,6 +97,72 @@ internal static class BuildLayoutReader
         }
     }
 
+    /// <summary>
+    /// 局部裁切截图缺少完整游戏标题栏时，依次按配装名称反查装备库、按槽位 MOD/赋能特征智能推断布局。
+    /// </summary>
+    internal static BuildLayoutKind? InferLayout(string? buildName, IReadOnlyList<BuildSlot>? slots)
+    {
+        if (!string.IsNullOrWhiteSpace(buildName))
+        {
+            if (DetectLayoutFromTitle(buildName) is { } exact)
+                return exact;
+
+            string key = BuildModCatalog.Key(buildName);
+            if (key.Length >= 2)
+            {
+                var item = Equipment.Value.FirstOrDefault(e =>
+                {
+                    var zh = BuildModCatalog.Key(e.NameZh);
+                    var en = BuildModCatalog.Key(e.NameEn);
+                    return (zh.Length >= 2 && key.Contains(zh, StringComparison.Ordinal)) ||
+                           (en.Length >= 3 && key.Contains(en, StringComparison.OrdinalIgnoreCase));
+                });
+                if (item != null)
+                {
+                    if (item.UniqueName.Contains("/EntratiMech/", StringComparison.OrdinalIgnoreCase)) return BuildLayoutKind.Necramech;
+                    if (item.UniqueName.Contains("/Archwing/Melee/", StringComparison.OrdinalIgnoreCase)) return BuildLayoutKind.Archmelee;
+                    if (item.UniqueName.Contains("/Archwing/Primary/", StringComparison.OrdinalIgnoreCase)) return BuildLayoutKind.Archgun;
+                    if (item.UniqueName.Contains("/Powersuits/Archwing/", StringComparison.OrdinalIgnoreCase)) return BuildLayoutKind.Archwing;
+                    var mapped = item.Category switch
+                    {
+                        "战甲" => (BuildLayoutKind?)BuildLayoutKind.Warframe,
+                        "近战武器" => BuildLayoutKind.Melee,
+                        "主武器" or "副武器" => BuildLayoutKind.Weapon,
+                        "同伴与守护" => item.UniqueName.Contains("/Weapons/", StringComparison.OrdinalIgnoreCase)
+                            ? BuildLayoutKind.CompanionWeapon : BuildLayoutKind.Companion,
+                        _ => null
+                    };
+                    if (mapped != null) return mapped;
+                }
+            }
+        }
+
+        if (slots == null || slots.Count == 0) return null;
+        var names = slots.Select(s => s.Name?.Trim() ?? "").Where(n => n.Length > 0).ToList();
+        if (names.Count == 0) return null;
+
+        int weaponScore = 0, meleeScore = 0, frameScore = 0, companionScore = 0;
+        string[] weaponHints = ["主要·", "次要·", "黄蜂蛰刺", "膛线", "分裂膛室", "镀层膛室", "弹头扩散", "准确射手", "抵近射击", "地狱弹膛", "弱点专精", "痉挛", "致命洪流", "致命延迟", "弱点感应", "猎人切骨", "低温弹头", "致命动量"];
+        string[] meleeHints = ["近战·", "压迫点", "斩铁", "狂战士之怒", "剑风", "异况超量", "急进猛突", "创口溃烂", "腐败打击", "一击必杀", "易爆快速返回", "星界微光", "赤红狂舞", "肢解"];
+        string[] frameHints = ["赋能·", "熔火增幅", "钢铁充能", "腐蚀投射", "能量虹吸", "生命力", "盲怒", "瞬时坚毅", "持久力", "川流不息", "简化", "延伸", "过度延展", "翻滚防护", "聚精会神", "心智偏狭", "适应"];
+        string[] companionHints = ["咬碎", "锤击", "链接生命力", "动物本能", "真空吸引", "吸取", "守护者", "护盾充能"];
+
+        foreach (var n in names)
+        {
+            if (weaponHints.Any(h => n.Contains(h, StringComparison.OrdinalIgnoreCase))) weaponScore++;
+            if (meleeHints.Any(h => n.Contains(h, StringComparison.OrdinalIgnoreCase))) meleeScore++;
+            if (frameHints.Any(h => n.Contains(h, StringComparison.OrdinalIgnoreCase))) frameScore++;
+            if (companionHints.Any(h => n.Contains(h, StringComparison.OrdinalIgnoreCase))) companionScore++;
+        }
+
+        int best = Math.Max(Math.Max(weaponScore, meleeScore), Math.Max(frameScore, companionScore));
+        if (best == 0) return null;
+        if (frameScore == best) return BuildLayoutKind.Warframe;
+        if (meleeScore == best) return BuildLayoutKind.Melee;
+        if (weaponScore == best) return BuildLayoutKind.Weapon;
+        return BuildLayoutKind.Companion;
+    }
+
     private static BuildSlot[] ReadSlots(Bitmap image, BuildLayout layout, RectangleF? area)
     {
         var slots = BuildSlot.Empty();
