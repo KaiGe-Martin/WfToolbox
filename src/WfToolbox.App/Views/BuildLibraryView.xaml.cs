@@ -25,6 +25,8 @@ public partial class BuildLibraryView : System.Windows.Controls.UserControl
     private bool _changing;
     private ListBoxItem? _active;
     private LocalInventoryService? _inventory;
+    private ItemVisualService? _visuals;
+    private string _activeRecStage = "全部";
     private ILookup<(string Name, bool Arcane), MarketItemEntry>? _stockByName;
     private Action<string>? _openWiki;
     private Action<MarketItemEntry>? _openMarket;
@@ -33,9 +35,10 @@ public partial class BuildLibraryView : System.Windows.Controls.UserControl
     private int _overlayRequestVersion;
 
     internal void InitializeInventory(LocalInventoryService inventory, MarketService market,
-        Action<string> openWiki, Action<MarketItemEntry> openMarket)
+        Action<string> openWiki, Action<MarketItemEntry> openMarket, ItemVisualService? visuals = null)
     {
         _inventory = inventory;
+        _visuals = visuals;
         _stockByName = market.Items.Where(LocalInventoryService.IsModOrArcane)
             .SelectMany(item => new[] { BuildModCatalog.Key(item.NameZh), BuildModCatalog.Key(item.NameEn) }
                 .Where(key => key.Length > 0).Distinct()
@@ -51,8 +54,37 @@ public partial class BuildLibraryView : System.Windows.Controls.UserControl
         if (IsVisible && RecommendedBuildsPanel.Visibility == Visibility.Visible) RefreshRecommendedBuilds();
     }
 
-    private sealed record RecModChipVm(string NameZh, string Prefix, System.Windows.Media.Brush ChipBg, System.Windows.Media.Brush ChipBorder, System.Windows.Media.Brush ChipFg);
-    private sealed record RecBuildCardVm(string Title, string Category, string Tag, string Summary, string Notes, List<RecModChipVm> ModChips);
+    private sealed record RecModSlotVm(
+        string NameZh,
+        string Prefix,
+        string StatusBadge,
+        System.Windows.Media.Brush ChipBg,
+        System.Windows.Media.Brush ChipBorder,
+        System.Windows.Media.Brush TopAccent,
+        System.Windows.Media.Brush ChipFg,
+        System.Windows.Media.Brush StatusFg);
+
+    private sealed class RecBuildCardVm : System.ComponentModel.INotifyPropertyChanged
+    {
+        private System.Windows.Media.ImageSource? _equipmentImage;
+        public string Title { get; init; } = "";
+        public string Stage { get; init; } = "";
+        public string Category { get; init; } = "";
+        public string Tag { get; init; } = "";
+        public string Reason { get; init; } = "";
+        public string Acquisition { get; init; } = "";
+        public System.Windows.Media.Brush StageBg { get; init; } = System.Windows.Media.Brushes.Transparent;
+        public System.Windows.Media.Brush StageBorder { get; init; } = System.Windows.Media.Brushes.Transparent;
+        public System.Windows.Media.Brush StageFg { get; init; } = System.Windows.Media.Brushes.White;
+        public List<RecModSlotVm> MainSlotChips { get; init; } = [];
+        public List<RecModSlotVm> ExtraChips { get; init; } = [];
+        public System.Windows.Media.ImageSource? EquipmentImage
+        {
+            get => _equipmentImage;
+            set { _equipmentImage = value; PropertyChanged?.Invoke(this, new(nameof(EquipmentImage))); }
+        }
+        public event System.ComponentModel.PropertyChangedEventHandler? PropertyChanged;
+    }
 
     private void SwitchBuildTab_Click(object sender, RoutedEventArgs e)
     {
@@ -66,38 +98,106 @@ public partial class BuildLibraryView : System.Windows.Controls.UserControl
         if (showRec) RefreshRecommendedBuilds();
     }
 
+    private void RecStageFilter_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not System.Windows.Controls.Button btn || btn.Tag is not string stage) return;
+        _activeRecStage = stage;
+        var activeStyle = (Style)FindResource("SegPillActiveBtn");
+        var idleStyle = (Style)FindResource("SegPillBtn");
+        RecFilterAll.Style = stage == "全部" ? activeStyle : idleStyle;
+        RecFilterStarter.Style = stage == "萌新开荒" ? activeStyle : idleStyle;
+        RecFilterStory.Style = stage == "剧情神兵" ? activeStyle : idleStyle;
+        RecFilterSteel.Style = stage == "钢铁进阶" ? activeStyle : idleStyle;
+        RefreshRecommendedBuilds();
+    }
+
     private void RefreshRecommendedBuilds()
     {
-        var ownedBg = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromArgb(42, 52, 211, 153));
-        var ownedBd = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromArgb(120, 52, 211, 153));
-        var ownedFg = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(167, 243, 208));
-        var missBg = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromArgb(44, 251, 113, 133));
-        var missBd = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromArgb(140, 251, 113, 133));
-        var missFg = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(254, 205, 211));
-        var neutralBg = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(20, 31, 48));
-        var neutralBd = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(42, 61, 88));
-        var neutralFg = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(226, 232, 240));
-        bool hasStock = _inventory?.HasUpgradeInventory == true && _stockByName != null;
+        static System.Windows.Media.SolidColorBrush Brush(byte a, byte r, byte g, byte b)
+        {
+            var br = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromArgb(a, r, g, b));
+            br.Freeze();
+            return br;
+        }
 
+        var ownedBg = Brush(46, 22, 66, 54);
+        var ownedBd = Brush(140, 52, 211, 153);
+        var ownedTop = Brush(230, 52, 211, 153);
+        var ownedFg = Brush(255, 226, 248, 238);
+
+        var missBg = Brush(54, 78, 28, 38);
+        var missBd = Brush(155, 251, 113, 133);
+        var missTop = Brush(230, 251, 113, 133);
+        var missFg = Brush(255, 254, 215, 220);
+
+        var slotBg = Brush(255, 21, 31, 46);
+        var slotBd = Brush(255, 44, 62, 88);
+        var slotTop = Brush(220, 229, 184, 92);
+        var slotFg = Brush(255, 238, 243, 248);
+
+        var extraBg = Brush(40, 192, 132, 252);
+        var extraBd = Brush(120, 192, 132, 252);
+        var extraFg = Brush(255, 233, 213, 255);
+
+        bool hasStock = _inventory?.HasUpgradeInventory == true && _stockByName != null;
         var ownedSlugs = hasStock
             ? new HashSet<string>(_inventory!.ModsAndArcanes.Where(u => u.Count > 0).Select(u => u.Slug), StringComparer.OrdinalIgnoreCase)
             : null;
 
-        RecommendedBuildsList.ItemsSource = RecommendedBuildCatalog.All.Select(t =>
+        RecModSlotVm MakeSlot(string modName, bool isArcane, string prefixOverride = "")
         {
-            var chips = t.Mods.Select(m =>
-            {
-                if (ownedSlugs == null)
-                    return new RecModChipVm(m.NameZh, m.IsArcane ? "◈" : "•", neutralBg, neutralBd, neutralFg);
+            if (ownedSlugs == null)
+                return isArcane || prefixOverride.Length > 0
+                    ? new RecModSlotVm(modName, prefixOverride.Length > 0 ? prefixOverride : "◈", "", extraBg, extraBd, slotTop, extraFg, extraFg)
+                    : new RecModSlotVm(modName, "", "", slotBg, slotBd, slotTop, slotFg, slotFg);
 
-                var key = BuildModCatalog.Key(m.NameZh);
-                bool owned = _stockByName![(key, m.IsArcane)].Any(item => ownedSlugs.Contains(item.Slug));
-                return owned
-                    ? new RecModChipVm(m.NameZh, "✓", ownedBg, ownedBd, ownedFg)
-                    : new RecModChipVm(m.NameZh, "✕", missBg, missBd, missFg);
-            }).ToList();
-            return new RecBuildCardVm(t.Title, t.Category, t.Tag, t.Summary, t.Notes, chips);
-        }).ToList();
+            var key = BuildModCatalog.Key(modName);
+            bool owned = _stockByName![(key, isArcane)].Any(item => ownedSlugs.Contains(item.Slug));
+            return owned
+                ? new RecModSlotVm(modName, prefixOverride.Length > 0 ? prefixOverride : "✓", "✓ 已拥有", ownedBg, ownedBd, ownedTop, ownedFg, ownedTop)
+                : new RecModSlotVm(modName, prefixOverride.Length > 0 ? prefixOverride : "✕", "✕ 缺失", missBg, missBd, missTop, missFg, missTop);
+        }
+
+        var filtered = _activeRecStage == "全部"
+            ? RecommendedBuildCatalog.All
+            : RecommendedBuildCatalog.All.Where(b => b.Stage == _activeRecStage);
+
+        var cards = new List<RecBuildCardVm>();
+        foreach (var t in filtered)
+        {
+            var (stBg, stBd, stFg) = t.Stage switch
+            {
+                "萌新开荒" => (Brush(44, 52, 211, 153), Brush(130, 52, 211, 153), Brush(255, 110, 231, 183)),
+                "剧情神兵" => (Brush(44, 229, 184, 92), Brush(140, 229, 184, 92), Brush(255, 244, 207, 118)),
+                _ => (Brush(44, 192, 132, 252), Brush(130, 192, 132, 252), Brush(255, 216, 180, 254))
+            };
+
+            var extras = new List<RecModSlotVm>();
+            if (!string.IsNullOrWhiteSpace(t.AuraOrStance))
+                extras.Add(MakeSlot(t.AuraOrStance, false, t.Category == "战甲" ? "光环" : "架势"));
+            foreach (var arc in t.Arcanes)
+                extras.Add(MakeSlot(arc, true, "赋能"));
+
+            var card = new RecBuildCardVm
+            {
+                Title = t.Title,
+                Stage = t.Stage,
+                Category = t.Category,
+                Tag = t.Tag,
+                Reason = t.Reason,
+                Acquisition = t.Acquisition,
+                StageBg = stBg,
+                StageBorder = stBd,
+                StageFg = stFg,
+                MainSlotChips = t.MainMods.Select(m => MakeSlot(m, false)).ToList(),
+                ExtraChips = extras
+            };
+            if (_visuals != null)
+                card.EquipmentImage = _visuals.GetImmediateOrCachedImage(null, t.EquipmentEn, img => card.EquipmentImage = img);
+            cards.Add(card);
+        }
+
+        RecommendedBuildsList.ItemsSource = cards;
     }
 
     private void RecModChip_Click(object sender, RoutedEventArgs e)
