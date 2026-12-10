@@ -121,6 +121,8 @@ public partial class MainWindow : Window
         Func<bool> rebindHotkeys)
     {
         InitializeComponent();
+        SmoothScrollBehavior.Install();
+        InitNavigationHistory();
         PreviewKeyDown += (_, e) =>
         {
             if (Page2.IsVisible && e.Key == Key.W && Keyboard.Modifiers == ModifierKeys.Control)
@@ -158,7 +160,10 @@ public partial class MainWindow : Window
         {
             DropCodexCandidatesBox.Visibility = Visibility.Collapsed;
             if (DropArticle.Current is { } linked)
+            {
+                RecordWikiArticleTransition(linked.NameZh);
                 RecordCodexHistory(linked.NameZh);
+            }
         };
         _dropCodex.Ready += () => Dispatcher.InvokeAsync(() =>
         {
@@ -261,6 +266,8 @@ public partial class MainWindow : Window
     {
         if (idx == 10) idx = 11;
         if (idx == _activeTabIndex) return;
+        if (_activeTabIndex >= 0 && !_isNavigatingHistory)
+            PushBackHistory(CaptureCurrentNavEntry());
 
         UIElement?[] pages = { Page0, Page1, Page2, Page3, Page4, null, Page6, Page7, Page8, Page9, null, Page11, Page12, Page13, Page14 };
         System.Windows.Controls.Button?[] btns =
@@ -814,6 +821,8 @@ public partial class MainWindow : Window
     public void JumpToDropCodex(string itemKeyword)
     {
         _codexPageInitialized = true;
+        if (_activeTabIndex != 2)
+            _currentWikiArticleName = null;
         SwitchToTab(2);
         DropCodexInput.Text = itemKeyword;
         StopFilter(DropCodexInput);
@@ -934,6 +943,7 @@ public partial class MainWindow : Window
 
     private void CommitDropCandidate(DropCodexEntry entry)
     {
+        RecordWikiArticleTransition(entry.NameZh);
         DropCodexInput.Text = entry.NameZh;
         StopFilter(DropCodexInput);
         DropCodexInput.CaretIndex = DropCodexInput.Text.Length;

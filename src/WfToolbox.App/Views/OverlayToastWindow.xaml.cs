@@ -1,12 +1,22 @@
-using WfToolbox.App.Models;
-using WfToolbox.App.Services;
-using System.Windows.Documents;
-using System.Windows.Input;
 using System.Runtime.InteropServices;
 using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Documents;
+using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
+using System.Windows.Media.Effects;
 using System.Windows.Threading;
+using WfToolbox.App.Models;
+using WfToolbox.App.Services;
+using Brush = System.Windows.Media.Brush;
+using Brushes = System.Windows.Media.Brushes;
+using Button = System.Windows.Controls.Button;
+using Color = System.Windows.Media.Color;
+using Cursors = System.Windows.Input.Cursors;
+using Image = System.Windows.Controls.Image;
+using Orientation = System.Windows.Controls.Orientation;
 
 namespace WfToolbox.App.Views;
 
@@ -18,28 +28,36 @@ public partial class OverlayToastWindow : Window
     [DllImport("user32.dll")]
     private static extern int SetWindowLong(IntPtr hwnd, int index, int newStyle);
 
+    [StructLayout(LayoutKind.Sequential)]
+    private struct NativeRect { public int Left, Top, Right, Bottom; }
+
+    [DllImport("user32.dll")]
+    private static extern bool GetWindowRect(IntPtr handle, out NativeRect rect);
+
+    [DllImport("user32.dll")]
+    private static extern bool SetWindowPos(IntPtr handle, IntPtr after, int x, int y, int width, int height, uint flags);
+
     private const int GWL_EXSTYLE = -20;
     private const int WS_EX_NOACTIVATE = 0x08000000;
-
-    private readonly DispatcherTimer _hideTimer;
-    private string _whisperText = "";
-    private Action? _primaryAction;
-    private bool _anchoredToSelection;
+    private const int MaxSimultaneousCards = 4;
 
     private readonly AppSettings? _settings;
-    [StructLayout(LayoutKind.Sequential)]
-    private struct NativeRect { public int Left,Top,Right,Bottom; }
-    [DllImport("user32.dll")]
-    private static extern bool GetWindowRect(IntPtr handle,out NativeRect rect);
-    [DllImport("user32.dll")]
-    private static extern bool SetWindowPos(IntPtr handle,IntPtr after,int x,int y,int width,int height,uint flags);
+    private readonly List<ToastCardEntry> _cards = new();
+    private bool _anchoredToSelection;
+    private bool _isDragging;
 
-    public OverlayToastWindow(AppSettings? settings=null)
+    private sealed class ToastCardEntry
     {
-        _settings=settings;
+        public required Border Root { get; init; }
+        public required DispatcherTimer Timer { get; init; }
+        public required string DedupKey { get; init; }
+        public bool IsClosing { get; set; }
+    }
+
+    public OverlayToastWindow(AppSettings? settings = null)
+    {
+        _settings = settings;
         InitializeComponent();
-        _hideTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(8) };
-        _hideTimer.Tick += (_, _) => { _hideTimer.Stop(); Hide(); };
     }
 
     protected override void OnSourceInitialized(EventArgs e)
@@ -63,53 +81,93 @@ public partial class OverlayToastWindow : Window
         Action? onPrimaryAction = null,
         System.Drawing.Rectangle? selection = null)
     {
-        BodyBlock.Text = body;
-        ShowToast(title, screenX, screenY, whisperCmd, accentHex, autoHideSeconds,
-            copyButtonLabel, primaryActionLabel, onPrimaryAction, selection);
+        var bodyBlock = CreateBodyBlock();
+        bodyBlock.Text = body;
+        AddToastCard(title, bodyBlock, $"{title}|{body}", screenX, screenY, whisperCmd, accentHex,
+            autoHideSeconds, copyButtonLabel, primaryActionLabel, onPrimaryAction, selection);
     }
 
-    internal void ShowScreenQuotes(IReadOnlyList<(string Label, MarketItemEntry Item, MarketPriceResult? Price, string? SourceSummary)> quotes,
-        System.Drawing.Rectangle selection, string? whisperCmd, Action? onOpenWiki = null)
+    internal void ShowScreenQuotes(
+        IReadOnlyList<(string Label, MarketItemEntry Item, MarketPriceResult? Price, string? SourceSummary)> quotes,
+        System.Drawing.Rectangle selection,
+        string? whisperCmd,
+        Action? onOpenWiki = null)
     {
-        BodyBlock.Inlines.Clear();
+        var bodyBlock = CreateBodyBlock();
         foreach (var (label, item, price, sourceSummary) in quotes)
         {
-            if (BodyBlock.Inlines.Count > 0) BodyBlock.Inlines.Add(new LineBreak());
-            BodyBlock.Inlines.Add(new Run(label));
-            BodyBlock.Inlines.Add(new LineBreak());
-            BodyBlock.Inlines.Add(new Run("→  "));
-            AppendCurrencyIcon("IconPlatinum", "白金");
+            if (bodyBlock.Inlines.Count > 0) bodyBlock.Inlines.Add(new LineBreak());
+            bodyBlock.Inlines.Add(new Run(label));
+            bodyBlock.Inlines.Add(new LineBreak());
+            bodyBlock.Inlines.Add(new Run("→  "));
+            AppendCurrencyIcon(bodyBlock, "IconPlatinum", "白金");
 
             var available = price is { LowestPlatinum: > 0 } ? price : null;
-            BodyBlock.Inlines.Add(new Run(available == null
+            bodyBlock.Inlines.Add(new Run(available == null
                 ? " 暂无在线报价"
                 : $" 最低 {available.LowestPlatinum}p（均 {available.Top5AvgPlatinum:0.##}p）"));
             if (item.IsDucatPrimeEquipmentPart)
             {
-                BodyBlock.Inlines.Add(new Run("  ·  "));
-                AppendCurrencyIcon("IconDucats", "杜卡德");
+                bodyBlock.Inlines.Add(new Run("  ·  "));
+                AppendCurrencyIcon(bodyBlock, "IconDucats", "杜卡德");
                 var ratio = available == null ? "" : $"（{available.DucatsPerPlat:0.#}/p）";
-                BodyBlock.Inlines.Add(new Run($" {item.Ducats}{ratio}")
+                bodyBlock.Inlines.Add(new Run($" {item.Ducats}{ratio}")
                 {
-                    Foreground = (System.Windows.Media.Brush)FindResource("AccentGold")
+                    Foreground = (Brush)FindResource("AccentGold")
                 });
             }
             if (!string.IsNullOrWhiteSpace(sourceSummary))
             {
-                BodyBlock.Inlines.Add(new LineBreak());
-                BodyBlock.Inlines.Add(new Run($"📖 出处：{sourceSummary}")
+                bodyBlock.Inlines.Add(new LineBreak());
+                bodyBlock.Inlines.Add(new Run($"📖 出处：{sourceSummary}")
                 {
-                    Foreground = (System.Windows.Media.Brush)FindResource("TextSecondary")
+                    Foreground = (Brush)FindResource("TextSecondary")
                 });
             }
         }
-        ShowToast("💰 截图查价与出处", selection.Left, selection.Bottom + 8, whisperCmd,
-            "#38BDF8", 11, null, onOpenWiki != null ? "📖 展开 Wiki 出处" : null, onOpenWiki, selection);
+        AddToastCard("💰 截图查价与出处", bodyBlock, $"quote|{selection.Left},{selection.Top}",
+            selection.Left, selection.Bottom + 8, whisperCmd, "#38BDF8", 11, null,
+            onOpenWiki != null ? "📖 展开 Wiki 出处" : null, onOpenWiki, selection);
     }
 
-    private void AppendCurrencyIcon(string key, string title)
+    public void ShowFissure(FissureItem f)
     {
-        BodyBlock.Inlines.Add(new InlineUIContainer(new System.Windows.Controls.Image
+        string color = f.IsSteelPath ? "#E8A6EE" : f.IsStorm ? "#F2C57C" : "#80DBBF";
+        string detail = $" {f.Location}  |  剩余 {f.TimeLeftText}";
+        var bodyBlock = CreateBodyBlock();
+        bodyBlock.Inlines.Add(new Run(f.ModeTag)
+        {
+            Foreground = ParseBrush(color, "#80DBBF"),
+            FontWeight = FontWeights.Bold
+        });
+        bodyBlock.Inlines.Add(new Run(detail));
+        AddToastCard($"{f.TierZh} · {f.MissionTypeZh}", bodyBlock, $"fissure|{f.Id}|{f.Location}",
+            880, 70, null, color, 10, null, null, null, null);
+    }
+
+    public void ShowBounty(BountyJobItem bounty)
+    {
+        var left = bounty.ExpiryUtc - DateTime.UtcNow;
+        if (left <= TimeSpan.Zero) return;
+        string detail = $"{bounty.WatchDetail}  |  剩余 {(int)left.TotalMinutes}m {left.Seconds:D2}s";
+        if (bounty.SubDetailZh.Length > 0) detail += "\n" + bounty.SubDetailZh;
+        var bodyBlock = CreateBodyBlock();
+        bodyBlock.Text = detail;
+        AddToastCard($"关注的赏金 · {bounty.TitleZh}", bodyBlock, $"bounty|{bounty.TitleZh}|{bounty.WatchDetail}",
+            880, 70, null, "#80DBBF", 10, null, null, null, null);
+    }
+
+    private static TextBlock CreateBodyBlock() => new()
+    {
+        Foreground = ParseBrush("#F1F5F9", "#F1F5F9"),
+        FontSize = 12.5,
+        TextWrapping = TextWrapping.Wrap,
+        LineHeight = 20
+    };
+
+    private void AppendCurrencyIcon(TextBlock target, string key, string title)
+    {
+        target.Inlines.Add(new InlineUIContainer(new Image
         {
             Source = (ImageSource)FindResource(key),
             Width = 15,
@@ -118,58 +176,244 @@ public partial class OverlayToastWindow : Window
         }) { BaselineAlignment = BaselineAlignment.Center });
     }
 
-    private void ShowToast(string title, double screenX, double screenY, string? whisperCmd, string accentHex,
-        int autoHideSeconds, string? copyButtonLabel, string? primaryActionLabel, Action? onPrimaryAction,
-        System.Drawing.Rectangle? selection)
+    private static SolidColorBrush ParseBrush(string hex, string fallbackHex)
     {
-        _anchoredToSelection = selection.HasValue;
-        TitleBlock.Text = title;
-        _whisperText = whisperCmd ?? "";
-        _primaryAction = onPrimaryAction;
-
-        CopyWhisperBtn.Content = string.IsNullOrWhiteSpace(copyButtonLabel)
-            ? "📋 复制 /w 交易私聊"
-            : copyButtonLabel;
-        CopyWhisperBtn.Visibility = string.IsNullOrWhiteSpace(_whisperText) ? Visibility.Collapsed : Visibility.Visible;
-
-        PrimaryActionBtn.Content = string.IsNullOrWhiteSpace(primaryActionLabel) ? "🎮 切回游戏" : primaryActionLabel;
-        PrimaryActionBtn.Visibility = _primaryAction != null ? Visibility.Visible : Visibility.Collapsed;
-
-        ActionPanel.Visibility = (_primaryAction != null || !string.IsNullOrWhiteSpace(_whisperText))
-            ? Visibility.Visible
-            : Visibility.Collapsed;
-
-        try
-        {
-            RootBorder.BorderBrush = (SolidColorBrush)new BrushConverter().ConvertFromString(accentHex)!;
-        }
-        catch { }
-
-        // 转换物理屏幕像素至 WPF 逻辑坐标
-        var source = PresentationSource.FromVisual(this);
-        double dpiX = source?.CompositionTarget?.TransformFromDevice.M11 ?? 1.0;
-        double dpiY = source?.CompositionTarget?.TransformFromDevice.M22 ?? 1.0;
-
-        Left = Math.Max(12, screenX * dpiX);
-        Top = Math.Max(12, screenY * dpiY);
-
-        Show();
-        UpdateLayout();
-        if (selection is { } selected)
-            PlaceNearSelection(selected);
-        else if (_settings?.AlertPosition is {} saved)
-            PlaceToast(System.Windows.Forms.Screen.FromPoint(new System.Drawing.Point(saved.X,saved.Y)).WorkingArea,
-                saved.X, saved.Y);
-
-        _hideTimer.Stop();
-        _hideTimer.Interval = TimeSpan.FromSeconds(autoHideSeconds);
-        _hideTimer.Start();
+        try { return (SolidColorBrush)new BrushConverter().ConvertFromString(hex)!; }
+        catch { return (SolidColorBrush)new BrushConverter().ConvertFromString(fallbackHex)!; }
     }
 
-    private void PlaceNearSelection(System.Drawing.Rectangle selection)
+    private void AddToastCard(
+        string title,
+        TextBlock bodyBlock,
+        string dedupKey,
+        double screenX,
+        double screenY,
+        string? whisperCmd,
+        string accentHex,
+        int autoHideSeconds,
+        string? copyButtonLabel,
+        string? primaryActionLabel,
+        Action? onPrimaryAction,
+        System.Drawing.Rectangle? selection)
     {
-        var area = System.Windows.Forms.Screen.FromRectangle(selection).WorkingArea;
-        PlaceToast(area, selection.Left, selection.Bottom + 8, selection.Top - 8);
+        bool isSelection = selection.HasValue;
+
+        // 框选查价为独立锚定浮窗；若之前显示的是普通提醒或旧查价，先清空保持画面聚焦
+        if (isSelection || _anchoredToSelection)
+            ClearAllCardsImmediate();
+
+        _anchoredToSelection = isSelection;
+
+        // 同一内容提醒若已在屏幕上，直接刷新倒计时避免重复堆积
+        if (!isSelection && _cards.FirstOrDefault(c => !c.IsClosing && c.DedupKey == dedupKey) is { } existing)
+        {
+            existing.Timer.Stop();
+            existing.Timer.Interval = TimeSpan.FromSeconds(Math.Max(2, autoHideSeconds));
+            existing.Timer.Start();
+            return;
+        }
+
+        // 超过最大并发数时立即移除最早一条，防止横向超出屏幕
+        while (!isSelection && _cards.Count(c => !c.IsClosing) >= MaxSimultaneousCards)
+        {
+            var oldest = _cards.First(c => !c.IsClosing);
+            RemoveCardImmediate(oldest);
+        }
+
+        var accentBrush = ParseBrush(accentHex, "#38BDF8");
+        var cardStack = new StackPanel { MaxWidth = isSelection ? 520 : 360, MinWidth = isSelection ? 240 : 260 };
+
+        var header = new DockPanel { Margin = new Thickness(0, 0, 0, 4) };
+        var closeBtn = new Button
+        {
+            Content = "✕",
+            HorizontalAlignment = System.Windows.HorizontalAlignment.Right,
+            Margin = new Thickness(14, 0, 0, 0),
+            Background = Brushes.Transparent,
+            BorderThickness = new Thickness(0),
+            Foreground = ParseBrush("#94A3B8", "#94A3B8"),
+            Cursor = Cursors.Hand,
+            FontSize = 12
+        };
+        DockPanel.SetDock(closeBtn, Dock.Right);
+        header.Children.Add(closeBtn);
+        header.Children.Add(new TextBlock
+        {
+            Text = title,
+            FontWeight = FontWeights.SemiBold,
+            FontSize = 13.5,
+            Foreground = accentBrush,
+            TextTrimming = TextTrimming.CharacterEllipsis,
+            VerticalAlignment = VerticalAlignment.Center
+        });
+        cardStack.Children.Add(header);
+        cardStack.Children.Add(bodyBlock);
+
+        string whisper = whisperCmd ?? "";
+        ToastCardEntry? entryRef = null;
+
+        if (onPrimaryAction != null || !string.IsNullOrWhiteSpace(whisper))
+        {
+            var actionPanel = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 6, 0, 0) };
+            if (onPrimaryAction != null)
+            {
+                var primaryBtn = new Button
+                {
+                    Content = string.IsNullOrWhiteSpace(primaryActionLabel) ? "🎮 切回游戏" : primaryActionLabel,
+                    Style = (Style)FindResource("PrimaryBtn"),
+                    Margin = new Thickness(0, 0, 8, 0)
+                };
+                primaryBtn.Click += (_, _) =>
+                {
+                    if (entryRef != null) DismissCard(entryRef);
+                    onPrimaryAction();
+                };
+                actionPanel.Children.Add(primaryBtn);
+            }
+            if (!string.IsNullOrWhiteSpace(whisper))
+            {
+                var copyBtn = new Button
+                {
+                    Content = string.IsNullOrWhiteSpace(copyButtonLabel) ? "📋 复制 /w 交易私聊" : copyButtonLabel,
+                    Style = (Style)FindResource("PillBtn")
+                };
+                copyBtn.Click += async (_, _) =>
+                {
+                    bool ok = await WhisperClipboard.CopyAsync(whisper);
+                    copyBtn.Content = ok ? "✅ 已复制指令" : WhisperClipboard.Busy;
+                };
+                actionPanel.Children.Add(copyBtn);
+            }
+            cardStack.Children.Add(actionPanel);
+        }
+
+        var slideTransform = new TranslateTransform { X = _cards.Count > 0 ? -36 : -18 };
+        var scaleTransform = new ScaleTransform { ScaleX = 0.94, ScaleY = 0.94 };
+        var transformGroup = new TransformGroup();
+        transformGroup.Children.Add(scaleTransform);
+        transformGroup.Children.Add(slideTransform);
+
+        var cardBorder = new Border
+        {
+            Background = ParseBrush("#EE1D222D", "#EE1D222D"),
+            BorderBrush = accentBrush,
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(8),
+            Padding = new Thickness(14, 10, 14, 10),
+            Margin = new Thickness(0, 0, 10, 8),
+            Opacity = 0,
+            RenderTransformOrigin = new System.Windows.Point(0, 0.5),
+            RenderTransform = transformGroup,
+            Effect = new DropShadowEffect
+            {
+                BlurRadius = 18,
+                ShadowDepth = 4,
+                Opacity = 0.6,
+                Color = Color.FromRgb(0, 0, 0)
+            },
+            Child = cardStack
+        };
+        cardBorder.MouseLeftButtonDown += DragToast;
+
+        var timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(Math.Max(2, autoHideSeconds)) };
+        var entry = new ToastCardEntry { Root = cardBorder, Timer = timer, DedupKey = dedupKey };
+        entryRef = entry;
+
+        timer.Tick += (_, _) => DismissCard(entry);
+        closeBtn.Click += (_, _) => DismissCard(entry);
+
+        // 鼠标悬停阅读或点击按钮时暂停该卡片自动消失
+        cardBorder.MouseEnter += (_, _) => { if (!entry.IsClosing) entry.Timer.Stop(); };
+        cardBorder.MouseLeave += (_, _) => { if (!entry.IsClosing && !_isDragging) entry.Timer.Start(); };
+
+        bool wasHidden = !IsVisible || _cards.Count == 0;
+        _cards.Add(entry);
+        ToastStrip.Children.Add(cardBorder);
+
+        if (wasHidden)
+        {
+            var source = PresentationSource.FromVisual(this);
+            double dpiX = source?.CompositionTarget?.TransformFromDevice.M11 ?? 1.0;
+            double dpiY = source?.CompositionTarget?.TransformFromDevice.M22 ?? 1.0;
+            Left = Math.Max(12, screenX * dpiX);
+            Top = Math.Max(12, screenY * dpiY);
+            Show();
+        }
+
+        UpdateLayout();
+        RepositionWindow(selection);
+        PlaySlideRightEntrance(cardBorder, slideTransform, scaleTransform);
+        timer.Start();
+    }
+
+    private static void PlaySlideRightEntrance(Border card, TranslateTransform slide, ScaleTransform scale)
+    {
+        var dur = TimeSpan.FromMilliseconds(260);
+        var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
+        card.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, dur) { EasingFunction = ease });
+        slide.BeginAnimation(TranslateTransform.XProperty, new DoubleAnimation(slide.X, 0, dur) { EasingFunction = ease });
+        scale.BeginAnimation(ScaleTransform.ScaleXProperty, new DoubleAnimation(0.94, 1.0, dur) { EasingFunction = ease });
+        scale.BeginAnimation(ScaleTransform.ScaleYProperty, new DoubleAnimation(0.94, 1.0, dur) { EasingFunction = ease });
+    }
+
+    private void DismissCard(ToastCardEntry entry)
+    {
+        if (entry.IsClosing) return;
+        entry.IsClosing = true;
+        entry.Timer.Stop();
+
+        var fade = new DoubleAnimation(entry.Root.Opacity, 0, TimeSpan.FromMilliseconds(170))
+        {
+            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseIn }
+        };
+        fade.Completed += (_, _) => RemoveCardImmediate(entry);
+        entry.Root.BeginAnimation(OpacityProperty, fade);
+    }
+
+    private void RemoveCardImmediate(ToastCardEntry entry)
+    {
+        entry.Timer.Stop();
+        _cards.Remove(entry);
+        ToastStrip.Children.Remove(entry.Root);
+        if (_cards.Count == 0)
+        {
+            Hide();
+            return;
+        }
+        UpdateLayout();
+        if (!_anchoredToSelection)
+            RepositionWindow(null);
+    }
+
+    private void ClearAllCardsImmediate()
+    {
+        foreach (var c in _cards)
+            c.Timer.Stop();
+        _cards.Clear();
+        ToastStrip.Children.Clear();
+    }
+
+    private void RepositionWindow(System.Drawing.Rectangle? selection)
+    {
+        if (selection is { } selected)
+        {
+            var area = System.Windows.Forms.Screen.FromRectangle(selected).WorkingArea;
+            PlaceToast(area, selected.Left, selected.Bottom + 8, selected.Top - 8);
+        }
+        else if (_settings?.AlertPosition is { } saved)
+        {
+            var area = System.Windows.Forms.Screen.FromPoint(new System.Drawing.Point(saved.X, saved.Y)).WorkingArea;
+            PlaceToast(area, saved.X, saved.Y);
+        }
+        else
+        {
+            var handle = new WindowInteropHelper(this).Handle;
+            if (GetWindowRect(handle, out var rect))
+            {
+                var area = System.Windows.Forms.Screen.FromPoint(new System.Drawing.Point(rect.Left, rect.Top)).WorkingArea;
+                PlaceToast(area, rect.Left, rect.Top);
+            }
+        }
     }
 
     private void PlaceToast(System.Drawing.Rectangle area, int x, int y, int? above = null)
@@ -183,67 +427,34 @@ public partial class OverlayToastWindow : Window
         SetWindowPos(handle, IntPtr.Zero, x, y, 0, 0, 0x0015);
     }
 
-    public void ShowFissure(FissureItem f)
+    private void DragToast(object sender, MouseButtonEventArgs e)
     {
-        string color=f.IsSteelPath ? "#E8A6EE" : f.IsStorm ? "#F2C57C" : "#80DBBF";
-        string detail=$" {f.Location}  |  剩余 {f.TimeLeftText}";
-        ShowResult($"{f.TierZh} · {f.MissionTypeZh}",f.ModeTag+detail,880,70,accentHex:color,autoHideSeconds:10);
-        BodyBlock.Inlines.Clear();
-        BodyBlock.Inlines.Add(new Run(f.ModeTag) { Foreground=(SolidColorBrush)new BrushConverter().ConvertFromString(color)!,FontWeight=FontWeights.Bold });
-        BodyBlock.Inlines.Add(new Run(detail));
-    }
-
-    public void ShowBounty(BountyJobItem bounty)
-    {
-        var left = bounty.ExpiryUtc - DateTime.UtcNow;
-        if (left <= TimeSpan.Zero) return;
-        string detail = $"{bounty.WatchDetail}  |  剩余 {(int)left.TotalMinutes}m {left.Seconds:D2}s";
-        if (bounty.SubDetailZh.Length > 0) detail += "\n" + bounty.SubDetailZh;
-        ShowResult($"关注的赏金 · {bounty.TitleZh}", detail, 880, 70, accentHex: "#80DBBF", autoHideSeconds: 10);
-    }
-
-    private void DragToast(object sender,MouseButtonEventArgs e)
-    {
-        if (e.LeftButton!=MouseButtonState.Pressed) return;
-        var handle=new WindowInteropHelper(this).Handle;
-        if (!GetWindowRect(handle,out var before)) return;
-        _hideTimer.Stop();
+        if (e.LeftButton != MouseButtonState.Pressed) return;
+        var handle = new WindowInteropHelper(this).Handle;
+        if (!GetWindowRect(handle, out var before)) return;
+        _isDragging = true;
+        foreach (var c in _cards) c.Timer.Stop();
         try
         {
             DragMove();
-            if (!_anchoredToSelection && GetWindowRect(handle,out var after) && (after.Left!=before.Left || after.Top!=before.Top))
-                SavePosition(after.Left,after.Top);
+            if (!_anchoredToSelection && GetWindowRect(handle, out var after) && (after.Left != before.Left || after.Top != before.Top))
+                SavePosition(after.Left, after.Top);
         }
-        finally { if (IsVisible) _hideTimer.Start(); }
-    }
-
-    private void SavePosition(int x,int y)
-    {
-        if (_settings==null) return;
-        _settings.AlertPosition=new ToastPosition(x,y);
-        AppPaths.SaveSettings(_settings);
-    }
-
-    private void PrimaryActionBtn_Click(object sender, RoutedEventArgs e)
-    {
-        var act = _primaryAction;
-        _hideTimer.Stop();
-        Hide();
-        act?.Invoke();
-    }
-
-    private async void CopyWhisperBtn_Click(object sender, RoutedEventArgs e)
-    {
-        if (!string.IsNullOrEmpty(_whisperText))
+        finally
         {
-            bool ok = await WfToolbox.App.Services.WhisperClipboard.CopyAsync(_whisperText);
-            CopyWhisperBtn.Content = ok ? "✅ 已复制指令" : WfToolbox.App.Services.WhisperClipboard.Busy;
+            _isDragging = false;
+            if (IsVisible)
+            {
+                foreach (var c in _cards)
+                    if (!c.IsClosing) c.Timer.Start();
+            }
         }
     }
 
-    private void CloseBtn_Click(object sender, RoutedEventArgs e)
+    private void SavePosition(int x, int y)
     {
-        _hideTimer.Stop();
-        Hide();
+        if (_settings == null) return;
+        _settings.AlertPosition = new ToastPosition(x, y);
+        AppPaths.SaveSettings(_settings);
     }
 }
