@@ -105,7 +105,6 @@
                     <ColumnDefinition Width="3*"/>
                 </Grid.ColumnDefinitions>
             <DockPanel Margin="0,0,10,0">
-                <TextBlock DockPanel.Dock="Top" Text="已保存配装" Foreground="{StaticResource TextSecondary}" Margin="2,0,0,6"/>
                 <ListBox x:Name="BuildList" SelectionChanged="BuildList_SelectionChanged" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                          PreviewMouseLeftButtonDown="List_Press" PreviewMouseMove="List_Move" PreviewMouseLeftButtonUp="List_Release"
                          AllowDrop="True" DragOver="List_DragOver" Drop="List_Drop"/>
