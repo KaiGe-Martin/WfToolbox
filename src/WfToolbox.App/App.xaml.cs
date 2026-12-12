@@ -52,7 +52,7 @@ public partial class App : System.Windows.Application
     private DispatcherTimer? _miniBarTimer;
     private bool _isSelectingScreen;
 
-    protected override void OnStartup(StartupEventArgs e)
+    protected override async void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
 
@@ -69,21 +69,23 @@ public partial class App : System.Windows.Application
         var marketTask = Task.Run(() => new MarketService());
         var masteryTask = Task.Run(() => new AccountMasteryService(_settings));
         var rivenTask = Task.Run(() => new RivenAnalyzerService());
-        _dropCodex = new DropCodexService();
+        var visualsTask = Task.Run(() => new ItemVisualService());
+        var worldTask = Task.Run(() => new WorldStateService(_settings));
 
         _catalog = new WarframeCatalog();
         _ocr = new LocalOcrService();
         _logWatcher = new EeLogWatcherService(_settings.EeLogPath, _catalog)
         { TaskJournal = new MissionRunJournal(System.IO.Path.Combine(AppPaths.ConfigDir, "world-task-progress.json")) };
         _detector = new WarframeDetector(_settings, _catalog, _logWatcher, _ocr);
-        _worldState = new WorldStateService(_settings);
-        _market = marketTask.GetAwaiter().GetResult();
-        _mastery = masteryTask.GetAwaiter().GetResult();
-        _riven = rivenTask.GetAwaiter().GetResult();
-
+        _market = await marketTask;
+        _dropCodex = new DropCodexService(loadSynchronously: false, market: _market);
+        _mastery = await masteryTask;
+        var inventoryTask = Task.Run(() => new LocalInventoryService(_settings, _market, _mastery));
+        _riven = await rivenTask;
         _toast = new OverlayToastWindow(_settings);
-        _inventory = new LocalInventoryService(_settings, _market, _mastery);
-        _visuals = new ItemVisualService();
+        _inventory = await inventoryTask;
+        _worldState = await worldTask;
+        _visuals = await visualsTask;
         _visuals.EnsureVisualIndexAsync();
         _whisperAlert = new WhisperAlertService(_settings, _logWatcher, _toast);
         _relicOverlayWindow = new RelicRewardOverlayWindow();
@@ -338,6 +340,7 @@ public partial class App : System.Windows.Application
                     if (joined != null) matchedItems.Add(joined);
                 }
 
+                await _dropCodex.IndexReady;
                 if (matchedItems.Count == 0)
                 {
                     // 非交易物品（如制造材料、普通蓝图）自动降级检索离线百科出处

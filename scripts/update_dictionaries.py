@@ -149,13 +149,15 @@ mt_fallbacks = {
     'MT_DEFENSE': '防御', 'MT_MOBILE_DEFENSE': '移动防御', 'MT_SABOTAGE': '破坏',
     'MT_RESCUE': '救援', 'MT_INTEL': '间谍', 'MT_ASSASSINATION': '刺杀',
     'MT_EXCAVATE': '挖掘', 'MT_TERRITORY': '拦截', 'MT_ARTIFACT': '中断',
-    'MT_VOID_CASCADE': '虚空级联', 'MT_CORRUPTION': '虚空洪流', 'MT_ARMAGEDDON': '虚空覆涌',
+    'MT_VOID_CASCADE': '虚空覆涌', 'MT_CORRUPTION': '虚空洪流', 'MT_ARMAGEDDON': '虚空决战',
     'MT_ALCHEMY': '元素转换', 'MT_RETRIEVAL': '劫持', 'MT_EVACUATION': '叛逃',
     'MT_HIVE': '清巢', 'MT_ASSAULT': '强袭', 'MT_RAILJACK': '前哨战',
     'MT_LANDSCAPE': '自由探索', 'MT_ENDLESS_CAPTURE': '传承种收割'
 }
 for k, v in mt_fallbacks.items():
     mt_dict.setdefault(k, v)
+for key in ('MT_VOID_CASCADE', 'MT_ARMAGEDDON'):
+    mt_dict[key] = mt_fallbacks[key]
 
 bounty_dict = {}
 for b_key, bobj in bounties_pe.items():
@@ -194,6 +196,41 @@ zh_world = {
         'HexSyndicate': '霍瓦尼亚 (1999) · 六人组'
     }
 }
+# Public Export Plus 可能晚于游戏更新。缺少整条记录时保留本地数据。
+def previous(filename, default):
+    path = os.path.join(OUT_DIR, filename)
+    if not os.path.isfile(path):
+        return default
+    with open(path, encoding='utf-8') as f:
+        return json.load(f)
+
+def merge_world(world, old, challenges, translations):
+    for key in ('nodes', 'missionTypes', 'bounties', 'openWorldSyndicates', 'regions', 'syndicates'):
+        world[key] = {**old.get(key, {}), **world.get(key, {})}
+    nodes = world['nodes']
+    required = {102:'刺杀', 104:'虚空覆涌', 112:'作乱', 120:'黑产', 122:'间谍', 124:'生存',
+                151:'歼灭', 152:'生存', 153:'刺杀', 154:'移动防御', 155:'防御', 156:'护送'}
+    if 'TauNode104' in nodes:
+        nodes['TauNode104']['missionZh'] = world['missionTypes']['MT_VOID_CASCADE']
+    for number, mission in required.items():
+        key = f'TauNode{number}'
+        if nodes.get(key, {}).get('missionZh') != mission:
+            raise ValueError(f'{key} 缺失或任务类型变更，请复核 {mission}')
+    for key, node in nodes.items():
+        if key.startswith('TauNode') and not all(node.get(k) for k in ('nodeZh','nodeEn','systemZh','missionZh')):
+            raise ValueError(f'{key} 节点信息不全')
+    world['challenges'] = old.get('challenges', {}).copy()
+    for key, item in challenges.items():
+        def translate(field):
+            value = strip_tags(translations.get(item.get(field), ''))
+            return (value.replace('|COUNT|', str(item.get('requiredCount', 1)))
+                    .replace('|COLOR|', '').replace('|NO_COLOR|', '')
+                    .replace('|OPEN_COLOR|', '').replace('|CLOSE_COLOR|', '').replace('|ALLY|', '盟友'))
+        name = translate('name')
+        if name:
+            world['challenges'][key] = {'nameZh': name, 'descZh': translate('description')}
+
+merge_world(zh_world, previous('zh_world_dict.json', {}), fetch(PE_BASE + 'ExportChallenges.json'), dict_zh)
 with open(os.path.join(OUT_DIR, 'zh_world_dict.json'), 'w', encoding='utf-8') as f:
     json.dump(zh_world, f, ensure_ascii=False)
 
@@ -355,8 +392,8 @@ def tr_gamemode(gm):
         'Assassination': '刺杀', 'Hijack': '劫持', 'Defection': '叛逃',
         'Infested Salvage': 'Infested 资源回收', 'Sanctuary Onslaught': '圣殿突袭',
         'Elite Sanctuary Onslaught': '精英圣殿突袭', 'Skirmish': '前哨战',
-        'Volatile': '爆发', 'Orphix': '奥影', 'Void Cascade': '虚空级联',
-        'Void Flood': '虚空洪流', 'Void Armageddon': '虚空覆涌', 'Alchemy': '元素转换',
+        'Volatile': '爆发', 'Orphix': '奥影', 'Void Cascade': '虚空覆涌',
+        'Void Flood': '虚空洪流', 'Void Armageddon': '虚空决战', 'Alchemy': '元素转换',
         'Caches': '储藏箱', 'Conclave': '武形秘仪', 'Arena': '竞技场'
     }
     return gm_map.get(gm, tr_en_to_zh(gm))
@@ -596,6 +633,20 @@ for k, item in codex.items():
         'sources': dedup
     })
 
+# 更新时保留人工核对的 TAU 条目，避免旧名或泛化出处覆盖它们。
+def merge_codex(entries, old):
+    verified = [x for x in old if x.get('verifiedTau')]
+    if len(verified) < 44:
+        raise ValueError('TAU 人工核对条目不足 44 条，请检查原字典')
+    names = set()
+    for item in verified:
+        if not item.get('nameZh') or not item.get('nameEn') or not item.get('sources') or any(
+                not all(s.get(k) for k in ('kind','where','detail')) for s in item['sources']):
+            raise ValueError(f'TAU 出处缺失 {item.get("nameEn")}')
+        names.update([item['nameEn'], *item.get('aliases', [])])
+    return [x for x in entries if x['nameEn'] not in names] + verified
+
+final_codex = merge_codex(final_codex, previous('drop_codex_zh.json', []))
 with open(os.path.join(OUT_DIR, 'drop_codex_zh.json'), 'w', encoding='utf-8') as f:
     json.dump(final_codex, f, ensure_ascii=False)
 

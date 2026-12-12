@@ -80,7 +80,7 @@
                                AutomationProperties.Name="{Binding ShardLabel}" Width="23" Height="23" Margin="6,0,0,0" VerticalAlignment="Center"/>
                         <Button Content="{Binding Action}" Tag="{Binding Name}" Visibility="{Binding ActionVisibility}" Click="TaskSectionAction_Click" Style="{StaticResource PillBtn}" Margin="8,0,0,0"/>
                         <TextBlock Text="{Binding Completion}" Visibility="{Binding CompletionVisibility}" Foreground="{Binding CompletionColor}"
-                                   FontSize="11" FontWeight="SemiBold" VerticalAlignment="Center" Margin="8,0,0,0"/>
+                                   FontSize="11" FontWeight="SemiBold" VerticalAlignment="Bottom" Margin="8,0,0,2"/>
                         <TextBlock Tag="{Binding SectionClock}" Loaded="TaskClockLoaded" Unloaded="TaskClockUnloaded"
                                    VerticalAlignment="Bottom" Margin="8,0,0,2" Foreground="{StaticResource TextSecondary}" FontSize="11"/>
                     </WrapPanel>
@@ -584,7 +584,12 @@
                                 <ColumnDefinition Width="*"/>
                                 <ColumnDefinition Width="Auto"/>
                             </Grid.ColumnDefinitions>
-                            <Button x:Name="NavSettingsBtn" Grid.Column="0" Content="⚙️   主设置" Style="{StaticResource NavItemBtn}" Click="NavBtn_Click" Tag="7"/>
+                            <Button x:Name="NavSettingsBtn" Grid.Column="0" Style="{StaticResource NavItemBtn}" Click="NavBtn_Click" Tag="7">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock FontFamily="{StaticResource FluentIcons}" FontSize="15" Text="&#xE713;" Width="23" TextAlignment="Center" VerticalAlignment="Center"/>
+                                    <TextBlock Text="主设置" Margin="5,0,0,0" VerticalAlignment="Center"/>
+                                </StackPanel>
+                            </Button>
                             <Button Grid.Column="1" Content="🗕" Style="{StaticResource ActionBtn}" Padding="9,6" Margin="6,0,0,0" ToolTip="收起主窗口至顶部迷你悬浮条" Click="MinimizeToBar_Click"/>
                         </Grid>
                     </StackPanel>
@@ -593,23 +598,23 @@
                     <ScrollViewer VerticalScrollBarVisibility="Auto">
                         <StackPanel x:Name="NavigationItems" AllowDrop="True">
                             <TextBlock Text="收藏与进度" FontSize="10.5" FontWeight="SemiBold" Foreground="{StaticResource TextMuted}" Margin="8,2,0,4"/>
-                            <Button x:Name="NavMasteryBtn" Content="🏆   精通助手" Style="{StaticResource NavItemBtn}" Margin="0,0,0,2" Click="NavBtn_Click" Tag="0"/>
+                            <Button x:Name="NavMasteryBtn" Content="&#xE734;   精通助手" Style="{StaticResource NavItemBtn}" Margin="0,0,0,2" Click="NavBtn_Click" Tag="0"/>
 
                             <TextBlock Text="我的仓库" FontSize="10.5" FontWeight="SemiBold" Foreground="{StaticResource TextMuted}" Margin="8,10,0,4"/>
-                            <Button x:Name="NavInventoryBtn" Content="📦   我的库存" Style="{StaticResource NavItemActiveBtn}" Margin="0,0,0,2" Click="NavBtn_Click" Tag="1"/>
-                            <Button x:Name="NavPlannerBtn" Content="◈   我的遗物" Style="{StaticResource NavItemBtn}" Margin="0,0,0,2" Click="NavBtn_Click" Tag="13"/>
-                            <Button x:Name="NavDropBtn" Content="📖   Wiki" Style="{StaticResource NavItemBtn}" Margin="0,0,0,2" Click="NavBtn_Click" Tag="2"/>
-                            <Button x:Name="NavRelicsBtn" Content="◈   出库遗物和重生" Style="{StaticResource NavItemBtn}" Margin="0,0,0,2" Click="NavBtn_Click" Tag="8"/>
-                            <Button x:Name="NavBuildsBtn" Content="▦   配装库" Style="{StaticResource NavItemBtn}" Margin="0,0,0,2" Click="NavBtn_Click" Tag="9"/>
+                            <Button x:Name="NavInventoryBtn" Content="&#xE7B8;   我的库存" Style="{StaticResource NavItemActiveBtn}" Margin="0,0,0,2" Click="NavBtn_Click" Tag="1"/>
+                            <Button x:Name="NavPlannerBtn" Content="&#xE8F1;   我的遗物" Style="{StaticResource NavItemBtn}" Margin="0,0,0,2" Click="NavBtn_Click" Tag="13"/>
+                            <Button x:Name="NavDropBtn" Content="&#xE736;   Wiki" Style="{StaticResource NavItemBtn}" Margin="0,0,0,2" Click="NavBtn_Click" Tag="2"/>
+                            <Button x:Name="NavRelicsBtn" Content="&#xE895;   出库遗物和重生" Style="{StaticResource NavItemBtn}" Margin="0,0,0,2" Click="NavBtn_Click" Tag="8"/>
+                            <Button x:Name="NavBuildsBtn" Content="&#xE90F;   配装库" Style="{StaticResource NavItemBtn}" Margin="0,0,0,2" Click="NavBtn_Click" Tag="9"/>
 
                             <TextBlock Text="交易中心" FontSize="10.5" FontWeight="SemiBold" Foreground="{StaticResource TextMuted}" Margin="8,10,0,4"/>
-                            <Button x:Name="NavMarketBtn" Content="💰   交易市场" Style="{StaticResource NavItemBtn}" Margin="0,0,0,2" Click="NavBtn_Click" Tag="3"/>
-                            <Button x:Name="NavRivenBtn" Content="🔮   紫卡评级与拍卖" Style="{StaticResource NavItemBtn}" Margin="0,0,0,2" Click="NavBtn_Click" Tag="4"/>
+                            <Button x:Name="NavMarketBtn" Content="&#xE7BF;   交易市场" Style="{StaticResource NavItemBtn}" Margin="0,0,0,2" Click="NavBtn_Click" Tag="3"/>
+                            <Button x:Name="NavRivenBtn" Content="&#xE8D4;   紫卡评级与拍卖" Style="{StaticResource NavItemBtn}" Margin="0,0,0,2" Click="NavBtn_Click" Tag="4"/>
 
                             <TextBlock Text="世界与盯盘" FontSize="10.5" FontWeight="SemiBold" Foreground="{StaticResource TextMuted}" Margin="8,10,0,4"/>
-                            <Button x:Name="NavWorldBtn" Content="🌍   世界与裂隙赏金" Style="{StaticResource NavItemBtn}" Margin="0,0,0,2" Click="NavBtn_Click" Tag="6"/>
-                            <Button x:Name="NavTasksBtn" Content="◎   任务推荐" Style="{StaticResource NavItemBtn}" Margin="0,0,0,2" Click="NavBtn_Click" Tag="11"/>
-                            <Button x:Name="NavExchangesBtn" Content="⇄   每周物品兑换" Style="{StaticResource NavItemBtn}" Margin="0,0,0,2" Click="NavBtn_Click" Tag="14"/>
+                            <Button x:Name="NavWorldBtn" Content="&#xE774;   裂隙与赏金任务" Style="{StaticResource NavItemBtn}" Margin="0,0,0,2" Click="NavBtn_Click" Tag="6"/>
+                            <Button x:Name="NavTasksBtn" Content="&#xE9D5;   任务推荐" Style="{StaticResource NavItemBtn}" Margin="0,0,0,2" Click="NavBtn_Click" Tag="11"/>
+                            <Button x:Name="NavExchangesBtn" Content="&#xE8AB;   每周物品兑换" Style="{StaticResource NavItemBtn}" Margin="0,0,0,2" Click="NavBtn_Click" Tag="14"/>
                         </StackPanel>
                     </ScrollViewer>
                 </DockPanel>
@@ -1105,7 +1110,7 @@
                         </ScrollViewer>
                     </Grid>
 
-                    <!-- ==================== PAGE 6: 🌍 世界与裂隙赏金 ==================== -->
+                    <!-- ==================== PAGE 6: 🌍 裂隙与赏金任务 ==================== -->
                     <Grid x:Name="Page6" Visibility="Collapsed">
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto"/>
@@ -1135,14 +1140,20 @@
                             </Grid.ColumnDefinitions>
                             <Border Grid.Column="0" Style="{StaticResource CardBox}" Margin="0,0,10,0">
                                 <DockPanel>
-                                    <TextBlock DockPanel.Dock="Top" Text="虚空裂隙" FontSize="13.5" FontWeight="SemiBold" Foreground="{StaticResource AccentCyan}" Margin="0,0,0,8"/>
-                                    <ListBox x:Name="FissuresListBox" ItemTemplate="{StaticResource FissureRow}"/>
+                                    <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+                                        <Button DockPanel.Dock="Right" Content="添加关注" Style="{StaticResource SegPillBtn}" Padding="10,2" FontSize="11.5" Click="OpenFissureSettings_Click"/>
+                                        <TextBlock Text="虚空裂隙" FontSize="13.5" FontWeight="SemiBold" Foreground="{StaticResource AccentCyan}" VerticalAlignment="Center"/>
+                                    </DockPanel>
+                                    <ListBox x:Name="FissuresListBox" ScrollViewer.CanContentScroll="False" ItemTemplate="{StaticResource FissureRow}"/>
                                 </DockPanel>
                             </Border>
                             <Border Grid.Column="1" Style="{StaticResource CardBox}">
                                 <DockPanel>
-                                    <TextBlock DockPanel.Dock="Top" Text="开放世界与基地赏金" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource AccentGold}" Margin="0,0,0,8"/>
-                                    <ListBox x:Name="BountiesListBox" ItemTemplate="{StaticResource BountyRow}"/>
+                                    <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+                                        <Button DockPanel.Dock="Right" Content="添加关注" Style="{StaticResource SegPillBtn}" Padding="10,2" FontSize="11.5" Click="OpenFissureSettings_Click"/>
+                                        <TextBlock Text="开放世界与基地赏金" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource AccentGold}" VerticalAlignment="Center"/>
+                                    </DockPanel>
+                                    <ListBox x:Name="BountiesListBox" ScrollViewer.CanContentScroll="False" ItemTemplate="{StaticResource BountyRow}"/>
                                 </DockPanel>
                             </Border>
                         </Grid>
@@ -1192,7 +1203,7 @@
                                     </DockPanel>
                                 </ControlTemplate>
                             </TabControl.Template>
-                            <TabItem Header="世界状态与提醒">
+                            <TabItem Header="任务关注与提醒">
                                 <ScrollViewer VerticalScrollBarVisibility="Auto">
                                     <StackPanel>
                                         <Border Style="{StaticResource CardBox}" Margin="0,0,0,10">

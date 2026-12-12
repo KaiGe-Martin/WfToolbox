@@ -148,7 +148,6 @@ public partial class MainWindow : Window
         _relicOverlay = relicOverlay;
         _rivenOverlay = rivenOverlay;
         _dropCodex = dropCodex;
-        _dropCodex.EnrichCategories(market);
         _riven = riven;
         _mastery = mastery;
         _inventory = inventory;
@@ -169,6 +168,7 @@ public partial class MainWindow : Window
         {
             UpdateCodexHeaderSummary();
             if (Page2.IsVisible) RefreshDropCodexSearch();
+            if (RelicSourcePanel.IsVisible) RefreshRelicsList();
         });
         InitCodexToolbar();
         _whisperAlert = whisperAlert;
@@ -228,7 +228,6 @@ public partial class MainWindow : Window
         ChkRelicAutoOverlay.IsChecked = _settings.EnableRelicAutoOverlay;
         RivenScaleSlider.Value = Math.Clamp(_settings.RivenOverlayScalePercent, 60, 150);
         ChkRivenAutoOverlay.IsChecked = _settings.RivenScanMode;
-        InitRivenEditor();
         ChkRivenMode.IsChecked = _settings.RivenScanMode;
 
         LoopMinutesInput.Text = _settings.LoopReminderMinutes.ToString();
@@ -266,6 +265,7 @@ public partial class MainWindow : Window
     {
         if (idx == 10) idx = 11;
         if (idx == _activeTabIndex) return;
+        if (idx == 4 && _statInputs.Count == 0) InitRivenEditor();
         if (_activeTabIndex >= 0 && !_isNavigatingHistory)
             PushBackHistory(CaptureCurrentNavEntry());
 
@@ -847,6 +847,11 @@ public partial class MainWindow : Window
             return;
         }
 
+        if (!_dropCodex.IsLoaded)
+        {
+            DropArticle.ShowMessage("正在加载离线百科，完成后将自动查询。");
+            return;
+        }
         var hits = _dropCodex.Search(q, 24);
         DropCodexCandidatesBox.ItemsSource = hits;
         if (hits.Count > 0)

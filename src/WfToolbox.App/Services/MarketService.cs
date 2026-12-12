@@ -182,7 +182,12 @@ public class MarketService
                         if (string.IsNullOrEmpty(partEn)) continue;
 
                         var mkt = ResolvePartItem(partEn);
-                        var partZh = mkt?.NameZh ?? (partEn == "Forma Blueprint" ? "Forma 蓝图" : partEn);
+                        var partZh = mkt?.NameZh ?? partEn switch
+                        {
+                            "Forma Blueprint" => "Forma 蓝图",
+                            "2X Forma Blueprint" => "Forma 蓝图 ×2",
+                            _ => partEn
+                        };
                         var ducats = mkt?.Ducats ?? (s.StartsWith("rare") ? 100 : (s.StartsWith("uncommon") ? 45 : 15));
                         if (partEn.Contains("Forma", StringComparison.OrdinalIgnoreCase)) ducats = 0;
 

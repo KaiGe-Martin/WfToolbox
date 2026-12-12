@@ -490,8 +490,11 @@ public sealed class MissionRunJournal
         if (!replay) Changed?.Invoke();
     }
 
-    internal HashSet<string> ExchangeKeys(string player, DateTime utcNow)
+    internal HashSet<string> ExchangeKeys(string player, DateTime utcNow) => ExchangeKeys(player, utcNow, out _);
+
+    internal HashSet<string> ExchangeKeys(string player, DateTime utcNow, out int ayaCount)
     {
+        ayaCount = 0;
         var start = WeeklyExchanges.WeekStart(utcNow);
         var end = start.AddDays(7);
         var keys = new HashSet<string>(StringComparer.Ordinal);
@@ -502,13 +505,21 @@ public sealed class MissionRunJournal
             {
                 if (purchase.PurchasedAt < start || purchase.PurchasedAt >= end ||
                     !purchase.Player.Equals(player, StringComparison.OrdinalIgnoreCase)) continue;
-                if (purchase.Offer == "palladino/riven")
+                if (purchase.Offer.StartsWith("catulast/aya", StringComparison.Ordinal))
+                {
+                    // 三档可以任意顺序购买。缺少数量时只记笔数，三笔齐全才自动勾满。
+                    if (purchase.Offer == "catulast/aya" || keys.Add($"{start:yyyy-MM-dd}/{purchase.Offer}"))
+                        ayaCount = Math.Min(3, ayaCount + 1);
+                }
+                else if (purchase.Offer == "palladino/riven")
                 {
                     if (++rivenPacks <= 2) keys.Add($"{start:yyyy-MM-dd}/palladino/riven-{rivenPacks}");
                 }
                 else keys.Add($"{start:yyyy-MM-dd}/{purchase.Offer}");
             }
         }
+        if (ayaCount == 3)
+            foreach (int amount in new[] { 5, 10, 15 }) keys.Add($"{start:yyyy-MM-dd}/catulast/aya-{amount}");
         return keys;
     }
 

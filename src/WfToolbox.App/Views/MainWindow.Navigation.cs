@@ -185,7 +185,7 @@ public partial class MainWindow
             defaults[group].Add(b.Name);
             var parts=((string)b.Content).Split("   ",2);
             var content=new StackPanel { Orientation=System.Windows.Controls.Orientation.Horizontal,IsHitTestVisible=false };
-            content.Children.Add(new TextBlock {Text=parts[0], Width=23,TextAlignment=TextAlignment.Center,VerticalAlignment=VerticalAlignment.Center});
+            content.Children.Add(new TextBlock {Text=parts[0], FontFamily=(System.Windows.Media.FontFamily)FindResource("FluentIcons"), FontSize=15, Width=23,TextAlignment=TextAlignment.Center,VerticalAlignment=VerticalAlignment.Center});
             content.Children.Add(new TextBlock {Text=parts[^1],Margin=new Thickness(5,0,0,0),VerticalAlignment=VerticalAlignment.Center});
             b.Content=content;
             b.PreviewMouseLeftButtonDown+=(_,e)=>{ _heldNav=b; _navDown=e.GetPosition(NavigationItems); _navDownTime=Stopwatch.GetTimestamp(); };

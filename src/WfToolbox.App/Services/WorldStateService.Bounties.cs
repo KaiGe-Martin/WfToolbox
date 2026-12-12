@@ -13,14 +13,15 @@ public partial class WorldStateService
         ["EntratiSyndicate"] = "魔胎之境",
         ["ZarimanSyndicate"] = "扎里曼号",
         ["EntratiLabSyndicate"] = "解剖圣所",
-        ["HexSyndicate"] = "霍瓦尼亚"
+        ["HexSyndicate"] = "霍瓦尼亚",
+        ["TauFornaxSyndicate"] = "熔城（TAU）"
     };
 
     internal static string[] BountyMissionTypes { get; } =
     [
         "歼灭", "捕获", "破坏", "生存", "刺杀", "防御", "移动防御", "镜像防御", "间谍", "救援",
         "挖掘", "中断", "元素转换", "虚空覆涌", "虚空洪流", "虚空决战", "传承种收割",
-        "资源回收", "净化", "夺取资源", "搜寻储藏箱", "伏击", "隔离库"
+        "作乱", "黑产", "资源回收", "净化", "夺取资源", "搜寻储藏箱", "伏击"
     ];
 
     internal static IReadOnlyDictionary<string, string> BountyTiers { get; } = new Dictionary<string, string>
@@ -82,7 +83,7 @@ public partial class WorldStateService
                     Prop(doc.RootElement, "bounties") is { ValueKind: JsonValueKind.Object } regions)
                 {
                     var end = DateTimeOffset.FromUnixTimeMilliseconds(milliseconds).UtcDateTime;
-                    foreach (var tag in new[] { "ZarimanSyndicate", "EntratiLabSyndicate", "HexSyndicate" })
+                    foreach (var tag in new[] { "ZarimanSyndicate", "EntratiLabSyndicate", "HexSyndicate", "TauFornaxSyndicate" })
                     {
                         var region = BountyRegions[tag];
                         // The hub feed orders slots by bounty tier. Keep the slot even when the node is unknown.
@@ -96,15 +97,15 @@ public partial class WorldStateService
                             string challenge = Str(job, "challenge");
                             _nodes.TryGetValue(node, out var info);
                             _challenges.TryGetValue(challenge, out var condition);
-                            string type = info?.MissionZh ?? "";
+                            string type = FissureMissionKey(info?.MissionZh ?? "");
                             string displayTitle = info?.NodeZh ?? node;
                             bounties.Add(new BountyJobItem
                             {
                                 RegionKey = tag, RegionZh = region, MissionTypeZh = type, TierKey = tier,
                                 RotationMissionKey = $"{node}/{challenge}", ExpiryUtc = end,
-                                TitleZh = type.Length == 0 ? displayTitle : $"{type} · {displayTitle}",
+                                TitleZh = type.Length == 0 || type == displayTitle ? displayTitle : $"{type} · {displayTitle}",
                                 LevelText = BountyTiers.GetValueOrDefault(tier, $"等级 {tier}"),
-                                SubDetailZh = condition?.NameZh ?? "",
+                                SubDetailZh = condition?.NameZh ?? (challenge.Length == 0 ? "" : "附加条件待确认"),
                                 IsExterminateHighlight = _settings.FissureWatch.HighlightExterminateBounties && type == "歼灭"
                             });
                         }
