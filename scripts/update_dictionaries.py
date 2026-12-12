@@ -647,6 +647,8 @@ def merge_codex(entries, old):
     return [x for x in entries if x['nameEn'] not in names] + verified
 
 final_codex = merge_codex(final_codex, previous('drop_codex_zh.json', []))
+from nightwave import add_nightwave
+add_nightwave(final_codex)
 with open(os.path.join(OUT_DIR, 'drop_codex_zh.json'), 'w', encoding='utf-8') as f:
     json.dump(final_codex, f, ensure_ascii=False)
 
