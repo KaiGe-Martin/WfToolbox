@@ -1,612 +1,235 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="zh-CN">
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>WfToolbox · 星际战甲一体化桌面工作台（国际服简中）</title>
-  <meta name="description" content="专为 Warframe 星际战甲国际服简中玩家打造的免费开源桌面辅助工作台：开核桃估价、交易市场与目标价关注、紫卡评级浮层、精通助手与遗物百科，零内存读取、零自动化宏。" />
-  <style>
-    :root {
-      --bg-deep: #0B1018;
-      --bg-panel: #0E1522;
-      --bg-card-top: #172233;
-      --bg-card-bot: #121A26;
-      --bg-inset: #0E1520;
-      --border: #243247;
-      --border-hi: #334866;
-      --cyan: #38BDF8;
-      --gold: #E5B85C;
-      --purple: #C084FC;
-      --green: #34D399;
-      --red: #FB7185;
-      --text-1: #F1F5F9;
-      --text-2: #94A3B8;
-      --text-3: #64748B;
-    }
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>WfToolbox · Warframe 星际战甲中文工具箱</title>
+<meta name="description" content="在游戏里查掉落、框选查价、比较遗物奖励，也能跟踪周常任务和兑换进度，给裂罅 MOD 评级。">
+<style>
+*{box-sizing:border-box}html{color-scheme:dark;scroll-padding-top:82px}
+body{margin:0;background:#080f19;color:#f0f6ff;font:16px/1.8 "Segoe UI","Microsoft YaHei",sans-serif;--blue:#75e0ff;--dim:#a6b8cd;--line:#233446}
+main,footer,header{position:relative}
+.wrap{width:min(1160px,90%);margin:auto}
+a,button{color:inherit;text-decoration:none;cursor:pointer}button{background:none;border:none;padding:0;font:inherit}
+a:hover,button:hover,summary:hover{color:var(--blue)}
+header{position:sticky;top:0;z-index:3;border-bottom:1px solid #ffffff14;background:#080e18}
+nav,.brand,.links,.row,.switch,footer .wrap{display:flex;align-items:center;gap:24px}
+nav,footer .wrap{justify-content:space-between;height:76px;font-size:14px}
+.brand{gap:10px;font-size:23px;font-weight:700;letter-spacing:-.7px}.links{gap:36px;color:#c5d5e8}
+.hero{position:relative;isolation:isolate;overflow:hidden;background:radial-gradient(ellipse at 83% 52%,#155877 0%,#0c283e 32%,transparent 64%),linear-gradient(120deg,#070e19,#101f34)}
+canvas{position:absolute;inset:0;width:100%;height:100%;z-index:-1}
+.hero .wrap{display:grid;grid-template-columns:43% 54%;gap:3%;align-items:center;min-height:600px;padding:84px 0 96px}
+.label,small,figcaption,footer{color:var(--dim);font-size:13px}
+.label{color:var(--blue);font-weight:600;letter-spacing:1.6px;display:flex;align-items:center;gap:12px}
+.label:before{content:"";height:2px;width:26px;background:currentColor}
+h1,h2,h3,p,figure{margin:0}h1{font-size:clamp(38px,4.6vw,65px);letter-spacing:-.035em;line-height:1.23;margin:22px 0}
+em{color:var(--blue);font-style:normal}
+p{color:#bccce0;max-width:44em;text-wrap:pretty}
+kbd{font:600 14px "Segoe UI",sans-serif;border:1px solid #436078;background:#142a3c;color:#e2f6ff;padding:2px 7px;border-radius:5px;white-space:nowrap}
+.hero p{line-height:2.25}
+.row{gap:16px;flex-wrap:wrap;margin:30px 0 12px}
+.btn{display:inline-flex;align-items:center;gap:12px;border-radius:9px;background:var(--blue);color:#041826;padding:11px 24px;font-weight:700;border:1px solid transparent}
+.btn:hover{color:#051e2f;background:#b9f3ff}
+.secondary{background:#101e30;border-color:#385064;color:#e4f0ff}
+.switch{gap:8px;flex-wrap:wrap;margin:0 0 16px;font-size:14px;color:#b5c9df}
+.switch button{padding:5px 15px;border-radius:20px;background:#0c1829dc;border:1px solid #334960}
+.switch [aria-pressed=true]{background:#12394e;border-color:#66d8ff;color:#8ce5ff}
+.zoom{display:block;width:100%;cursor:zoom-in}
+img{display:block;width:100%;height:auto}
+.hero img{border-radius:9px}
+.hero figure{position:relative;align-self:start;margin-top:24px}
+.hero .zoom{max-height:min(28vw,342px);overflow:auto;border-radius:9px;box-shadow:0 26px 55px #0008,0 0 0 1px #88dcff68;scrollbar-width:thin}
 
-    * { box-sizing: border-box; margin: 0; padding: 0; }
-    html { scroll-behavior: smooth; }
-    body {
-      font-family: "Segoe UI", "Microsoft YaHei UI", system-ui, -apple-system, sans-serif;
-      background:
-        radial-gradient(900px 480px at 15% -5%, rgba(56, 189, 248, 0.14), transparent 65%),
-        radial-gradient(760px 420px at 88% 8%, rgba(229, 184, 92, 0.10), transparent 60%),
-        var(--bg-deep);
-      color: var(--text-1);
-      line-height: 1.65;
-      min-height: 100vh;
-    }
+figcaption span:last-child{cursor:zoom-in;white-space:nowrap}
+figcaption span:last-child:hover{color:var(--blue)}
+figcaption{margin-top:13px;display:flex;justify-content:space-between;gap:10px}
+.hero figcaption{color:#d1e5f7;text-shadow:0 1px 4px black}
+section{border-bottom:1px solid var(--line)}
+.block{padding:78px 0}
+h2{text-wrap:balance;font-size:clamp(29px,3vw,42px);letter-spacing:-.03em;line-height:1.35;margin:12px 0 16px}
+h3{font-size:23px;margin-bottom:9px}
+.split{display:grid;grid-template-columns:34% 60%;gap:6%;align-items:center}
+.frame{background:#0b1018;border:1px solid #2c4056;border-radius:15px;padding:18px}
+#new .split{margin:42px 0 52px}
+#new .split img{margin-top:-2%}
+.relic{padding-top:36px;border-top:1px solid var(--line)}
+.relic p{max-width:none;margin-bottom:22px}
+#week{background:linear-gradient(115deg,#101b2c,#0b1421)}
+#week .split{align-items:start}
+#week .switch{margin:28px 0}
+#week h3{color:var(--blue)}
+#week figure{min-height:370px}
+#week img{max-height:520px;object-fit:contain}
+#start a:not(.btn),details a{color:var(--blue)}
+#start .split{grid-template-columns:48% 46%;align-items:start}
+details{padding:16px 0;border-bottom:1px solid var(--line)}
+summary{cursor:pointer;font-weight:600}details p{font-size:15px;margin:10px 0}
+footer .wrap{font-size:13px;height:auto;padding:28px 0}
+dialog{background:#0b1018;border:1px solid #425c74;padding:0;max-width:96vw;max-height:95dvh;border-radius:12px}
+dialog::backdrop{background:#02060de8}
+dialog div{position:sticky;top:0;left:0;background:#0b1018;padding:10px 16px;display:flex;justify-content:space-between;gap:24px;font-size:14px}
+dialog img{width:auto;max-width:92vw;cursor:zoom-in}
+dialog img.full{max-width:none;cursor:zoom-out}
+@media(max-width:960px){
+.hero .wrap,.split,#start .split{grid-template-columns:1fr;gap:32px}
+.hero figure{margin-top:0}.hero .zoom{max-height:min(50vw,390px)}.hero .wrap,.block{padding:52px 0}.wrap{max-width:720px}
+h1{font-size:clamp(38px,8vw,56px)}.links{gap:18px}
+#week figure{min-height:0}#new .split{margin:26px 0 38px}
+}
+@media(max-width:650px){
+nav{height:auto;padding:12px 0;flex-wrap:wrap;gap:10px}.links{order:3;justify-content:space-between;width:100%}
+.hero p{font-size:14px}kbd{font-size:12px}.frame{padding:8px}.row{gap:10px}.btn{font-size:14px;padding:10px 15px}
+.switch button{padding:5px 12px}.switch{font-size:13px}
+figcaption,small{font-size:12px}footer .wrap{display:block}footer a{display:block;margin-top:10px}
+#new .relic .zoom{overflow:auto}#new .relic img{min-width:810px}#new .relic figcaption:before{content:'左右滑动查看更多'}
+}
 
-    a { color: var(--cyan); text-decoration: none; }
-    a:hover { text-decoration: underline; }
+#storage{background:#0c1623}#purple{background:linear-gradient(120deg,#181327,#0b1320)}
+#purple .label,#purple h3{color:#d0adff}
+.block h2+.split,.block .switch+.split{margin-top:32px}
+.block>.split+.split{margin-top:42px}
+#storage .switch{margin-top:24px}
+p+p,p+h3{margin-top:18px}
+.notice{color:#adc3dc;border-left:2px solid #5494b6;padding-left:14px;font-size:14px}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.pair figure{min-width:0}
 
-    /* Navbar */
-    .nav {
-      position: sticky; top: 0; z-index: 50;
-      backdrop-filter: blur(14px);
-      background: rgba(11, 16, 24, 0.82);
-      border-bottom: 1px solid rgba(36, 50, 71, 0.85);
-    }
-    .nav-inner {
-      max-width: 1120px; margin: 0 auto; padding: 12px 20px;
-      display: flex; align-items: center; justify-content: space-between; gap: 16px;
-    }
-    .brand {
-      display: flex; align-items: center; gap: 10px;
-      font-weight: 700; font-size: 16px; color: var(--text-1); text-decoration: none;
-    }
-    .brand-logo {
-      width: 30px; height: 30px; border-radius: 8px;
-      background: linear-gradient(135deg, #1E3A5F, #0F172A);
-      border: 1px solid rgba(56, 189, 248, 0.45);
-      display: grid; place-items: center; color: var(--cyan); font-weight: 800; font-size: 13px;
-      box-shadow: 0 0 18px rgba(56, 189, 248, 0.2);
-    }
-    .ver-pill {
-      font-size: 11px; font-weight: 600; padding: 2px 7px; border-radius: 5px;
-      background: rgba(56, 189, 248, 0.14); border: 1px solid rgba(56, 189, 248, 0.35); color: var(--cyan);
-    }
-    .nav-links { display: flex; align-items: center; gap: 20px; font-size: 13.5px; }
-    .nav-links a { color: var(--text-2); text-decoration: none; transition: color .15s; }
-    .nav-links a:hover { color: var(--text-1); }
-    .btn-ghost {
-      padding: 6px 13px; border-radius: 7px; font-size: 13px; font-weight: 600;
-      border: 1px solid var(--border-hi); background: rgba(23, 34, 51, 0.7); color: var(--text-1) !important;
-      transition: border-color .15s, background .15s;
-    }
-    .btn-ghost:hover { border-color: var(--cyan); background: rgba(56, 189, 248, 0.14); text-decoration: none; }
+@media(min-width:961px){#storage .switch+.split{align-items:start;min-height:clamp(312px,30vw,405px)}}
+@media(max-width:960px){.links{gap:12px}.block{padding:46px 0}.block .split{gap:22px}}
+@media(max-width:760px){header{top:-52px}html{scroll-padding-top:50px}nav{height:auto;flex-wrap:wrap;gap:8px;padding:10px 0}.links{order:3;justify-content:space-between;width:100%;font-size:13px;gap:4px}.pair{gap:8px}.pair figcaption{font-size:11px;gap:2px}.block h2{font-size:27px}h3{font-size:21px}.block p{font-size:15px}#storage .switch button{padding:5px 8px}}
+</style>
+<header id="top"><nav class="wrap">
+<a class="brand" href="#top"><svg width="38" height="35" viewBox="0 0 40 36" fill="#79e4ff" aria-hidden="true"><path d="M0 3l12 7 5 15-6-4zM40 3L28 10l-5 15 6-4z"/><path d="M20 0l5 10-5 15-5-15zM11 24l9 5 9-5-9 12z" fill="#e4f8ff"/></svg>WfToolbox</a>
+<div class="links"><a href="#collection">精通</a><a href="#storage">仓库与配装</a><a href="#new">交易</a><a href="#purple">紫卡</a><a href="#alerts">提醒</a><a href="#week">周常</a><a href="#start">下载</a></div>
+<a href="https://github.com/KaiGe-Martin/WfToolbox">GitHub ↗</a></nav></header>
+<main>
+<section class="hero" id="wiki"><canvas aria-hidden="true"></canvas>
+<div class="wrap"><div>
+<div class="label">WARFRAME　国际服简体中文</div>
+<h1>想查去哪刷？<br><em>不用切出游戏。</em></h1>
+<p>按 <kbd>Ctrl + Alt + G</kbd> 呼出 Wiki 浮窗，输入物品名。<br>名字太长？按 <kbd>Ctrl + Alt + Q</kbd> 框选屏幕上的文字，<br class="wide">直接查出处或看市场报价。</p>
+<div class="row"><a class="btn" href="#start"><svg width="19" height="19" viewBox="0 0 20 20" stroke="currentColor" stroke-width="2" fill="none"><path d="M10 1v12M5 8l5 5 5-5M2 13v5h16v-5"/></svg>下载工具箱</a><a class="btn secondary" href="#collection">浏览全部功能 ↓</a></div>
+<small>v0.9.7　·　Windows 10 / 11 x64　·　免费开源</small>
+</div>
+<figure>
+<div class="switch" aria-label="切换 Wiki 查询示例"><button data-shot="magma" aria-pressed="true">熔岩弹膛</button><button data-shot="aura" aria-pressed="false">腐蚀投射</button><button data-shot="nexus" aria-pressed="false">能量枢纽</button></div>
+<button class="zoom"><img src="screens/magma.png" alt="熔岩弹膛的 Wiki 查询结果"></button>
+<figcaption><span>软件内点波浪线词条可继续查。</span><span>放大截图 ⤢</span></figcaption>
+</figure></div></section>
+<section id="collection"><div class="wrap block">
+<div class="label">01　收藏与进度</div><h2>想升段，下一件练什么？</h2>
+<div class="split"><div><h3>精通助手</h3><p>同步官方个人档案，按战甲、武器或同伴查看精通进度。选「升级中」，就能找回练到一半的装备，看看练满还能拿多少段位经验。</p>
+<p>不想从头刷？同步库存后，筛选「仓库已有部件」，优先做手里有材料的装备。</p></div>
+<figure><button class="zoom frame"><img src="screens/mastery.png" alt="精通助手按装备组统计进度，展示等级和剩余段位经验"></button><figcaption>个人精通 · 示例档案<span>放大截图 ⤢</span></figcaption></figure></div>
+</div></section>
+<section id="storage"><div class="wrap block">
+<div class="label">02　我的仓库</div><h2>缺的那件，在仓库里还是在遗物里？</h2>
+<div class="switch" aria-label="我的仓库功能"><button data-shot="inventory" aria-pressed="true">我的库存</button><button data-shot="relics" aria-pressed="false">我的遗物</button><button data-shot="cell" aria-pressed="false">Wiki</button><button data-shot="vault" aria-pressed="false">出库遗物和重生</button></div>
+<div class="split"><div aria-live="polite">
+<div id="inventory"><h3>卖掉散件前，先给自己留一份</h3><p>把 Prime 散件切到「Prime 整套」，看看能凑几套。打开「保留未精通装备自用 1 件」，再看还有多少可以出售。MOD 和赋能也能单独查。</p></div>
+<div id="relics" hidden><h3>搜部件名，反查手里能开的遗物</h3><p>想要某张 Prime 蓝图，先搜奖励名，再筛「已持有」。对照每种遗物的数量、精炼等级和奖励列表，挑一枚带进裂隙。</p></div>
+<div id="cell" hidden><h3>蓝图有了，奥罗金电池去哪刷？</h3><p>在 Wiki 搜材料、MOD、赋能或星图节点，沿着带波浪线的词条继续查。游戏里按 <kbd>Ctrl + Alt + G</kbd> 也能查，想看详细攻略再按 <kbd>Ctrl + W</kbd> 打开灰机 Wiki。</p></div>
+<div id="vault" hidden><h3>仓库没有，还能在哪打到？</h3><p>在出库遗物和重生遗物之间切换，按纪元或奖励筛选。先对照遗物里的掉落列表，再看下方列出的获取地点。</p></div>
+<p class="notice">库存和遗物实时同步需要在本机运行 <strong>AlecaFrame</strong>。只看一次库存，也可以手动导入 inventory.json 快照。</p>
+</div><figure><button class="zoom frame"><img src="screens/inventory.png" alt="我的库存，查看持有数量和可售数量"></button><figcaption>软件界面 · 示例数据<span>放大截图 ⤢</span></figcaption></figure></div>
+<div class="relic split"><div><h3>配装库 · 照着截图装 MOD</h3><p>用 <kbd>Ctrl + V</kbd> 粘贴配装截图，识别槽位后存进「我的配装」。回游戏打开浮层，一格一格对照着装。</p><p>还没有自己的方案？从推荐配装里挑一套。同步库存后能看到缺哪些 MOD，点槽位就能去 Wiki 查出处。</p></div>
+<figure><button class="zoom frame"><img src="screens/builds.png" alt="配装库中圣剑的开荒配装、推荐理由和获取方式"></button><figcaption>推荐配装 · 圣剑<span>放大截图 ⤢</span></figcaption></figure></div>
+</div></section>
+<section id="new"><div class="wrap block">
+<div class="label">03　交易中心　/　交易市场</div><h2>想买一套 Prime，多少白金合适？</h2>
+<div class="split"><div><h3>给想买、想卖的物品设个价</h3>
+<p>在交易市场打开「我的关注」，对照当前最优价和 7 日均价。比如你想用 45 白金收一套 Gauss Prime，看到 42 白金的挂单，就可以点「看挂单」找卖家。</p><p>登录 warframe.market 账号后，还可以管理自己的出售和求购挂单，切换在线状态。</p></div>
+<figure><button class="zoom frame"><img src="screens/market.png" alt="我的关注中，Gauss Prime 一套已达到目标买价"></button><figcaption>交易市场 · 示例行情<span>放大截图 ⤢</span></figcaption></figure></div>
+<div class="relic"><h3>遗物开完，四选一怎么选？</h3>
+<p>想换白金，可以先看第二件的 18 白金报价。要攒杜卡德，第四件能换 65。想补齐收藏，再看看哪件库存还是 0。</p>
+<figure><button class="zoom frame"><img src="screens/reward.png" alt="遗物奖励比较，列出白金、杜卡德、库存和精通状态"></button><figcaption>选奖示例<span>放大截图 ⤢</span></figcaption></figure></div>
+</div></section>
+<section id="purple"><div class="wrap block">
+<div class="label">交易中心　/　紫卡评级与拍卖</div><h2>洗完留旧卡，还是换新卡？</h2>
+<div class="split"><div><h3>洗卡时，新旧词条并排看</h3>
+<p>开启「游戏内紫卡自动识别」，进入洗卡选择界面，两张浮窗分别显示旧卡和新卡的评级、词条幅值和推荐属性。</p>
+<p>拿这张托里德来说，旧卡有伤害、毒素和装填速度，新卡换成了暴击率、暴击伤害和多重射击，代价是降低变焦。想走暴击流，就重点比较这几条。</p>
+<p class="notice">先核对浮窗里的正负号和数值。遇到「待核」或漏识别，可以转到本地评级手动补齐。</p></div>
+<div class="pair"><figure><button class="zoom"><img src="screens/old.png" alt="托里德旧卡，评级 B-"></button><figcaption>旧卡 B- · 示例<span>放大 ⤢</span></figcaption></figure>
+<figure><button class="zoom"><img src="screens/fresh.png" alt="托里德新卡，评级 A-"></button><figcaption>新卡 A- · 示例<span>放大 ⤢</span></figcaption></figure></div></div>
+<div class="relic split"><div><h3>本地评级，看每条离满值有多远</h3><p>粘贴紫卡截图、导入图片，或选好武器后手填带正负号的数值。点「本地评级」，就能看到每条属性的区间、幅值和综合评级。</p>
+<p>比如这张信条·典客的暴击率是 +174.4%，对应区间上限为 +185.6%，约为上限的 94%。</p>
+<h3>在线拍卖，看相似的卡怎么挂价</h3><p>点「查在线拍卖」，对比同武器、相近词条的挂单。评级衡量词条数值，挂单价格也只代表卖家的要价。</p></div>
+<figure><button class="zoom frame"><img src="screens/riven.png" alt="信条·典客本地评级与四条属性区间"></button><figcaption>本地评级 · 示例词条<span>放大截图 ⤢</span></figcaption></figure></div>
+</div></section>
+<section id="alerts"><div class="wrap block">
+<div class="label">04　世界与盯盘</div><h2>等一场合适的裂隙，不用一直盯着星图</h2>
+<div class="split"><div><h3>裂隙与赏金任务</h3><p>出发前看平原昼夜、山谷冷暖和双衍王境情绪，再看当前裂隙、赏金和剩余时间。常看的世界周期可以留在迷你悬浮条上。</p></div>
+<figure><button class="zoom frame"><img src="screens/world.png" alt="世界周期、虚空商人和虚空裂隙列表"></button><figcaption>世界状态 · 示例轮换<span>放大截图 ⤢</span></figcaption></figure></div>
+<div class="split relic"><div><h3>任务关注与提醒</h3><p>比如只想刷钢铁难度的前纪防御，点「添加关注」，选好难度、纪元和任务类型。新裂隙同时符合三项才会置顶，开启提醒后还会通知你。</p><p>赏金可以按任务类型和地图关注。入侵奖励、市场高低价和后台交易私聊也能在主设置里分别开启提醒。</p></div>
+<figure><button class="zoom frame"><img src="screens/watch.png" alt="任务关注与提醒中选择钢铁、前纪和防御"></button><figcaption>主设置 · 裂隙盯盘<span>放大截图 ⤢</span></figcaption></figure></div>
+</div></section><section id="week"><div class="wrap block split">
+<div><div class="label">世界与盯盘　/　每周清单</div><h2>这周还差哪几项？</h2>
+<div class="switch" aria-label="切换老玩家功能"><button data-shot="weekly" aria-pressed="true">任务推荐</button><button data-shot="exchange" aria-pressed="false">每周物品兑换</button></div>
+<div id="weekly"><h3>执刑官猎杀打到哪一关了？</h3><p>在任务推荐里看每日突击、执刑官猎杀和六人副本的进度与重置时间。工具箱会从游戏日志里匹配进度。如果某一关还显示「待确认」，可以手动核对。</p><p>还在等特定的回廊奖励？在主设置的「无尽回廊」里，分别关注普通回廊的战甲和钢铁回廊的灵化武器。</p></div>
+<div id="exchange" hidden><h3>鸟三的源力石换过了吗？</h3><p>在「每周物品兑换」按商人查看地点、奖励和兑换成本。工具箱会根据日志标记能匹配的兑换记录。已经换了却没记上，点「标记已兑换」就能补上。</p></div>
 
-    /* Layout */
-    .container { max-width: 1120px; margin: 0 auto; padding: 0 20px; }
-    section { padding: 56px 0; }
-    .section-kicker {
-      font-size: 12px; font-weight: 700; letter-spacing: 1.2px; text-transform: uppercase;
-      color: var(--gold); margin-bottom: 8px;
-    }
-    .section-title { font-size: 28px; font-weight: 700; margin-bottom: 10px; }
-    .section-sub { color: var(--text-2); font-size: 14.5px; max-width: 680px; margin-bottom: 28px; }
-
-    /* Hero */
-    .hero { padding: 72px 0 48px; text-align: center; }
-    .hero-badges {
-      display: inline-flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-bottom: 22px;
-    }
-    .badge {
-      font-size: 12px; padding: 4px 11px; border-radius: 999px;
-      background: rgba(23, 34, 51, 0.85); border: 1px solid var(--border);
-      color: var(--text-2);
-    }
-    .badge strong { color: var(--green); font-weight: 600; }
-    .hero h1 {
-      font-size: clamp(32px, 5vw, 48px); font-weight: 800; line-height: 1.18;
-      background: linear-gradient(180deg, #FFFFFF 20%, #94B8D8 100%);
-      -webkit-background-clip: text; -webkit-text-fill-color: transparent;
-      margin-bottom: 16px;
-    }
-    .hero p {
-      font-size: 16px; color: var(--text-2); max-width: 720px; margin: 0 auto 30px;
-    }
-    .cta-group {
-      display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; margin-bottom: 16px;
-    }
-    .btn-primary {
-      display: inline-flex; align-items: center; gap: 8px;
-      padding: 13px 24px; border-radius: 10px; font-size: 15px; font-weight: 700;
-      color: #06101B; background: linear-gradient(135deg, #56CCF2, #38BDF8);
-      box-shadow: 0 8px 26px rgba(56, 189, 248, 0.30);
-      transition: transform .15s, box-shadow .15s; text-decoration: none;
-    }
-    .btn-primary:hover { transform: translateY(-1px); box-shadow: 0 10px 30px rgba(56, 189, 248, 0.45); text-decoration: none; }
-    .btn-gold {
-      display: inline-flex; align-items: center; gap: 8px;
-      padding: 13px 22px; border-radius: 10px; font-size: 14.5px; font-weight: 600;
-      color: var(--gold); background: rgba(229, 184, 92, 0.10);
-      border: 1px solid rgba(229, 184, 92, 0.40);
-      transition: background .15s, border-color .15s; text-decoration: none;
-    }
-    .btn-gold:hover { background: rgba(229, 184, 92, 0.18); border-color: var(--gold); text-decoration: none; }
-    .hero-note { font-size: 12.5px; color: var(--text-3); }
-    .hero-note a { color: var(--text-2); text-decoration: underline; }
-
-    /* Cards */
-    .card {
-      background: linear-gradient(180deg, var(--bg-card-top), var(--bg-card-bot));
-      border: 1px solid var(--border); border-radius: 14px; padding: 22px;
-      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
-    }
-
-    /* 3-Step Quick Start */
-    .steps-grid {
-      display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px;
-    }
-    .step-num {
-      width: 32px; height: 32px; border-radius: 8px;
-      display: grid; place-items: center; font-weight: 800; font-size: 14px;
-      background: rgba(56, 189, 248, 0.15); color: var(--cyan);
-      border: 1px solid rgba(56, 189, 248, 0.35); margin-bottom: 14px;
-    }
-    .step-title { font-size: 16px; font-weight: 700; margin-bottom: 8px; }
-    .step-desc { font-size: 13.5px; color: var(--text-2); }
-    .code-inline {
-      font-family: Consolas, monospace; font-size: 12px;
-      background: var(--bg-inset); border: 1px solid var(--border);
-      padding: 1px 6px; border-radius: 5px; color: #BAE6FD;
-    }
-
-    /* Interactive Demo Showcase */
-    .demo-shell {
-      background: var(--bg-panel); border: 1px solid var(--border); border-radius: 16px;
-      overflow: hidden; box-shadow: 0 22px 60px rgba(0, 0, 0, 0.45);
-    }
-    .demo-tabs {
-      display: flex; flex-wrap: wrap; gap: 8px; padding: 14px 18px;
-      background: rgba(11, 16, 24, 0.7); border-bottom: 1px solid var(--border);
-    }
-    .demo-tab {
-      padding: 8px 15px; border-radius: 8px; font-size: 13.5px; font-weight: 600;
-      border: 1px solid transparent; background: transparent; color: var(--text-2);
-      cursor: pointer; transition: all .15s;
-    }
-    .demo-tab:hover { color: var(--text-1); background: rgba(255, 255, 255, 0.04); }
-    .demo-tab.active {
-      color: var(--cyan); background: rgba(56, 189, 248, 0.12);
-      border-color: rgba(56, 189, 248, 0.4);
-    }
-    .demo-stage { padding: 26px; min-height: 360px; }
-    .demo-pane { display: none; animation: fadeIn .25s ease; }
-    .demo-pane.active { display: block; }
-    @keyframes fadeIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
-
-    /* Demo 1: Relic Overlay */
-    .relic-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; margin-top: 16px; }
-    .relic-card {
-      background: var(--bg-inset); border: 1px solid var(--border); border-radius: 11px; padding: 14px;
-      position: relative; transition: transform .15s, border-color .15s;
-    }
-    .relic-card:hover { transform: translateY(-2px); }
-    .relic-card.best { border-color: var(--gold); box-shadow: 0 0 22px rgba(229, 184, 92, 0.18); }
-    .relic-badge {
-      position: absolute; top: -10px; right: 12px; font-size: 11px; font-weight: 700;
-      padding: 2px 8px; border-radius: 999px; background: var(--gold); color: #161006;
-    }
-    .relic-name { font-size: 14.5px; font-weight: 700; margin-bottom: 6px; }
-    .relic-meta { display: flex; align-items: center; justify-content: space-between; font-size: 13px; margin-top: 8px; }
-    .price-plat { font-family: Consolas, monospace; font-weight: 700; color: var(--cyan); font-size: 16px; }
-    .price-ducat { font-family: Consolas, monospace; font-weight: 700; color: var(--gold); font-size: 13.5px; }
-    .tag-row { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 10px; }
-    .mini-tag {
-      font-size: 11px; padding: 2px 7px; border-radius: 5px;
-      background: rgba(56, 189, 248, 0.12); color: #BAE6FD;
-    }
-    .mini-tag.vault { background: rgba(229, 184, 92, 0.15); color: var(--gold); }
-    .mini-tag.owned { background: rgba(52, 211, 153, 0.14); color: var(--green); }
-
-    /* Demo 2: Market Watch */
-    .watch-card {
-      background: var(--bg-inset); border: 1px solid rgba(52, 211, 153, 0.45);
-      border-radius: 12px; padding: 18px; margin-top: 14px;
-    }
-    .watch-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 14px; }
-    .watch-metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; }
-    .metric-box {
-      background: rgba(23, 34, 51, 0.65); border: 1px solid var(--border);
-      border-radius: 9px; padding: 10px 12px;
-    }
-    .metric-label { font-size: 11.5px; color: var(--text-3); }
-    .metric-val { font-family: Consolas, monospace; font-size: 17px; font-weight: 700; margin-top: 2px; }
-
-    /* Demo 3: Riven Grader */
-    .riven-stat {
-      background: var(--bg-inset); border: 1px solid var(--border); border-radius: 10px;
-      padding: 12px 14px; margin-top: 10px;
-    }
-    .riven-row { display: flex; justify-content: space-between; align-items: center; font-size: 13.5px; margin-bottom: 8px; }
-    .bar-track {
-      height: 8px; border-radius: 999px; background: #1D293B; position: relative; overflow: visible;
-    }
-    .bar-fill { height: 100%; border-radius: 999px; transition: width .4s ease; }
-    .bar-tick {
-      position: absolute; top: -4px; bottom: -4px; left: 72%; width: 2px;
-      background: #FFFFFF; box-shadow: 0 0 6px rgba(255,255,255,0.8);
-    }
-
-    /* Demo 4: World Cycles */
-    .cycle-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; margin-top: 16px; }
-    .cycle-card {
-      background: var(--bg-inset); border: 1px solid var(--border); border-radius: 11px; padding: 14px;
-    }
-    .cycle-zone { font-size: 12.5px; color: var(--text-2); margin-bottom: 4px; }
-    .cycle-state { font-size: 16px; font-weight: 700; display: flex; justify-content: space-between; align-items: baseline; }
-    .cycle-time { font-family: Consolas, monospace; font-size: 15px; color: var(--gold); }
-
-    /* Hotkeys */
-    .hotkey-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; }
-    .kbd-row { display: flex; align-items: center; gap: 6px; margin-bottom: 10px; }
-    kbd {
-      font-family: Consolas, monospace; font-size: 12.5px; font-weight: 700;
-      padding: 4px 8px; border-radius: 6px;
-      background: var(--bg-inset); border: 1px solid var(--border-hi);
-      color: var(--cyan); box-shadow: 0 2px 0 #070B11;
-    }
-
-    /* FAQ */
-    .faq-list { display: flex; flex-direction: column; gap: 10px; }
-    details.faq-item {
-      background: linear-gradient(180deg, var(--bg-card-top), var(--bg-card-bot));
-      border: 1px solid var(--border); border-radius: 12px; padding: 16px 20px;
-    }
-    details.faq-item summary {
-      cursor: pointer; font-weight: 600; font-size: 15px; list-style: none;
-      display: flex; justify-content: space-between; align-items: center;
-    }
-    details.faq-item summary::after { content: "＋"; color: var(--cyan); font-weight: 700; }
-    details.faq-item[open] summary::after { content: "－"; color: var(--gold); }
-    details.faq-item p { margin-top: 10px; font-size: 13.5px; color: var(--text-2); }
-
-    /* Footer */
-    footer {
-      border-top: 1px solid var(--border); padding: 34px 0 46px; margin-top: 36px;
-      color: var(--text-3); font-size: 12.5px; text-align: center;
-    }
-    footer p + p { margin-top: 6px; }
-
-    @media (max-width: 720px) {
-      .nav-links { display: none; }
-      .hero { padding-top: 46px; }
-    }
-  </style>
-</head>
-<body>
-  <header class="nav">
-    <div class="nav-inner">
-      <a class="brand" href="#">
-        <span class="brand-logo">WT</span>
-        <span>WfToolbox</span>
-        <span class="ver-pill">v0.9.7</span>
-      </a>
-      <nav class="nav-links">
-        <a href="#quickstart">3 步上手</a>
-        <a href="#features">功能演示</a>
-        <a href="#hotkeys">快捷键</a>
-        <a href="#faq">常见问题</a>
-        <a class="btn-ghost" href="https://github.com/KaiGe-Martin/WfToolbox" target="_blank" rel="noopener">GitHub 源码 ↗</a>
-      </nav>
-    </div>
-  </header>
-
-  <main class="container">
-    <!-- Hero -->
-    <section class="hero">
-      <div class="hero-badges">
-        <span class="badge"><strong>●</strong> 零内存读取 · 零游戏注入</span>
-        <span class="badge"><strong>●</strong> 无自动化宏 · 合规安全</span>
-        <span class="badge">GPL-3.0 开源免费 · Win10/11 x64</span>
-      </div>
-      <h1>星际战甲一体化桌面工作台</h1>
-      <p>
-        专为 Warframe 国际服简体中文玩家打造。集开核桃选奖估价、交易市场目标价提醒、紫卡洗卡评级、个人库存与精通追踪、全量百科出处速查与世界状态盯盘于一体，开箱即用。
-      </p>
-      <div class="cta-group">
-        <a class="btn-primary" href="https://ghfast.top/https://github.com/KaiGe-Martin/WfToolbox/releases/download/v0.9.7/WfToolbox_v0.9.7_win-x64_standalone.zip">
-          ⚡ 国内高速下载 · 绿色独立版 (90 MB)
-        </a>
-        <a class="btn-gold" href="https://ghfast.top/https://github.com/KaiGe-Martin/WfToolbox/releases/download/v0.9.7/WfToolbox_v0.9.7.zip">
-          📦 国内加速 · 轻量版 (17 MB)
-        </a>
-      </div>
-      <div class="hero-note">
-        绿色独立版已内置 .NET 8.0，<strong>普通玩家无需安装 SDK 或任何运行库</strong>，解压双击 <span class="code-inline">WfToolbox.exe</span> 即可运行 ·
-        <a href="https://github.com/KaiGe-Martin/WfToolbox/releases/tag/v0.9.7" target="_blank" rel="noopener">GitHub 官方直链</a>
-      </div>
-    </section>
-
-    <!-- 3-Step Quick Start -->
-    <section id="quickstart">
-      <div class="section-kicker">Quick Start</div>
-      <h2 class="section-title">3 步快速上手</h2>
-      <p class="section-sub">无需繁琐配置，所有个人设置与本地缓存均独立保存在解压目录的 <span class="code-inline">config/</span> 文件夹中，绿色便携。</p>
-
-      <div class="steps-grid">
-        <div class="card">
-          <div class="step-num">01</div>
-          <div class="step-title">解压后双击根目录 EXE 启动</div>
-          <div class="step-desc">
-            推荐下载<strong>绿色独立版</strong>，解压到任意英文或中文文件夹，直接双击根目录的 <span class="code-inline">WfToolbox.exe</span> 即可运行。若选择 17 MB 轻量版，仅需本机安装微软 .NET 8.0 Desktop Runtime。
-          </div>
-        </div>
-        <div class="card">
-          <div class="step-num">02</div>
-          <div class="step-title">首次启动自动完成云端缓存</div>
-          <div class="step-desc">
-            首次打开软件时，后台会自动从国内高速源（ModelScope）拉取高精度离线 OCR 模型（约 30 MB，下载期间自动用 Windows OCR 兜底）；装备、遗物与 1,074 项制造材料图标会在首次浏览时从 DE 官方按需拉取并永久缓存。
-          </div>
-        </div>
-        <div class="card">
-          <div class="step-num">03</div>
-          <div class="step-title">按需开启个人库存同步（可选）</div>
-          <div class="step-desc">
-            如需「我的库存」「我的遗物」实时持仓同步，保持本机 <strong>AlecaFrame</strong> 运行即可——WfToolbox 仅以纯只读方式监听 <span class="code-inline">lastData.dat</span> 自动同步，绝不关闭或干扰第三方进程；也可手动导入 <span class="code-inline">inventory.json</span>。
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <!-- Interactive Feature Showcase -->
-    <section id="features">
-      <div class="section-kicker">Interactive Preview</div>
-      <h2 class="section-title">核心功能交互演示</h2>
-      <p class="section-sub">点击下方页签，直观预览 WfToolbox 在游戏实战与日常整理中的 4 大高频场景。</p>
-
-      <div class="demo-shell">
-        <div class="demo-tabs" role="tablist">
-          <button class="demo-tab active" data-tab="relic" role="tab">◈ 开核桃选奖浮层</button>
-          <button class="demo-tab" data-tab="market" role="tab">💰 市场目标价关注</button>
-          <button class="demo-tab" data-tab="riven" role="tab">🔮 紫卡洗卡评级</button>
-          <button class="demo-tab" data-tab="world" role="tab">🌍 世界周期与百科</button>
-        </div>
-
-        <div class="demo-stage">
-          <!-- Tab 1: Relic Overlay -->
-          <div class="demo-pane active" id="pane-relic">
-            <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
-              <div>
-                <strong style="font-size:16px;">裂隙选奖自动识别浮层</strong>
-                <span style="color:var(--text-2);font-size:13px;margin-left:8px;">自动标注白金低价、杜卡德性价比、入库状态与个人持仓</span>
-              </div>
-              <span class="ver-pill">EE.log + 本地 OCR 双驱动</span>
-            </div>
-            <div class="relic-grid">
-              <div class="relic-card best">
-                <span class="relic-badge">★ 推荐首选</span>
-                <div class="relic-name" style="color:var(--gold);">高斯 Prime 系统蓝图</div>
-                <div class="relic-meta">
-                  <span class="price-plat">42 p</span>
-                  <span class="price-ducat">100 杜卡德</span>
-                </div>
-                <div class="tag-row">
-                  <span class="mini-tag vault">已入库</span>
-                  <span class="mini-tag owned">持有 ×0 · 未精通</span>
-                </div>
-              </div>
-              <div class="relic-card">
-                <div class="relic-name" style="color:#CBD5E1;">迅发电浆炮 Prime 枪管</div>
-                <div class="relic-meta">
-                  <span class="price-plat">14 p</span>
-                  <span class="price-ducat">45 杜卡德</span>
-                </div>
-                <div class="tag-row">
-                  <span class="mini-tag">出库可刷</span>
-                  <span class="mini-tag owned">持有 ×2</span>
-                </div>
-              </div>
-              <div class="relic-card">
-                <div class="relic-name" style="color:#D6A684;">布莱顿 Prime 蓝图</div>
-                <div class="relic-meta">
-                  <span class="price-plat">3 p</span>
-                  <span class="price-ducat">25 杜卡德</span>
-                </div>
-                <div class="tag-row">
-                  <span class="mini-tag">常驻</span>
-                  <span class="mini-tag owned">持有 ×7</span>
-                </div>
-              </div>
-              <div class="relic-card">
-                <div class="relic-name" style="color:#E2E8F0;">Forma 蓝图</div>
-                <div class="relic-meta">
-                  <span class="price-plat" style="color:var(--text-2);">不可交易</span>
-                  <span class="price-ducat">—</span>
-                </div>
-                <div class="tag-row">
-                  <span class="mini-tag owned">持有 ×18</span>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <!-- Tab 2: Market Watch -->
-          <div class="demo-pane" id="pane-market">
-            <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
-              <div>
-                <strong style="font-size:16px;">交易市场「我的关注」双轨提醒</strong>
-                <span style="color:var(--text-2);font-size:13px;margin-left:8px;">支持自定义心理目标价 + 7 日均价对比与异常低价捡漏</span>
-              </div>
-              <span class="ver-pill" style="color:var(--green);border-color:rgba(52,211,153,0.4);background:rgba(52,211,153,0.12);">已同步行情（刚刚）</span>
-            </div>
-            <div class="watch-card">
-              <div class="watch-head">
-                <div>
-                  <span style="font-size:16px;font-weight:700;color:var(--text-1);">赋能·充沛</span>
-                  <span class="mini-tag" style="margin-left:8px;">满级 · 等级 5</span>
-                  <span class="mini-tag owned" style="margin-left:6px;">🎯 已达目标买价</span>
-                </div>
-                <span style="font-size:12.5px;color:var(--green);font-weight:600;">较关注时下降 -9.2%</span>
-              </div>
-              <div class="watch-metrics">
-                <div class="metric-box">
-                  <div class="metric-label">心理目标买价</div>
-                  <div class="metric-val" style="color:var(--gold);">≤ 480 p</div>
-                </div>
-                <div class="metric-box">
-                  <div class="metric-label">当前在线最优</div>
-                  <div class="metric-val" style="color:var(--green);">465 p</div>
-                </div>
-                <div class="metric-box">
-                  <div class="metric-label">关注时基准价</div>
-                  <div class="metric-val" style="color:var(--text-2);">512 p</div>
-                </div>
-                <div class="metric-box">
-                  <div class="metric-label">近 7 日成交均价</div>
-                  <div class="metric-val" style="color:var(--cyan);">498.5 p</div>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <!-- Tab 3: Riven Grader -->
-          <div class="demo-pane" id="pane-riven">
-            <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
-              <div>
-                <strong style="font-size:16px;color:var(--purple);">信条·典客 · 综合评级 A- (74.6%)</strong>
-                <span style="color:var(--text-2);font-size:13px;margin-left:8px;">游戏内洗卡自动弹出单卡/双卡对比浮层，支持 Ctrl+V 贴图评级</span>
-              </div>
-              <span class="ver-pill" style="color:var(--gold);border-color:rgba(229,184,92,0.4);">统一倾向 1.20 · 满级 8/8</span>
-            </div>
-            <div class="riven-stat">
-              <div class="riven-row">
-                <span style="color:var(--green);font-weight:600;">正面 · 暴击率 +174.4%</span>
-                <span style="color:var(--purple);font-weight:700;">折算倾向 1.13 / 1.20 · 区间 A</span>
-              </div>
-              <div class="bar-track">
-                <div class="bar-fill" style="width:88%;background:linear-gradient(90deg,#9333EA,#C084FC);"></div>
-                <div class="bar-tick" title="1.0 基准刻度"></div>
-              </div>
-            </div>
-            <div class="riven-stat">
-              <div class="riven-row">
-                <span style="color:var(--green);font-weight:600;">正面 · 毒素伤害 +108.6%</span>
-                <span style="color:var(--green);font-weight:700;">折算倾向 0.97 / 1.20 · 区间 B+</span>
-              </div>
-              <div class="bar-track">
-                <div class="bar-fill" style="width:76%;background:linear-gradient(90deg,#059669,#34D399);"></div>
-                <div class="bar-tick" title="1.0 基准刻度"></div>
-              </div>
-            </div>
-            <div class="riven-stat">
-              <div class="riven-row">
-                <span style="color:var(--gold);font-weight:600;">负面 · -50.5% 变焦（优质无伤负）</span>
-                <span style="color:var(--cyan);font-weight:700;">折算倾向 1.02 / 1.20 · 区间 A</span>
-              </div>
-              <div class="bar-track">
-                <div class="bar-fill" style="width:82%;background:linear-gradient(90deg,#0284C7,#38BDF8);"></div>
-                <div class="bar-tick" title="1.0 基准刻度"></div>
-              </div>
-            </div>
-          </div>
-
-          <!-- Tab 4: World & Codex -->
-          <div class="demo-pane" id="pane-world">
-            <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
-              <div>
-                <strong style="font-size:16px;">世界周期盯盘 + 全量离线百科与材料图标</strong>
-                <span style="color:var(--text-2);font-size:13px;margin-left:8px;">顶部迷你悬浮条与右侧抽屉实时同步，任意界面按 Ctrl+Alt+G 速查掉落</span>
-              </div>
-              <span class="ver-pill">31,000+ 离线掉落记录</span>
-            </div>
-            <div class="cycle-grid">
-              <div class="cycle-card">
-                <div class="cycle-zone">夜灵平野 · 地球</div>
-                <div class="cycle-state"><span style="color:var(--gold);">白昼</span><span class="cycle-time">42m 18s</span></div>
-              </div>
-              <div class="cycle-card">
-                <div class="cycle-zone">奥布山谷 · 金星</div>
-                <div class="cycle-state"><span style="color:var(--cyan);">寒冷</span><span class="cycle-time">14m 05s</span></div>
-              </div>
-              <div class="cycle-card">
-                <div class="cycle-zone">魔胎之境 · 火卫二</div>
-                <div class="cycle-state"><span style="color:var(--red);">Fass</span><span class="cycle-time">51m 40s</span></div>
-              </div>
-              <div class="cycle-card">
-                <div class="cycle-zone">双衍王境 · 情绪循环</div>
-                <div class="cycle-state"><span style="color:var(--purple);">喜悦</span><span class="cycle-time">01h 12m</span></div>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <!-- Hotkeys -->
-    <section id="hotkeys">
-      <div class="section-kicker">Shortcuts</div>
-      <h2 class="section-title">常用快捷键一览</h2>
-      <p class="section-sub">全部全局热键均可在软件「主设置 → 快捷键」中按个人习惯自由重设。</p>
-      <div class="hotkey-grid">
-        <div class="card">
-          <div class="kbd-row"><kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Q</kbd></div>
-          <div class="step-title">全局屏幕框选查价 / 紫卡</div>
-          <div class="step-desc">游戏内任意界面框选物品名或紫卡卡片，自动 OCR 并弹出查价或紫卡评级。</div>
-        </div>
-        <div class="card">
-          <div class="kbd-row"><kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>G</kbd></div>
-          <div class="step-title">百科与出处快速浮窗</div>
-          <div class="step-desc">随时唤出可拖动记忆位置的极速搜索浮窗，查 MOD、赋能、遗物和材料出处。</div>
-        </div>
-        <div class="card">
-          <div class="kbd-row"><kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>B</kbd></div>
-          <div class="step-title">显隐顶部迷你悬浮条</div>
-          <div class="step-desc">一键显示或隐藏顶部世界周期与快速聊天悬浮条，不遮挡游戏视线。</div>
-        </div>
-        <div class="card">
-          <div class="kbd-row"><kbd>Ctrl</kbd>+<kbd>W</kbd> / <kbd>Ctrl</kbd>+<kbd>V</kbd></div>
-          <div class="step-title">跳灰机 Wiki / 贴图识别</div>
-          <div class="step-desc">在百科页按 Ctrl+W 一键打开灰机 Wiki；在紫卡页与配装库按 Ctrl+V 直接贴图识别。</div>
-        </div>
-      </div>
-    </section>
-
-    <!-- FAQ -->
-    <section id="faq">
-      <div class="section-kicker">FAQ</div>
-      <h2 class="section-title">新手常见问题</h2>
-      <div class="faq-list">
-        <details class="faq-item" open>
-          <summary>使用 WfToolbox 会导致 Warframe 封号吗？</summary>
-          <p>不会。WfToolbox 开源版全程<strong>零游戏内存读取、零 DLL 注入、零自动化按键宏</strong>，只读取游戏本地纯文本日志（EE.log）、做屏幕画面 OCR 以及查询官方/市场公开接口，与 WFInfo 等知名纯信息展示类辅助处于同一合规安全边界。</p>
-        </details>
-        <details class="faq-item">
-          <summary>普通玩家需要安装 .NET 8.0 SDK 吗？</summary>
-          <p>不需要！只有自己拉源码编译的开发者才需要 .NET 8.0 SDK。普通玩家直接下载上方<strong>绿色独立版（standalone.zip）</strong>即可零依赖双击运行；若下载 17 MB 轻量版，仅需安装微软官方的 .NET 8.0 Desktop Runtime (x64)。</p>
-        </details>
-        <details class="faq-item">
-          <summary>为什么首次启动没有自带全部 900+ 张装备图和 OCR 模型？</summary>
-          <p>为了保证开源仓库轻量合规，同时避免在仓库内分发大体积游戏美术资产，装备/遗物/制造材料贴图会在首次浏览时从 Digital Extremes 官方 Public Export 按需拉取并永久缓存在本机 <span class="code-inline">config/thumb_cache/</span>；高精度 PP-OCRv6 模型会在首次启动时自动从国内 ModelScope 源后台下载缓存到 <span class="code-inline">config/ocr_models/</span>，下载完成后即完全离线瞬开。</p>
-        </details>
-        <details class="faq-item">
-          <summary>如何开启「我的库存」和「我的遗物」实时持仓同步？</summary>
-          <p>请在本机安装并保持 <strong>AlecaFrame</strong> 运行。WfToolbox 会自动以纯只读方式监听 <span class="code-inline">%LOCALAPPDATA%\AlecaFrame\lastData.dat</span>，每当你进出任务或道场触发缓存落盘时 1 秒内自动同步，绝不关闭或干扰 AlecaFrame 进程；也可以在设置页手动导入标准 <span class="code-inline">inventory.json</span>。</p>
-        </details>
-      </div>
-    </section>
-  </main>
-
-  <footer>
-    <div class="container">
-      <p><strong>WfToolbox</strong> 基于 <a href="https://github.com/KaiGe-Martin/WfToolbox/blob/main/LICENSE" target="_blank" rel="noopener">GNU General Public License v3.0 (GPL-3.0)</a> 开源发布 · <a href="https://github.com/KaiGe-Martin/WfToolbox" target="_blank" rel="noopener">GitHub 仓库</a></p>
-      <p>非官方玩家自制工具，与 Digital Extremes Ltd.、Overwolf 或 AlecaFrame 无任何隶属关系。Warframe 及相关游戏名称与图标版权归 Digital Extremes Ltd. 所有。</p>
-    </div>
-  </footer>
-
-  <script>
-    const tabs = document.querySelectorAll('.demo-tab');
-    const panes = document.querySelectorAll('.demo-pane');
-    tabs.forEach(tab => {
-      tab.addEventListener('click', () => {
-        tabs.forEach(t => t.classList.remove('active'));
-        panes.forEach(p => p.classList.remove('active'));
-        tab.classList.add('active');
-        document.getElementById('pane-' + tab.dataset.tab).classList.add('active');
-      });
-    });
-  </script>
-</body>
-</html>
+</div>
+<figure><button class="zoom frame"><img src="screens/weekly.png" alt="每周任务界面"></button><figcaption>软件界面 · 示例数据<span>放大截图 ⤢</span></figcaption></figure>
+</div></section>
+<section id="start"><div class="wrap block split">
+<div><div class="label">WINDOWS x64　/　v0.9.7</div><h2>第一次用，下载独立版</h2>
+<p>独立版自带运行环境。完整解压到一个文件夹，双击 <strong>WfToolbox.exe</strong> 即可启动。</p>
+<div class="row"><a class="btn" href="https://github.com/KaiGe-Martin/WfToolbox/releases/download/v0.9.7/WfToolbox_v0.9.7_win-x64_standalone.zip">独立版 · 约 90 MB ↓</a><a class="btn secondary" href="https://github.com/KaiGe-Martin/WfToolbox/releases/download/v0.9.7/WfToolbox_v0.9.7.zip">轻量版 · 约 17 MB ↓</a></div>
+<small>轻量版需安装 <a href="https://dotnet.microsoft.com/download/dotnet/8.0">.NET 8 桌面运行时 x64 ↗</a><br>第三方下载镜像　<a href="https://ghfast.top/https://github.com/KaiGe-Martin/WfToolbox/releases/download/v0.9.7/WfToolbox_v0.9.7_win-x64_standalone.zip">独立版</a>　/　<a href="https://ghfast.top/https://github.com/KaiGe-Martin/WfToolbox/releases/download/v0.9.7/WfToolbox_v0.9.7.zip">轻量版</a>　 ·　<a href="https://github.com/KaiGe-Martin/WfToolbox/releases/tag/v0.9.7">更新记录 ↗</a></small>
+</div><div>
+<details open><summary>刚打开，框选识图还不能用？</summary><p>第一次启动会在后台下载文字识别模型。等待期间可先用 Ctrl + Alt + G 输入名称查出处。模型就绪后，再用 Ctrl + Alt + Q 框选物品名。</p></details>
+<details><summary>怎么移动或关闭查询浮窗？</summary><p>拖动输入框下方的提示栏，下次打开会记住位置。按 Esc 收起浮窗，按 Ctrl + W 可跳转到灰机 Wiki。</p></details>
+<details><summary>一定要装 AlecaFrame 吗？</summary><p>查出处和看市场报价都不需要。个人库存和遗物的实时同步依赖 AlecaFrame。没有运行它时，可以手动导入 inventory.json 查看快照。</p></details>
+<details><summary>常用功能可以自己调整吗？</summary><p>主设置可以调整界面缩放、快捷键和游戏内浮窗。用 Ctrl + Alt + B 显示或隐藏迷你悬浮条。还可以在「声望关注」同步官方档案，查看声望进度。</p></details><details><summary>更新时怎样保留设置？</summary><p>先退出工具箱，备份原目录里的 config 文件夹，再解压新版本。保留自己的配置文件。</p></details>
+</div></div></section></main>
+<footer><div class="wrap"><span>WfToolbox 为玩家开发的非官方工具，与 Digital Extremes 无隶属关系。Warframe 相关权利归原权利人所有。</span><a href="#top">返回顶部 ↑</a></div></footer>
+<dialog><div><span>点击图片切换原尺寸</span><button>关闭 ×</button></div><img alt=""></dialog>
+<script>
+const dialog=document.querySelector('dialog'),large=dialog.querySelector('img')
+document.querySelectorAll('.zoom').forEach(b=>b.onclick=()=>{
+ const pic=b.querySelector('img')
+ large.src=pic.src;large.alt=pic.alt;large.className=''
+ dialog.showModal();dialog.scrollTo(0,0)
+})
+document.querySelectorAll('figcaption span:last-child').forEach(s=>s.onclick=()=>s.closest('figure').querySelector('.zoom').click())
+large.onclick=()=>large.classList.toggle('full')
+dialog.querySelector('button').onclick=()=>dialog.close()
+dialog.onclick=e=>{if(e.target===dialog)dialog.close()}
+document.querySelectorAll('[data-shot]').forEach(b=>b.onclick=()=>{
+ const box=b.closest('section'),pic=box.querySelector('img')
+ box.querySelectorAll('[data-shot]').forEach(item=>{
+  item.setAttribute('aria-pressed',item===b)
+  const panel=document.getElementById(item.dataset.shot)
+  if(panel)panel.hidden=item!==b
+ })
+ pic.parentElement.scrollTop=0
+ pic.src='screens/'+b.dataset.shot+'.png'
+ pic.alt=b.innerText+'界面示例'
+})
+const sky=document.querySelector('canvas'),ctx=sky.getContext('2d')
+function paint(){
+ const w=sky.width=sky.clientWidth,h=sky.height=sky.clientHeight
+ let seed=345
+ function rand(){seed=seed*16807%2147483647;return seed/2147483647}
+ for(let i=0;i<w*h/1550;i++){
+  ctx.fillStyle='rgba(202,236,255,'+rand()*.75+')'
+  const r=rand()*1.7
+  ctx.fillRect(rand()*w,rand()*h,r,r)
+ }
+ const x=w*.79,y=h*.91,r=Math.min(w*.46,h*.8)
+ ctx.translate(x,y);ctx.rotate(-.45)
+ function circle(radius,fill){
+  ctx.beginPath();ctx.arc(0,0,radius,0,Math.PI*2);ctx.fillStyle=fill;ctx.fill()
+ }
+ const g=ctx.createRadialGradient(0,0,0,0,0,r*1.34)
+ ;[[0,'#040d1b'],[.65,'#0c2038'],[.73,'#215174'],[.744,'#59b6d9'],[.746,'#c4faff'],[.75,'#48caff80'],[.8,'#2b9fce33'],[1,'#2389ab00']].forEach(([p,c])=>g.addColorStop(p,c))
+ circle(r*1.34,g)
+ const shade=ctx.createLinearGradient(0,-r,0,0)
+ shade.addColorStop(0,'#050f2000');shade.addColorStop(1,'#060f1efc')
+ circle(r,shade)
+ ctx.strokeStyle='#99ddff42'
+ ctx.beginPath();ctx.ellipse(0,0,r*1.36,r*1.08,0,0,Math.PI*2);ctx.stroke()
+ ctx.translate(-r*.68,-r*.9353);ctx.shadowColor='#ffbc70';ctx.shadowBlur=12;circle(3,'#ffd491')
+}
+new ResizeObserver(paint).observe(sky)
+</script></html>
