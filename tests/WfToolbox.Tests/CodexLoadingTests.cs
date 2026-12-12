@@ -7,6 +7,25 @@ namespace WfToolbox.Tests;
 public class CodexLoadingTests
 {
     [Fact]
+    public async Task NightwaveStoreLinksBothWaysAndKeepsCircuitAndLandingCraft()
+    {
+        var codex = new DropCodexService(false, new MarketService());
+        await codex.IndexReady;
+        var store = codex.FindExact("午夜电波商店");
+        Assert.NotNull(store);
+        Assert.Same(store, codex.FindExact("诺拉商店"));
+        Assert.Contains(store, codex.Search("午夜电波"));
+        Assert.Contains(codex.FindExact("Nightwave")!.Sources, s => s.Kind == "制作材料");
+        var aura = codex.FindExact("腐蚀投射")!;
+        Assert.Contains(aura.Sources, s => s.Target == store.NameEn && s.Detail == "20 代币" && s.Kind == "轮换兑换");
+        Assert.Contains(aura.Sources, s => s.Where.Contains("无尽回廊 第1阶"));
+        Assert.Contains(aura.Sources, s => s.Where.Contains("无尽回廊 第3阶"));
+        Assert.Contains(store.Sources, s => s.Target == aura.NameEn);
+        foreach (var offer in store.Sources.Where(s => s.Target != null))
+            Assert.Single(codex.FindExact(offer.Target)!.Sources, s => s.Target == store.NameEn);
+    }
+
+    [Fact]
     public async Task AsyncIndexIncludesTauSourcesAndOldModNames()
     {
         var codex = new DropCodexService(false, new MarketService());
