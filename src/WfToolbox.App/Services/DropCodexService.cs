@@ -21,6 +21,7 @@ public class DropCodexEntry
     public string NameZh { get; set; } = "";
     public string NameEn { get; set; } = "";
     public string Category { get; set; } = "";
+    public string[] Aliases { get; set; } = [];
     public List<DropSourceRecord> Sources { get; set; } = new();
 
     public string DisplayTitle => string.Equals(NameZh, NameEn, StringComparison.OrdinalIgnoreCase)
@@ -59,7 +60,7 @@ public class DropCodexService
 
     public bool IsLoaded => _readyIndex != null;
 
-    public DropCodexService(bool loadSynchronously = false, MarketService? market = null)
+    public DropCodexService(bool loadSynchronously = true, MarketService? market = null)
     {
         if (loadSynchronously)
         {
@@ -78,32 +79,16 @@ public class DropCodexService
         }
     }
 
-    private CodexIndex EnsureIndex() => _readyIndex ??= _indexTask.GetAwaiter().GetResult();
+    public Task IndexReady => _indexTask;
 
-    public IReadOnlyList<DropCodexEntry> Entries => EnsureIndex().Entries;
+    public IReadOnlyList<DropCodexEntry> Entries => _readyIndex?.Entries ?? [];
 
     public DropCodexEntry? FindExact(string? name)
     {
         if (string.IsNullOrWhiteSpace(name)) return null;
-        var idx = EnsureIndex();
+        if (_readyIndex is not { } idx) return null;
         var key = name.Trim();
         return idx.ByNameEn.GetValueOrDefault(key) ?? idx.ByNameZh.GetValueOrDefault(key);
-    }
-
-    public void EnrichCategories(MarketService market)
-    {
-        if (_readyIndex is { } idx)
-        {
-            ApplyCategories(idx.Entries, market);
-        }
-        else
-        {
-            _ = _indexTask.ContinueWith(t =>
-            {
-                if (t.IsCompletedSuccessfully)
-                    ApplyCategories(t.Result.Entries, market);
-            }, TaskScheduler.Default);
-        }
     }
 
     private static CodexIndex BuildIndex(MarketService? market)
@@ -135,6 +120,7 @@ public class DropCodexService
             entry.NormalizedEn = entry.NameEn.ToLowerInvariant();
             if (!string.IsNullOrEmpty(entry.NameEn))
                 byEn.TryAdd(entry.NameEn, entry);
+            foreach (var alias in entry.Aliases) byEn.TryAdd(alias, entry);
             if (!string.IsNullOrEmpty(entry.NameZh))
                 byZh.TryAdd(entry.NameZh, entry);
         }
@@ -146,7 +132,7 @@ public class DropCodexService
     {
         foreach (var e in entries)
         {
-            if (!string.IsNullOrEmpty(e.Category) && market == null)
+            if (!string.IsNullOrEmpty(e.Category))
                 continue;
             e.Category = InferCategory(e, market);
         }
@@ -264,7 +250,8 @@ public class DropCodexService
 
     public List<DropCodexEntry> Search(string query, int maxResults = 30, string category = "全部")
     {
-        var entries = EnsureIndex().Entries;
+        if (_readyIndex is not { } index) return [];
+        var entries = index.Entries;
         bool filterCat = !string.IsNullOrEmpty(category) && category != "全部";
 
         if (string.IsNullOrWhiteSpace(query))
@@ -298,7 +285,7 @@ public class DropCodexService
 
     private static int ComputeMatchScoreFast(DropCodexEntry e, string qLow, string[] tokens)
     {
-        if (e.NormalizedZh == qLow || e.NormalizedEn == qLow)
+        if (e.NormalizedZh == qLow || e.NormalizedEn == qLow || e.Aliases.Contains(qLow, StringComparer.OrdinalIgnoreCase))
             return 100;
 
         if (e.NormalizedZh.StartsWith(qLow, StringComparison.Ordinal) ||

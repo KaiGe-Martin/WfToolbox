@@ -2,7 +2,7 @@ namespace WfToolbox.App.Services;
 
 internal sealed class WeeklyExchangeLog
 {
-    private enum Vendor { None, Palladino, Teshin, Acrithis, AcrithisHusks, Bird3 }
+    private enum Vendor { None, Palladino, Teshin, Acrithis, AcrithisHusks, Bird3, Catulast }
 
     private const string SetLevel = "RegionMgrImpl::SetLevel ";
     private const string ConnectedTo = "Sys [Info]: ===[ Game successfully connected to: ";
@@ -74,6 +74,7 @@ internal sealed class WeeklyExchangeLog
             CloseVendor();
             _nextVendor = message[ConversationOption.Length..] switch
             {
+                "/Lotus/Language/TauHighMoon/HubDynamicVendorDesc" => Vendor.Catulast,
                 "/Lotus/Language/Syndicates/TeshinHardModeVendor" => Vendor.Teshin,
                 "/Lotus/Language/Duviri/BrowseWares" => Vendor.Acrithis,
                 "/Lotus/Language/Isleweaver/DuviriMurmurPostEventBrowseWares" => Vendor.AcrithisHusks,
@@ -122,8 +123,15 @@ internal sealed class WeeklyExchangeLog
         }
         else if (message.StartsWith(DialogDescription, StringComparison.Ordinal))
         {
+            var description = message[DialogDescription.Length..];
             _awaitingPurchaseResult = _offer != null &&
-                message[DialogDescription.Length..].StartsWith("/Lotus/Language/Menu/PurchaseInProgress,", StringComparison.Ordinal);
+                description.StartsWith("/Lotus/Language/Menu/PurchaseInProgress,", StringComparison.Ordinal);
+            if (_offer == "catulast/aya" && !_awaitingPurchaseResult)
+            {
+                var match = System.Text.RegularExpressions.Regex.Match(description.ToString(),
+                    @"(?:阿耶精华|\bAya)\s*[×xX]\s*(5|10|15)\b|\b(5|10|15)\s*[×xX]\s*(?:阿耶精华|Aya\b)");
+                if (match.Success) _offer += "-" + match.Groups[1].Value + match.Groups[2].Value;
+            }
         }
         else if (message.SequenceEqual(PurchaseDialog + "DBG: HudVis 1") ||
             message.SequenceEqual(PurchaseDialog + "DBG: HudVis 0") ||
@@ -146,6 +154,7 @@ internal sealed class WeeklyExchangeLog
     private static string? MatchOffer(Vendor vendor, ReadOnlySpan<char> item, bool riven) =>
         vendor switch
         {
+            Vendor.Catulast when item.SequenceEqual(StoreItems + "Types/Items/MiscItems/SchismKey") => "catulast/aya",
             Vendor.Palladino when item.SequenceEqual(RivenPack) => "palladino/riven",
             Vendor.Palladino when item.SequenceEqual(Kuva) => "palladino/kuva",
             Vendor.Palladino when item.SequenceEqual(Cipher) => "palladino/cipher",

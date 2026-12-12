@@ -8,6 +8,41 @@ namespace WfToolbox.Tests;
 
 public class BountyWatchTests
 {
+    [Theory]
+    [InlineData(102, "刺杀")]
+    [InlineData(104, "虚空覆涌")]
+    [InlineData(112, "作乱")]
+    [InlineData(120, "黑产")]
+    [InlineData(122, "间谍")]
+    [InlineData(124, "生存")]
+    public void FornaxUsesActualMissionAndNotifiesOnce(int number, string type)
+    {
+        var settings = AppSettings.CreateDefault();
+        settings.BountyWatch.MissionTypes = [type];
+        settings.BountyWatch.Regions = ["TauFornaxSyndicate"];
+        settings.BountyWatch.Tiers = ["1"];
+        using var world = new WorldStateService(settings);
+        var notices = new List<BountyJobItem>();
+        world.WatchedBountySpawned += notices.Add;
+        string Hub(int minutes) => JsonSerializer.Serialize(new
+        {
+            expiry = DateTimeOffset.UtcNow.AddMinutes(minutes).ToUnixTimeMilliseconds(),
+            bounties = new
+            {
+                TauFornaxSyndicate = new[] { new { node = $"TauNode{number}", challenge = "unknown" } },
+                ZarimanSyndicate = new[] { new { node = "SolNode231", challenge = "/Lotus/Types/Challenges/Zariman/ZarimanFindMelicaCacheChallenge" } }
+            }
+        });
+        world.ParseOfficialWorldState("{}", Hub(5));
+        var next = Hub(30);
+        world.ParseOfficialWorldState("{}", next);
+        world.ParseOfficialWorldState("{}", next);
+        var match = Assert.Single(notices);
+        Assert.Equal(type, match.TitleZh);
+        Assert.Equal("附加条件待确认", match.SubDetailZh);
+        Assert.Contains(world.Bounties, b => b.SubDetailZh == "给梅利卡加油打气");
+    }
+
     [Fact]
     public void ZarimanExterminateMatchesOnlyTierFiveAndAlertsOncePerRotation()
     {
@@ -78,7 +113,7 @@ public class BountyWatchTests
     [InlineData("CetusSyndicate", "steel", "歼灭", true)]
     [InlineData("EntratiSyndicate", "3", "挖掘", true)]
     [InlineData("EntratiSyndicate", "3", "刺杀", false)]
-    [InlineData("EntratiSyndicate", "3", "隔离库", true)]
+    [InlineData("EntratiSyndicate", "3", "隔离库", false)]
     [InlineData("EntratiSyndicate", "4", "隔离库", false)]
     public void RuleRequiresAValidMapTierAndMissionType(string map, string tier, string type, bool supported)
     {

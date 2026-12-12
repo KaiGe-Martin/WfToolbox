@@ -254,10 +254,10 @@ public class LocalInventoryAndWhisperTests
 
             // 验证 Braton Prime 已凑齐整套，Ash Prime 差 1 件且开核桃提示命中 Ash Prime Systems
             var bratonSet = Assert.Single(svc.PrimeSets, s => s.EquipmentEn == "Braton Prime");
-            var rewards = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "Braton Prime Blueprint", "Ash Prime Systems" };
+            var rewards = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "Braton Prime Blueprint", "Atlas Prime Systems" };
             Assert.Same(bratonSet, Assert.Single(svc.GetGuideSets(false, false, rewards)));
             Assert.Empty(svc.GetGuideSets(true, false, rewards));
-            Assert.Equal("Ash Prime", Assert.Single(svc.GetGuideSets(true, true, rewards)).EquipmentEn);
+            Assert.Equal("Atlas Prime", Assert.Single(svc.GetGuideSets(true, true, rewards)).EquipmentEn);
             Assert.Equal(1, bratonSet.TradableSetCount);
             Assert.Equal(0, bratonSet.MissingForTradableSet);
 

@@ -25,14 +25,14 @@ public partial class WorldStateService
         Add("SolarisSyndicate", ["narmer"], ["歼灭", "刺杀", "防御", "挖掘"]);
 
         string[] deimosField = ["防御", "刺杀", "挖掘", "资源回收", "净化"];
-        Add("EntratiSyndicate", ["1", "2"], [..deimosField, "隔离库"]);
-        Add("EntratiSyndicate", ["3"], ["防御", "挖掘", "净化", "隔离库"]);
-        Add("EntratiSyndicate", ["4", "5", "steel"], deimosField);
+        Add("EntratiSyndicate", ["1", "2", "4", "5", "steel"], deimosField);
+        Add("EntratiSyndicate", ["3"], ["防御", "挖掘", "净化"]);
 
         Add("ZarimanSyndicate", hubTiers, ["歼灭", "移动防御", "虚空覆涌", "虚空洪流", "虚空决战"]);
         Add("EntratiLabSyndicate", hubTiers, ["歼灭", "生存", "刺杀", "镜像防御", "中断", "元素转换"]);
         Add("HexSyndicate", [..hubTiers, "6"], ["歼灭", "生存", "刺杀", "防御", "传承种收割"]);
         Add("HexSyndicate", ["7"], ["歼灭", "生存", "传承种收割"]);
+        Add("TauFornaxSyndicate", hubTiers, ["刺杀", "虚空覆涌", "作乱", "生存", "间谍", "黑产"]);
         return rules;
     }
 

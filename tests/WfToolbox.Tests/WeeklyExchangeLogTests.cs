@@ -87,6 +87,38 @@ public class WeeklyExchangeLogTests
         CheckKeys(journal, start, "bird3/shard");
     }
 
+    [Fact]
+    public void CatulastNeedsConfirmedPurchasesAndNeverGuessesWhichTierWasBought()
+    {
+        const string vendor = "/Lotus/Language/TauHighMoon/HubDynamicVendorDesc";
+        const string aya = "Types/Items/MiscItems/SchismKey";
+        var start = WeeklyExchanges.WeekStart(DateTime.UtcNow);
+        var journal = new MissionRunJournal();
+        void First(PurchaseFixture log)
+        {
+            log.Open(Teshin);
+            log.Buy(aya);
+            log.Open(vendor);
+            log.Preview(aya);
+            log.Write(Buying);
+            log.Write("Script [Info]: Dialog.lua: Dialog::SendResult(No)");
+            log.Write(Celebrating);
+            log.Preview(aya);
+            log.Write("Script [Info]: Dialog.lua: Dialog::CreateOkCancel(description=阿耶精华 ×10, title=)");
+            log.Write(Buying);
+            log.Write(Celebrating);
+            log.Buy(aya);
+        }
+        FeedLog(journal, start, false, First);
+        FeedLog(journal, start, true, First);
+        CheckKeys(journal, start, "catulast/aya-10");
+        journal.ExchangeKeys("Local", start, out int count);
+        Assert.Equal(2, count);
+        FeedLog(journal, start.AddMinutes(1), false, log => { log.Open(vendor); log.Buy(aya); });
+        CheckKeys(journal, start, "catulast/aya-5", "catulast/aya-10", "catulast/aya-15");
+        CheckKeys(journal, start.AddDays(7));
+    }
+
     private static void BuyCheckedItems(PurchaseFixture fixture)
     {
         fixture.OpenPalladino();

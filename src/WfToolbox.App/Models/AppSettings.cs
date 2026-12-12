@@ -213,40 +213,78 @@ public static class AppPaths
         Converters = { new JsonStringEnumConverter() }
     };
 
+    private static readonly object SettingsLock = new();
+
     public static AppSettings LoadSettings()
     {
         Directory.CreateDirectory(ConfigDir);
         Directory.CreateDirectory(HudTemplatesDir);
-        if (File.Exists(SettingsFile))
-        {
-            try
-            {
-                var json = File.ReadAllText(SettingsFile);
-                var loaded = JsonSerializer.Deserialize<AppSettings>(json, JsonOpts);
-                if (loaded != null && loaded.MacroProfiles.Count > 0)
-                {
-                    // 强制升级旧版默认 F1 快捷键至新版 Ctrl+Alt+Q
-                    if (loaded.ScreenOcrHotkey == "F1" || string.IsNullOrWhiteSpace(loaded.ScreenOcrHotkey))
-                        loaded.ScreenOcrHotkey = "Ctrl+Alt+Q";
-                    if (string.IsNullOrWhiteSpace(loaded.DropSearchHotkey))
-                        loaded.DropSearchHotkey = "Ctrl+Alt+G";
-                    if (loaded.AutoInventorySyncMinutes <= 0)
-                        loaded.AutoInventorySyncMinutes = 30;
-                    loaded.FissureWatch.WatchedModes ??= new List<string> { "钢铁" };
-                    return loaded;
-                }
-            }
-            catch { }
-        }
-        var def = AppSettings.CreateDefault();
-        SaveSettings(def);
-        return def;
+        var settings = LoadSettings(SettingsFile, out var notice);
+        if (notice != null) System.Windows.MessageBox.Show(notice, "WfToolbox · 配置恢复");
+        return settings;
     }
 
-    public static void SaveSettings(AppSettings settings)
+    internal static AppSettings LoadSettings(string path, out string? notice)
     {
-        Directory.CreateDirectory(ConfigDir);
-        var json = JsonSerializer.Serialize(settings, JsonOpts);
-        File.WriteAllText(SettingsFile, json);
+        notice = null;
+        foreach (var candidate in new[] { path, path + ".bak" })
+        {
+            if (!File.Exists(candidate)) continue;
+            try
+            {
+                var loaded = JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(candidate), JsonOpts)
+                    ?? throw new JsonException();
+                loaded.MacroProfiles ??= [];
+                loaded.WeeklyExchanges ??= [];
+                loaded.FissureWatch ??= new();
+                loaded.FissureWatch.WatchedModes ??= ["钢铁"];
+                if (loaded.ScreenOcrHotkey == "F1" || string.IsNullOrWhiteSpace(loaded.ScreenOcrHotkey))
+                    loaded.ScreenOcrHotkey = "Ctrl+Alt+Q";
+                if (string.IsNullOrWhiteSpace(loaded.DropSearchHotkey))
+                    loaded.DropSearchHotkey = "Ctrl+Alt+G";
+                if (loaded.AutoInventorySyncMinutes <= 0) loaded.AutoInventorySyncMinutes = 30;
+
+                foreach (string old in loaded.WeeklyExchanges.Where(k => k.EndsWith("/catulast/aya", StringComparison.Ordinal)).ToArray())
+                {
+                    loaded.WeeklyExchanges.Remove(old);
+                    foreach (int amount in new[] { 5, 10, 15 })
+                        if (!loaded.WeeklyExchanges.Contains($"{old}-{amount}")) loaded.WeeklyExchanges.Add($"{old}-{amount}");
+                }
+                if (candidate != path)
+                {
+                    SaveSettings(loaded, path);
+                    notice += "已从上一份备份恢复配置。";
+                }
+                return loaded;
+            }
+            catch (JsonException)
+            {
+                var damaged = candidate + ".corrupt-" + Guid.NewGuid().ToString("N");
+                File.Move(candidate, damaged);
+                notice += $"无法解析配置，原文件已保存在 {damaged}。\n";
+            }
+        }
+        if (notice != null) notice += "没有可用备份，已载入默认配置。";
+        var defaults = AppSettings.CreateDefault();
+        SaveSettings(defaults, path);
+        return defaults;
+    }
+
+    public static void SaveSettings(AppSettings settings) => SaveSettings(settings, SettingsFile);
+
+    internal static void SaveSettings(AppSettings settings, string path)
+    {
+        lock (SettingsLock)
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            string temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+            try
+            {
+                File.WriteAllText(temp, JsonSerializer.Serialize(settings, JsonOpts));
+                if (File.Exists(path)) File.Replace(temp, path, path + ".bak");
+                else File.Move(temp, path);
+            }
+            finally { File.Delete(temp); }
+        }
     }
 }

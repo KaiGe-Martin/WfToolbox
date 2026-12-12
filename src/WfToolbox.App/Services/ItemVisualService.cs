@@ -31,7 +31,10 @@ public sealed class ItemVisualService
     private readonly string _codexDir;
     private readonly ConcurrentDictionary<string, WfmVisualMeta> _metaBySlug = new(StringComparer.OrdinalIgnoreCase);
     private readonly ConcurrentDictionary<string, ImageSource> _memImages = new(StringComparer.OrdinalIgnoreCase);
+    private const int ImageLimit = 512;
+    private readonly Queue<string> _imageOrder = new();
     private readonly SemaphoreSlim _downloadGate = new(4, 4);
+    private readonly SemaphoreSlim _decodeGate = new(4, 4);
     private readonly Dictionary<string, Task<ImageSource?>> _loading = new(StringComparer.OrdinalIgnoreCase);
     private int _indexLoadedFlag;
 
@@ -68,8 +71,7 @@ public sealed class ItemVisualService
                 if (RemoteCodexUrls.TryGetValue(relicFile, out var dePath))
                 {
                     var localFile = Path.Combine(_codexDir, relicFile);
-                    if (!File.Exists(localFile))
-                        _ = await ReadRemoteImageAsync("codex:" + relicFile, localFile, "https://content.warframe.com/PublicExport" + dePath);
+                    _ = await ReadRemoteImageAsync("codex:" + relicFile, localFile, "https://content.warframe.com/PublicExport" + dePath);
                 }
             }
 
@@ -220,8 +222,8 @@ public sealed class ItemVisualService
                 return cachedCodex;
 
             var localFile = Path.Combine(_codexDir, file);
-            if (File.Exists(localFile) && TryLoadBitmapFromDisk(localFile) is { } diskCodex)
-                return _memImages[cacheKey] = diskCodex;
+            if (onLoadedAsync == null && File.Exists(localFile) && TryLoadBitmapFromDisk(localFile) is { } diskCodex)
+                return RememberImage(cacheKey, diskCodex);
 
             _ = DeliverRemoteUrlAsync(cacheKey, localFile, "https://content.warframe.com/PublicExport" + dePath, onLoadedAsync);
 
@@ -241,9 +243,22 @@ public sealed class ItemVisualService
                 _ = DeliverRemoteUrlAsync(slug, localFile, url, onLoadedAsync);
             }
             else if (File.Exists(localFile) && TryLoadBitmapFromDisk(localFile) is { } disk)
-                return _memImages[slug] = disk;
+                return RememberImage(slug, disk);
         }
         return GetFallbackIcon(fallbackHint);
+    }
+
+    internal ImageSource RememberImage(string key, ImageSource image)
+    {
+        lock (_imageOrder)
+        {
+            if (_memImages.TryAdd(key, image))
+            {
+                _imageOrder.Enqueue(key);
+                if (_imageOrder.Count > ImageLimit) _memImages.TryRemove(_imageOrder.Dequeue(), out _);
+            }
+            return _memImages[key];
+        }
     }
 
     // 卡片请求来自 UI 线程，共享同一物品的在途读取；磁盘、下载和解码均在后台完成。
@@ -263,9 +278,12 @@ public sealed class ItemVisualService
 
     private async Task<ImageSource?> ReadRemoteImageAsync(string cacheKey, string localFile, string? remoteUrl)
     {
-        await _downloadGate.WaitAsync();
+        // 缓存读盘与下载分别限流，慢网络不会阻塞本地已有的图标。
+        var gate = File.Exists(localFile) ? _decodeGate : _downloadGate;
+        await gate.WaitAsync();
         try
         {
+            if (_memImages.TryGetValue(cacheKey, out var cached)) return cached;
             if (!File.Exists(localFile))
             {
                 if (string.IsNullOrEmpty(remoteUrl)) return null;
@@ -285,11 +303,10 @@ public sealed class ItemVisualService
                 }
             }
             var image = TryLoadBitmapFromDisk(localFile);
-            if (image != null) _memImages[cacheKey] = image;
-            return image;
+            return image == null ? null : RememberImage(cacheKey, image);
         }
         catch { return null; }
-        finally { _downloadGate.Release(); }
+        finally { gate.Release(); }
     }
 
     private static readonly Lazy<Dictionary<string,string>> ProfileGlyphs = new(() =>

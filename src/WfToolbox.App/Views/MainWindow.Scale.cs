@@ -14,6 +14,11 @@ public partial class MainWindow
 
     private void InitializeMainWindowScale()
     {
+        // 虚拟卡片中新建的 Image 也会冒泡 DpiChanged，不能因此释放滚动视口缓存。
+        DpiChanged += (_, e) =>
+        {
+            if (ReferenceEquals(e.OriginalSource, this)) SmoothScrollBehavior.ResetViewportScale();
+        };
         _unscaledMainMinimum = new Size(MinWidth, MinHeight);
         MainWindowScaleSlider.Value = NormalizeMainWindowScale(_settings.MainWindowScalePercent);
         ApplyMainWindowScale((int)MainWindowScaleSlider.Value);
@@ -45,6 +50,7 @@ public partial class MainWindow
         double previous = MainContentScale.ScaleX;
         double scale = percent / 100.0;
         if (scale == previous) return;
+        SmoothScrollBehavior.ResetViewportScale();
 
         // Keep the workspace measured in the same units as before zooming.
         bool arranged = MainContentViewport.ActualWidth > 0 && MainContentViewport.ActualHeight > 0;

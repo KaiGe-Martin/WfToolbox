@@ -23,6 +23,8 @@ public sealed record StandingSnapshot(DateTime ReadUtc, Dictionary<string, Stand
         new("ZarimanSyndicate", "坚守者", "DailyAffiliationZariman"),
         new("LibrarySyndicate", "中枢 Simaris", "DailyAffiliationLibrary", null),
         new("HexSyndicate", "六人组", "DailyAffiliationHex"),
+        new("TauFornaxSyndicate", "熔城（TAU）", "DailyAffiliationTaufornax"),
+        new("HighMoonSyndicate", "佩里塔（TAU）", "DailyAffiliationGlaive"),
         new("KahlSyndicate", "卡尔驻军 · 切片哥", null)
     ];
 

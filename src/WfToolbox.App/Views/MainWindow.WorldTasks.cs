@@ -169,7 +169,8 @@ public partial class MainWindow
         var player = _logWatcher.PlayerName;
         var kahl = _inventory.Standing?.KahlWeek(WorldStateService.WeeklyReset(now));
         var standing = exchanges ? null : BuildStandingSection(now);
-        var loggedExchanges = exchanges ? _logWatcher.TaskJournal?.ExchangeKeys(player, now) : null;
+        int ayaCount = 0;
+        var loggedExchanges = exchanges ? _logWatcher.TaskJournal?.ExchangeKeys(player, now, out ayaCount) : null;
         (string Text, bool Manual, bool Done) Status(TaskLine task)
         {
             if (task.Mode == "exchange")
@@ -189,7 +190,7 @@ public partial class MainWindow
         List<TaskSection> sections;
         if (exchanges)
         {
-            var currentWeek = WeeklyExchanges.ForWeek(now);
+            var currentWeek = WeeklyExchanges.ForWeek(now, ayaCount);
             _exchangeResetAt = currentWeek.Rows[0].End;
             sections = [currentWeek];
         }

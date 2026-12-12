@@ -43,7 +43,9 @@ public sealed class VirtualizingTilePanel : VirtualizingPanel, IScrollInfo
         set => SetValue(EstimatedRowHeightProperty, value);
     }
 
-    private readonly Dictionary<int, double> _measuredRowHeights = new();
+    private double[] _rowHeights = [];
+    private double[] _rowTops = [0];
+    private double _lastEstimate;
     private Size _extent;
     private Size _viewport;
     private Point _offset;
@@ -72,7 +74,7 @@ public sealed class VirtualizingTilePanel : VirtualizingPanel, IScrollInfo
     protected override void OnItemsChanged(object sender, ItemsChangedEventArgs args)
     {
         base.OnItemsChanged(sender, args);
-        _measuredRowHeights.Clear();
+        _rowHeights = [];
         if (args.Action == System.Collections.Specialized.NotifyCollectionChangedAction.Reset)
         {
             _offset.Y = 0;
@@ -80,23 +82,11 @@ public sealed class VirtualizingTilePanel : VirtualizingPanel, IScrollInfo
         }
     }
 
-    private double GetRowHeight(int row) =>
-        _measuredRowHeights.TryGetValue(row, out double h) ? h : Math.Max(48.0, EstimatedRowHeight);
-
-    private double GetRowTop(int targetRow)
+    // 行顶前缀和只从第一个高度发生变化的行开始更新，末项即总高度。
+    private void UpdateRowTops(int first)
     {
-        double y = 0;
-        for (int r = 0; r < targetRow; r++)
-            y += GetRowHeight(r);
-        return y;
-    }
-
-    private double ComputeTotalHeight(int totalRows)
-    {
-        double h = 0;
-        for (int r = 0; r < totalRows; r++)
-            h += GetRowHeight(r);
-        return h;
+        for (int r = first; r < _rowHeights.Length; r++)
+            _rowTops[r + 1] = _rowTops[r] + _rowHeights[r];
     }
 
     protected override Size MeasureOverride(Size availableSize)
@@ -108,14 +98,19 @@ public sealed class VirtualizingTilePanel : VirtualizingPanel, IScrollInfo
         double width = double.IsInfinity(availableSize.Width) ? Math.Max(320, _viewport.Width) : availableSize.Width;
         int cols = ResolveEffectiveColumns(width);
 
-        if (cols != _lastEffectiveCols || Math.Abs(width - _lastViewportWidth) > 1.5)
+        int totalRows = (itemCount + cols - 1) / cols;
+        double estimate = Math.Max(48.0, EstimatedRowHeight);
+        if (cols != _lastEffectiveCols || width != _lastViewportWidth ||
+            estimate != _lastEstimate || totalRows != _rowHeights.Length)
         {
-            _measuredRowHeights.Clear();
+            _rowHeights = new double[totalRows];
+            Array.Fill(_rowHeights, estimate);
+            _rowTops = new double[totalRows + 1];
+            UpdateRowTops(0);
+            _lastEstimate = estimate;
             _lastEffectiveCols = cols;
             _lastViewportWidth = width;
         }
-
-        int totalRows = itemCount == 0 ? 0 : (itemCount + cols - 1) / cols;
         double cellWidth = Math.Max(40, width / cols);
 
         if (itemCount == 0)
@@ -131,37 +126,11 @@ public sealed class VirtualizingTilePanel : VirtualizingPanel, IScrollInfo
         if (boundedViewport)
         {
             // 根据当前滚动偏移定位可见起止行（上下各多预热 1 行缓冲防闪烁）
-            double prelimExtent = ComputeTotalHeight(totalRows);
-            if (_offset.Y + availableSize.Height > prelimExtent)
-                _offset.Y = Math.Max(0, prelimExtent - availableSize.Height);
-
-            double accum = 0;
-            firstRow = 0;
-            for (int r = 0; r < totalRows; r++)
-            {
-                double rh = GetRowHeight(r);
-                if (accum + rh >= _offset.Y)
-                {
-                    firstRow = Math.Max(0, r - 1);
-                    break;
-                }
-                accum += rh;
-                firstRow = r;
-            }
-
-            double bottomTarget = _offset.Y + availableSize.Height;
-            accum = GetRowTop(firstRow);
-            lastRow = firstRow;
-            for (int r = firstRow; r < totalRows; r++)
-            {
-                lastRow = r;
-                accum += GetRowHeight(r);
-                if (accum >= bottomTarget)
-                {
-                    lastRow = Math.Min(totalRows - 1, r + 1);
-                    break;
-                }
-            }
+            _offset.Y = Math.Min(_offset.Y, Math.Max(0, _rowTops[^1] - availableSize.Height));
+            int start = Array.BinarySearch(_rowTops, _offset.Y);
+            int end = Array.BinarySearch(_rowTops, _offset.Y + availableSize.Height);
+            firstRow = Math.Max(0, (start < 0 ? ~start : start) - 2);
+            lastRow = Math.Min(totalRows - 1, end < 0 ? ~end : end);
         }
 
         int firstItemIndex = firstRow * cols;
@@ -171,7 +140,7 @@ public sealed class VirtualizingTilePanel : VirtualizingPanel, IScrollInfo
         var children = InternalChildren;
         if (ItemContainerGenerator is not { } generator)
         {
-            double fallbackHeight = ComputeTotalHeight(totalRows);
+            double fallbackHeight = _rowTops[^1];
             Size fallbackViewport = new(width, boundedViewport ? availableSize.Height : fallbackHeight);
             UpdateScrollInfo(fallbackViewport, new Size(width, fallbackHeight));
             return fallbackViewport;
@@ -218,6 +187,7 @@ public sealed class VirtualizingTilePanel : VirtualizingPanel, IScrollInfo
         }
 
         // 统计已实现行的精确最大高度
+        int firstChanged = totalRows;
         for (int r = firstRow; r <= lastRow; r++)
         {
             double maxH = 0;
@@ -229,11 +199,15 @@ public sealed class VirtualizingTilePanel : VirtualizingPanel, IScrollInfo
                 if (pos.Offset == 0 && pos.Index >= 0 && pos.Index < InternalChildren.Count)
                     maxH = Math.Max(maxH, InternalChildren[pos.Index].DesiredSize.Height);
             }
-            if (maxH > 0)
-                _measuredRowHeights[r] = maxH;
+            if (maxH > 0 && _rowHeights[r] != maxH)
+            {
+                _rowHeights[r] = maxH;
+                firstChanged = Math.Min(firstChanged, r);
+            }
         }
 
-        double totalHeight = ComputeTotalHeight(totalRows);
+        UpdateRowTops(firstChanged);
+        double totalHeight = _rowTops[^1];
         Size viewport = new(width, boundedViewport ? availableSize.Height : totalHeight);
         Size extent = new(width, totalHeight);
         UpdateScrollInfo(viewport, extent);
@@ -249,7 +223,7 @@ public sealed class VirtualizingTilePanel : VirtualizingPanel, IScrollInfo
         if (itemCount == 0 || children.Count == 0 || ItemContainerGenerator is not { } generator)
             return finalSize;
 
-        int cols = ResolveEffectiveColumns(finalSize.Width);
+        int cols = _lastEffectiveCols;
         double cellWidth = Math.Max(40, finalSize.Width / cols);
         bool scrolled = ScrollOwner != null;
         double yShift = scrolled ? _offset.Y : 0;
@@ -262,8 +236,8 @@ public sealed class VirtualizingTilePanel : VirtualizingPanel, IScrollInfo
 
             int row = itemIndex / cols;
             int col = itemIndex % cols;
-            double top = GetRowTop(row) - yShift;
-            double rowHeight = GetRowHeight(row);
+            double top = _rowTops[row] - yShift;
+            double rowHeight = _rowHeights[row];
             child.Arrange(new Rect(col * cellWidth, top, cellWidth, rowHeight));
         }
 

@@ -31,6 +31,7 @@ public partial class QuickDropSearchWindow : Window
         InitializeComponent();
         _settings = settings;
         _codex = codex;
+        _codex.Ready += () => Dispatcher.InvokeAsync(RefreshQuery);
         Article.AttachServices(market, inventory, visuals, onTrade == null ? null : item =>
         {
             Hide();
@@ -93,6 +94,13 @@ public partial class QuickDropSearchWindow : Window
             return;
         }
 
+        if (!_codex.IsLoaded)
+        {
+            CandidatesList.Visibility = Visibility.Collapsed;
+            ResultPanel.Visibility = Visibility.Visible;
+            Article.ShowMessage("正在加载离线百科，完成后将自动查询。");
+            return;
+        }
         var hits = _codex.Search(q, 18);
         if (hits.Count == 0)
         {

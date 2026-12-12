@@ -33,12 +33,12 @@
 ## 安装与使用
 
 1. 前往 **[在线新手引导页](https://kaige-martin.github.io/WfToolbox/)** 或本仓库右侧 **[Releases](../../releases)** 页面，按需选择以下任一版本下载（**普通玩家无需安装 .NET SDK**）：
-   - **`WfToolbox_v0.9.6_win-x64_standalone.zip`（推荐 · 绿色独立版，约 91 MB）**：已内置 `.NET 8.0` 运行库，解压即用、零环境依赖。
-     - GitHub 直链：[点击下载](https://github.com/KaiGe-Martin/WfToolbox/releases/download/v0.9.6/WfToolbox_v0.9.6_win-x64_standalone.zip)
-     - 国内高速加速（`ghfast.top`）：[点击下载](https://ghfast.top/https://github.com/KaiGe-Martin/WfToolbox/releases/download/v0.9.6/WfToolbox_v0.9.6_win-x64_standalone.zip)
-   - **`WfToolbox_v0.9.6.zip`（轻量版，约 17 MB）**：体积更小，需本机已安装微软官方 [.NET 8.0 Desktop Runtime (x64)](https://dotnet.microsoft.com/download/dotnet/8.0)。
-     - GitHub 直链：[点击下载](https://github.com/KaiGe-Martin/WfToolbox/releases/download/v0.9.6/WfToolbox_v0.9.6.zip)
-     - 国内高速加速（`ghfast.top`）：[点击下载](https://ghfast.top/https://github.com/KaiGe-Martin/WfToolbox/releases/download/v0.9.6/WfToolbox_v0.9.6.zip)
+   - **`WfToolbox_v0.9.7_win-x64_standalone.zip`（推荐 · 绿色独立版，约 90 MB）**：已内置 `.NET 8.0` 运行库，解压即用、零环境依赖。
+     - GitHub 直链：[点击下载](https://github.com/KaiGe-Martin/WfToolbox/releases/download/v0.9.7/WfToolbox_v0.9.7_win-x64_standalone.zip)
+     - 国内高速加速（`ghfast.top`）：[点击下载](https://ghfast.top/https://github.com/KaiGe-Martin/WfToolbox/releases/download/v0.9.7/WfToolbox_v0.9.7_win-x64_standalone.zip)
+   - **`WfToolbox_v0.9.7.zip`（轻量版，约 17 MB）**：体积更小，需本机已安装微软官方 [.NET 8.0 Desktop Runtime (x64)](https://dotnet.microsoft.com/download/dotnet/8.0)。
+     - GitHub 直链：[点击下载](https://github.com/KaiGe-Martin/WfToolbox/releases/download/v0.9.7/WfToolbox_v0.9.7.zip)
+     - 国内高速加速（`ghfast.top`）：[点击下载](https://ghfast.top/https://github.com/KaiGe-Martin/WfToolbox/releases/download/v0.9.7/WfToolbox_v0.9.7.zip)
 2. 解压到任意目录，直接双击根目录下的 **`WfToolbox.exe`** 即可启动（绿色便携，配置与缓存均独立保存在同目录 `config/` 文件夹内）。
 3. **首次启动自动缓存说明**：
    - 首次启动时，程序会在后台自动下载并缓存离线高精度 OCR 模型（约 30 MB，优先直连国内 ModelScope 源，自动回退 HuggingFace 源）；下载期间自动无缝使用系统内置 Windows OCR。

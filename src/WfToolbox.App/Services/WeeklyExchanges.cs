@@ -16,7 +16,7 @@ internal static class WeeklyExchanges
 
     internal static DateTime WeekStart(DateTime utc) => utc.Date.AddDays(-((int)utc.DayOfWeek + 6) % 7);
 
-    public static TaskSection ForWeek(DateTime utcNow)
+    public static TaskSection ForWeek(DateTime utcNow, int ayaCount = 0)
     {
         var start = WeekStart(utcNow);
         int week = (int)((start-RotationAnchor).TotalDays/7);
@@ -26,6 +26,9 @@ internal static class WeeklyExchanges
         var acrithis = (Vendor: "言录使", Location: "居住舱");
         TaskLine Item((string Vendor, string Location) seller, string id, string title, string details) =>
             new WeeklyExchangeLine(title, details, seller.Vendor, seller.Location, start, $"{start:yyyy-MM-dd}/{id}");
+        TaskLine Aya(int amount) => Item(("卡图拉斯特", "佩里塔 · 播世绿洲"), $"catulast/aya-{amount}",
+            $"阿耶精华 ×{amount}", $"{15 * amount} 提纯拉沙利 · " +
+            (ayaCount == 0 ? "每周限兑 1 次" : $"本周日志共 {ayaCount}/3 笔"));
         return new("每周物品兑换",
         [
             Item(teshin, "teshin/rotation", weeklyItem, $"每周轮换 · {cost} 钢铁精华"),
@@ -39,7 +42,8 @@ internal static class WeeklyExchanges
             Item(acrithis, "acrithis/forma", "Forma 蓝图", "本周轮到时 · 10 苦栓"),
             Item(acrithis, "acrithis/kuva", "10,000 赤毒", "本周轮到时 · 10 苦栓"),
             Item(acrithis, "acrithis/husks-kuva", "14,000 赤毒", "每周最多 3 份 · 25 急行蛛外壳 / 份"),
-            Item(("鸟三", "解剖圣所"), "bird3/shard", "执刑官源力石", "每周 1 颗 · 30,000 卡维亚声望")
+            Item(("鸟三", "解剖圣所"), "bird3/shard", "执刑官源力石", "每周 1 颗 · 30,000 卡维亚声望"),
+            Aya(5), Aya(10), Aya(15)
         ]);
     }
 }
