@@ -155,7 +155,7 @@ public class RelicOverlayService
 
     internal void PreparePreview() => _overlayWindow.PreparePreview(BuildOverlayCards(PreviewRewards));
 
-    private sealed record RewardQuote(MarketItemEntry Item, MarketPriceResult? Price, bool Vaulted, bool Mastered,
+    internal sealed record RewardQuote(MarketItemEntry Item, MarketPriceResult? Price, bool Vaulted, bool Mastered,
         OverlayInventoryHint? Stock, bool PricePending = false);
 
     private static readonly RewardQuote[] PreviewRewards =
@@ -273,9 +273,9 @@ public class RelicOverlayService
         });
     }
 
-    private static List<RelicOverlayCardVm> BuildOverlayCards(IReadOnlyList<RewardQuote?> results, bool allowRecommendations = true)
+    internal static List<RelicOverlayCardVm> BuildOverlayCards(IReadOnlyList<RewardQuote?> results, bool allowRecommendations = true, bool gridQuote = false)
     {
-        bool allPriced = allowRecommendations && results.All(r => r == null || r.Price != null);
+        bool allPriced = !gridQuote && allowRecommendations && results.All(r => r == null || r.Price != null);
         int maxPlat = results.Max(r => r?.Price?.LowestPlatinum ?? 0);
         int maxDucats = results.Max(r => r?.Item.Ducats ?? 0);
         var cards = new List<RelicOverlayCardVm>();
@@ -297,7 +297,14 @@ public class RelicOverlayService
                 : (urgentSet ? invHint!.UrgentSetHint! : (isBestDucat ? "最高杜卡德推荐" : "候选奖励"));
             string borderHex = isBestPlat ? "#EF4444" : (urgentSet ? "#10B981" : (isBestDucat ? "#E5B85C" : "#2D3B52"));
             string badgeHex = isBestPlat ? "#F87171" : (urgentSet ? "#34D399" : (isBestDucat ? "#FBBF24" : "#94A3B8"));
-            double? ratio = plat > 0 ? Math.Round((double)it.Ducats / plat, 1) : null;
+            double? ratio = plat > 0 && (!gridQuote || it.Ducats > 0) ? Math.Round((double)it.Ducats / plat, 1) : null;
+
+            if (gridQuote)
+            {
+                badge = "市场参考价";
+                borderHex = "#5A98B7";
+                badgeHex = "#7DD3FC";
+            }
 
             string ownedText = invHint == null
                 ? "待同步"
@@ -310,12 +317,16 @@ public class RelicOverlayService
 
             cards.Add(new RelicOverlayCardVm
             {
+                IsGridQuote = gridQuote,
+                ShowPartStatus = !gridQuote || it.IsDucatPrimeEquipmentPart,
                 PartNameZh = it.NameZh,
                 PlatinumText = plat > 0 ? $"{plat} p" : pricePending ? "查价中" : "暂无报价",
                 PlatinumIconVisibility = plat > 0 ? Visibility.Visible : Visibility.Collapsed,
                 DucatBadgeVisibility = isBestDucat && !urgentSet ? Visibility.Visible : Visibility.Collapsed,
-                NoQuoteText = pricePending ? "正在查询市场价格" : "暂无市场报价",
-                DucatsText = $"{it.Ducats}",
+                NoQuoteText = pricePending ? "正在查询市场价格" :
+                    gridQuote && pr == null ? "查询失败" :
+                    gridQuote && plat > 0 ? $"均价 {pr!.Top5AvgPlatinum:0.#}p" : "暂无市场报价",
+                DucatsText = gridQuote && it.Ducats == 0 ? "—" : $"{it.Ducats}",
                 OwnedStockText = ownedText,
                 OwnedStockColorHex = ownedColor,
                 Ratio = ratio,

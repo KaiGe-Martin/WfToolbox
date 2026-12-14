@@ -200,6 +200,7 @@ public partial class MainWindow : Window
         _mastery.Updated += () => Dispatcher.InvokeAsync(() => { InvalidateMasteryPage(); RefreshStandingViews(); });
         _inventory.Updated += () => Dispatcher.InvokeAsync(() =>
         {
+            InvalidateTaskPages(); // 库存仍提供卡尔每周任务进度。
             RefreshStandingViews();
             if (Page2.IsVisible && DropArticle.Current is { } cur)
                 DropArticle.ShowEntry(cur, _dropCodex);
@@ -289,7 +290,6 @@ public partial class MainWindow : Window
         }
         else
         {
-            if (_activeTabIndex == 3) _homeTasksDirty = true;
             if (_activeTabIndex < pages.Length && pages[_activeTabIndex] is { } prevPage)
                 prevPage.Visibility = Visibility.Collapsed;
             if (_activeTabIndex < btns.Length && btns[_activeTabIndex] is { } prevBtn)
@@ -641,6 +641,7 @@ public partial class MainWindow : Window
     private void OnSecondTick()
     {
         var now=DateTime.UtcNow;
+        _mastery.CheckAutoRefresh(now);
         if (now >= _standingResetAt)
         {
             _standingResetAt = now.Date.AddDays(1);

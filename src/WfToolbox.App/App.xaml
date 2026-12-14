@@ -7,6 +7,7 @@
             <ResourceDictionary.MergedDictionaries>
                 <ResourceDictionary Source="Views/Theme.xaml"/>
                 <ResourceDictionary Source="Views/GameIcons.xaml"/>
+                <ResourceDictionary Source="Views/RewardQuoteCard.xaml"/>
             </ResourceDictionary.MergedDictionaries>
         </ResourceDictionary>
     </Application.Resources>

@@ -56,7 +56,8 @@ public class DropCodexService
     private sealed record CodexIndex(
         List<DropCodexEntry> Entries,
         Dictionary<string, DropCodexEntry> ByNameEn,
-        Dictionary<string, DropCodexEntry> ByNameZh);
+        Dictionary<string, DropCodexEntry> ByNameZh,
+        Dictionary<string, DropCodexEntry?> Blueprints);
 
     public bool IsLoaded => _readyIndex != null;
 
@@ -90,6 +91,64 @@ public class DropCodexService
         var key = name.Trim();
         return idx.ByNameEn.GetValueOrDefault(key) ?? idx.ByNameZh.GetValueOrDefault(key);
     }
+
+    internal DropCodexEntry? FindScreenEntry(IReadOnlyList<string> lines)
+    {
+        // 先核对完整名称，避免数量、空格或换行让资源落到模糊匹配的蓝图上。
+        for (int i = 0; i < lines.Count; i++)
+        {
+            var text = lines[i].Trim();
+            for (int j = i; j <= Math.Min(i + 1, lines.Count - 1); j++)
+            {
+                if (j != i) text += " " + lines[j].Trim();
+                var name = Regex.Replace(text, @"^[xX×]?\s*\d[\d,，]*\s*[xX×]?\s*|\s*[xX×]?\s*\d[\d,，]*(?:\s*/\s*\d[\d,，]*)?$", "").Trim();
+                var entry = FindExact(name) ?? FindExact(Regex.Replace(name, @"\s+", ""));
+                if (entry is { Category: "资源与杂项", Sources.Count: > 0 }) return entry;
+                if (name.EndsWith("蓝图", StringComparison.Ordinal) && entry is { Sources.Count: > 0 }) return entry;
+                if (j == i && FindExact(text) is { Sources.Count: > 0 } exact) return exact;
+            }
+        }
+        return lines.SelectMany(line => Search(line.Trim(), 3)).FirstOrDefault(e => e.Sources.Count > 0);
+    }
+
+    internal DropCodexEntry? FindMarketItem(MarketItemEntry item, MarketService market)
+    {
+        var exact = FindExact(item.NameEn) ?? FindExact(item.NameZh);
+        const string suffix = " Blueprint";
+        if (exact != null || !item.IsDucatPrimeEquipmentPart || !item.NameEn.EndsWith(suffix, StringComparison.OrdinalIgnoreCase))
+            return exact;
+
+        // 部分遗物掉落表省略了蓝图后缀，只接受能反查回同一市场物品的名称。
+        var part = item.NameEn[..^suffix.Length];
+        return market.ResolvePartItem(part)?.Slug == item.Slug ? FindExact(part) : null;
+    }
+
+    // 只拼同一列相邻的两行，完整蓝图名优先于第一行的成品名。
+    internal List<DropCodexEntry> FindScreenBlueprints(IReadOnlyList<OcrLineItem> lines)
+    {
+        var hits = new List<DropCodexEntry>();
+        if (_readyIndex is not { } index) return hits;
+        foreach (var line in lines.OrderBy(l => l.Bounds.Left))
+        {
+            var r = line.Bounds;
+            var name = BlueprintKey(line.Text);
+            if (!index.Blueprints.TryGetValue(name, out var hit))
+            {
+                foreach (var other in lines)
+                {
+                    var b = other.Bounds;
+                    int h = Math.Max(r.Height, b.Height);
+                    if (b.Top - r.Top < h * .4 || b.Top - r.Top > h * 1.5 ||
+                        Math.Abs(r.Left + r.Width / 2 - b.Left - b.Width / 2) > h) continue;
+                    if (index.Blueprints.TryGetValue(name + BlueprintKey(other.Text), out hit)) break;
+                }
+            }
+            if (hit != null && !hits.Contains(hit)) hits.Add(hit);
+        }
+        return hits;
+    }
+
+    private static string BlueprintKey(string name) => string.Concat(name.Where(c => !char.IsWhiteSpace(c)));
 
     private static CodexIndex BuildIndex(MarketService? market)
     {
@@ -125,7 +184,17 @@ public class DropCodexService
                 byZh.TryAdd(entry.NameZh, entry);
         }
 
-        return new CodexIndex(entries, byEn, byZh);
+        var blueprints = new Dictionary<string, DropCodexEntry?>(StringComparer.OrdinalIgnoreCase);
+        foreach (var entry in entries.Where(e => e.NameEn.EndsWith(" Blueprint", StringComparison.OrdinalIgnoreCase)))
+        {
+            foreach (var name in new[] { entry.NameZh, entry.NameEn })
+            {
+                var key = BlueprintKey(name);
+                if (key.Length > 0 && !blueprints.TryAdd(key, entry) && blueprints[key] != entry)
+                    blueprints[key] = null;
+            }
+        }
+        return new CodexIndex(entries, byEn, byZh, blueprints);
     }
 
     private static void ApplyCategories(List<DropCodexEntry> entries, MarketService? market)

@@ -19,7 +19,7 @@
 - **紫卡评级与洗卡浮层**
   - 支持游戏内洗卡页自动识别与单卡/双卡对比浮层，也支持软件内手动录入或 `Ctrl+V` 贴图评级，提供倾向区间评分、毕业词条参考与在线拍卖查价。
 - **精通助手、个人库存与我的遗物**
-  - 对接官方公开个人档案追踪全装备精通进度，并提供部件缺口分析与 Prime 凑套计算。
+  - 对接官方公开个人档案追踪全装备精通进度，并提供部件缺口分析与 Prime 凑套计算。有有效 GID 时启动约 10 秒后静默同步，此后仅在游戏位于前台时每 30 分钟更新，遇到缓存或限流会延后。
   - 完整遗物出库/重生图鉴与掉落节点速查。
 - **百科出处速查（`Ctrl+Alt+G`）**
   - 离线收录全量星图、MOD、赋能、遗物、资源掉落表，支持全局快捷浮窗与跨词条溯源，一键跳转灰机 Wiki 或交易市场。
@@ -33,19 +33,20 @@
 ## 安装与使用
 
 1. 前往 **[在线新手引导页](https://kaige-martin.github.io/WfToolbox/)** 或本仓库右侧 **[Releases](../../releases)** 页面，按需选择以下任一版本下载（**普通玩家无需安装 .NET SDK**）：
-   - **`WfToolbox_v0.9.8_win-x64_standalone.zip`（推荐 · 绿色独立版，约 90 MB）**：已内置 `.NET 8.0` 运行库，解压即用、零环境依赖。
-     - GitHub 直链：[点击下载](https://github.com/KaiGe-Martin/WfToolbox/releases/download/v0.9.8/WfToolbox_v0.9.8_win-x64_standalone.zip)
-     - 国内高速加速（`ghfast.top`）：[点击下载](https://ghfast.top/https://github.com/KaiGe-Martin/WfToolbox/releases/download/v0.9.8/WfToolbox_v0.9.8_win-x64_standalone.zip)
-   - **`WfToolbox_v0.9.8.zip`（轻量版，约 17 MB）**：体积更小，需本机已安装微软官方 [.NET 8.0 Desktop Runtime (x64)](https://dotnet.microsoft.com/download/dotnet/8.0)。
-     - GitHub 直链：[点击下载](https://github.com/KaiGe-Martin/WfToolbox/releases/download/v0.9.8/WfToolbox_v0.9.8.zip)
-     - 国内高速加速（`ghfast.top`）：[点击下载](https://ghfast.top/https://github.com/KaiGe-Martin/WfToolbox/releases/download/v0.9.8/WfToolbox_v0.9.8.zip)
+   - **`WfToolbox_v0.9.9_win-x64_standalone.zip`（推荐 · 绿色独立版，约 90 MB）**：已内置 `.NET 8.0` 运行库，解压即用、零环境依赖。
+     - GitHub 直链：[点击下载](https://github.com/KaiGe-Martin/WfToolbox/releases/download/v0.9.9/WfToolbox_v0.9.9_win-x64_standalone.zip)
+     - 国内高速加速（`ghfast.top`）：[点击下载](https://ghfast.top/https://github.com/KaiGe-Martin/WfToolbox/releases/download/v0.9.9/WfToolbox_v0.9.9_win-x64_standalone.zip)
+   - **`WfToolbox_v0.9.9.zip`（轻量版，约 17 MB）**：体积更小，需本机已安装微软官方 [.NET 8.0 Desktop Runtime (x64)](https://dotnet.microsoft.com/download/dotnet/8.0)。
+     - GitHub 直链：[点击下载](https://github.com/KaiGe-Martin/WfToolbox/releases/download/v0.9.9/WfToolbox_v0.9.9.zip)
+     - 国内高速加速（`ghfast.top`）：[点击下载](https://ghfast.top/https://github.com/KaiGe-Martin/WfToolbox/releases/download/v0.9.9/WfToolbox_v0.9.9.zip)
 2. 解压到任意目录，直接双击根目录下的 **`WfToolbox.exe`** 即可启动（绿色便携，配置与缓存均独立保存在同目录 `config/` 文件夹内）。
+   - 从 v0.9.9 起，启动时会检查稳定版，也可在主设置检查更新。确认后下载对应版本，校验签名和 SHA-256，保留 config。新版启动成功后清理旧文件，替换或启动失败时回滚。旧版本请先备份 config 再手动升级。
 3. **首次启动自动缓存说明**：
    - 首次启动时，程序会在后台自动下载并缓存离线高精度 OCR 模型（约 30 MB，优先直连国内 ModelScope 源，自动回退 HuggingFace 源）；下载期间自动无缝使用系统内置 Windows OCR。
    - 装备与部件贴图会在首次浏览时直接从 Digital Extremes 官方 Public Export 按需拉取并持久化缓存至本机 `config/thumb_cache/`，后续离线瞬开。
 4. **个人库存与遗物实时同步（可选）**：
-   - 如需使用「我的库存」与「我的遗物」实时持仓同步功能，请在本机安装并保持 **AlecaFrame** 运行。
-   - WfToolbox 仅以**纯只读方式**监听 `%LOCALAPPDATA%\AlecaFrame\lastData.dat` 并在游戏读条写入缓存时自动同步，绝不启动、干扰或关闭任何第三方进程；亦支持手动导入标准 `inventory.json` 快照。
+   - 如需使用「我的库存」与「我的遗物」实时持仓同步功能，请在本机安装 **AlecaFrame**。
+   - 点击「立即同步一次」会通过 Overwolf 启动 AlecaFrame，已运行时直接等待。启动完成后再进出地图，WfToolbox 只读监听本地库存文件，同步完成或取消时均不会关闭 AlecaFrame 或 Overwolf。也可以重读已有缓存或导入 inventory.json 快照。
 
 ---
 

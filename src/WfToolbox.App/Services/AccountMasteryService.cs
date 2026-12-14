@@ -133,6 +133,16 @@ public class AccountMasteryService
 
     internal static bool IsValidGid(string? input) => input?.Trim() is { Length: 24 } gid && gid.All(Uri.IsHexDigit);
 
+    private readonly ProfileRefresh _refresh = new(DateTime.UtcNow);
+    private bool _syncing;
+
+    internal void CheckAutoRefresh(DateTime now)
+    {
+        var gid = AccountGid;
+        if (!_syncing && now >= _settings.ProfileRetryUtc && _refresh.Due(now, gid, WhisperAlertService.IsWarframeInForeground))
+            _ = SyncFromOfficialApiAsync(gid);
+    }
+
     public async Task<(bool Ok, string Message)> SyncFromOfficialApiAsync(string gidInput)
     {
         var gid = (gidInput ?? "").Trim();
@@ -141,10 +151,27 @@ public class AccountMasteryService
             return (false, "请输入有效的 24 位十六进制账号 GID（AccountId）。");
         }
 
+        var now = DateTime.UtcNow;
+        if (_syncing) return (false, "官网档案正在同步中。");
+        if (now < _settings.ProfileRetryUtc)
+            return (false, $"官网档案请求冷却中，请在 {_settings.ProfileRetryUtc.ToLocalTime():MM-dd HH:mm:ss} 后重试。");
+
+        var previousGid = AccountGid;
+        _syncing = true;
+        _refresh.Requested(now);
+        _settings.ProfileRetryUtc = now.AddSeconds(30);
         try
         {
             var url = $"https://api.warframe.com/cdn/getProfileViewingData.php?playerId={gid}";
-            var json = await Http.GetStringAsync(url);
+            using var response = await Http.GetAsync(url);
+            _settings.ProfileRetryUtc = ProfileRefresh.ServerLimit(response, DateTime.UtcNow);
+            if (!response.IsSuccessStatusCode)
+            {
+                AppPaths.SaveSettings(_settings);
+                return (false, $"官网档案接口返回 {(int)response.StatusCode}，请稍后再试。");
+            }
+            var json = await response.Content.ReadAsStringAsync();
+            if (AccountGid != previousGid) return (false, "当前账号已切换，已忽略旧档案。");
             if (!ParseProfileJson(json))
             {
                 return (false, "官方接口返回数据为空或未包含 XPInfo，请核对 GID 是否正确。");
@@ -161,6 +188,7 @@ public class AccountMasteryService
         {
             return (false, $"连接官方档案接口失败：{ex.Message}");
         }
+        finally { _syncing = false; }
     }
 
     public bool ParseProfileJson(string json, DateTime? readUtc = null)
@@ -175,6 +203,13 @@ public class AccountMasteryService
         }
 
         var r0 = results[0];
+        if (!r0.TryGetProperty("LoadOutInventory", out var inv) ||
+            !inv.TryGetProperty("XPInfo", out var xpArr) ||
+            xpArr.ValueKind != JsonValueKind.Array)
+        {
+            return false;
+        }
+
         if (r0.TryGetProperty("AccountId", out var accObj) && accObj.TryGetProperty("$oid", out var oid))
         {
             AccountGid = oid.GetString() ?? AccountGid;
@@ -189,13 +224,6 @@ public class AccountMasteryService
 
         if (r0.TryGetProperty("PlayerLevel", out var pl) && pl.TryGetInt32(out var pli))
             PlayerMasteryRank = pli;
-
-        if (!r0.TryGetProperty("LoadOutInventory", out var inv) ||
-            !inv.TryGetProperty("XPInfo", out var xpArr) ||
-            xpArr.ValueKind != JsonValueKind.Array)
-        {
-            return false;
-        }
 
         Standing = StandingSnapshot.Read(r0, readUtc ?? DateTime.UtcNow);
         _xpByUniqueName.Clear();

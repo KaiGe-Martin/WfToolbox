@@ -7,28 +7,29 @@ namespace WfToolbox.App.Views;
 
 public partial class MainWindow
 {
-    internal const string StandingSectionName = "关注的势力声望";
     private DateTime _standingResetAt = DateTime.UtcNow.Date.AddDays(1);
 
     private StandingRow[] StandingRows(DateTime now) =>
         StandingSnapshot.DisplayRows(_mastery.Standing, _inventory.Standing, now);
 
-    private TaskSection? BuildStandingSection(DateTime now)
+    private void RefreshStandingSidebar()
     {
-        if (_settings.StandingWatches.Count == 0) return null;
-        var tasks = StandingRows(now).Where(row => _settings.StandingWatches.Contains(row.Tag)).Select(row =>
-        {
-            var rank = row.Rank == "无等级" ? "" : $"等级 {row.Rank}　·　";
-            var today = row.Today == "—" ? "" : $"\n今日可获取 {row.Today}";
-            return new TaskLine(row.Name, $"{rank}{row.Balance}{today}", Mode: "standing");
-        }).ToList();
-        return tasks.Count == 0 ? null : new(StandingSectionName, tasks);
+        var rows = StandingRows(DateTime.UtcNow).Where(row => !_settings.HiddenStandings.Contains(row.Tag)).ToArray();
+        SideStandingRows.ItemsSource = rows;
+        SideStandingEmpty.Visibility = Visible(rows.Length == 0);
+    }
+
+    private void OpenStandingSettings_Click(object sender, RoutedEventArgs e)
+    {
+        SwitchToTab(7);
+        SettingsTabs.SelectedItem = StandingWatchTab;
+        RefreshStandingSettings();
     }
 
     private void RefreshStandingViews()
     {
         if (Page7.IsVisible && StandingWatchTab.IsSelected) RefreshStandingSettings();
-        InvalidateTaskPages();
+        if (SidePanelStanding.Visibility == Visibility.Visible) RefreshStandingSidebar();
     }
 
     private void RefreshStandingSettings()
@@ -36,7 +37,7 @@ public partial class MainWindow
         StandingWatchRows.ItemsSource = StandingRows(DateTime.UtcNow).Select(row => new
         {
             row.Tag, row.Name, row.Rank, row.Today, row.Balance,
-            IsWatched = _settings.StandingWatches.Contains(row.Tag)
+            IsHidden = _settings.HiddenStandings.Contains(row.Tag)
         }).ToList();
 
         var updates = new List<string>();
@@ -48,7 +49,7 @@ public partial class MainWindow
     private void ToggleStandingWatch_Click(object sender, RoutedEventArgs e)
     {
         if (sender is not Button { Tag: string tag }) return;
-        SaveWatch(_settings.StandingWatches, tag, !_settings.StandingWatches.Contains(tag));
+        SaveWatch(_settings.HiddenStandings, tag, !_settings.HiddenStandings.Contains(tag));
         RefreshStandingViews();
     }
 

@@ -10,6 +10,27 @@ namespace WfToolbox.Tests;
 public class LocalInventoryAndWhisperTests
 {
     [Fact]
+    public void AlecaDetectionRequiresInstalledExtensionEvenWithOldCache()
+    {
+        var temp = Directory.CreateTempSubdirectory();
+        try
+        {
+            var root = temp.FullName;
+            File.WriteAllText(Path.Combine(root, "lastData.dat"), "old");
+            Assert.False(AlecaClient.HasExtension(root));
+            var version = Directory.CreateDirectory(Path.Combine(root, "Overwolf", "Extensions",
+                "afmcagbpgggkpdkokjhjkllpegnadmkignlonpjm", "3.0.7"));
+            Assert.False(AlecaClient.HasExtension(root));
+            var manifest = Path.Combine(version.FullName, "manifest.json");
+            File.WriteAllText(manifest, "{}");
+            Assert.True(AlecaClient.HasExtension(root));
+            File.Delete(manifest);
+            Assert.False(AlecaClient.HasExtension(root));
+        }
+        finally { temp.Delete(true); }
+    }
+
+    [Fact]
     public void GeneralChimeIsSynthesizedAndDistinctFromPrivateWhisper()
     {
         byte[] notice = WhisperAlertService.BuildChimeWav(523.25,392.0);
@@ -94,52 +115,77 @@ public class LocalInventoryAndWhisperTests
         Assert.False(HotkeyHelper.TryParse("S", out _, out _, out _));
     }
 
-    [Theory]
-    [InlineData("cancel")]
-    [InlineData("snapshot")]
-    public void InventorySyncWatchesReadOnlyWithoutLaunchingExternalProcesses(string outcome)
+    [Fact]
+    public void ManualSyncDoesNotTreatTheExistingCacheAsFreshOrStartFromPassivePolling()
     {
-        var tempDir = Directory.CreateTempSubdirectory("wf-inventory-readonly-");
+        var dir = Directory.CreateTempSubdirectory("wf-inventory-stale-");
         try
         {
             var settings = AppSettings.CreateDefault();
             settings.InventorySyncEnabled = true;
-            settings.AlecaLastDataPath = Path.Combine(tempDir.FullName, "AlecaFrame", "lastData.dat");
-
+            settings.AlecaLastDataPath = Path.Combine(dir.FullName, "lastData.dat");
+            settings.OverwolfLauncherPath = Path.Combine(dir.FullName, "OverwolfLauncher.exe");
+            File.WriteAllText(settings.OverwolfLauncherPath, string.Empty);
+            File.WriteAllText(settings.AlecaLastDataPath, "{\"PremiumCredits\":37}" + new string(' ', 300));
             int launches = 0;
             using var service = new LocalInventoryService(settings, new MarketService(),
-                new AccountMasteryService(settings), Path.Combine(tempDir.FullName, "inventory-cache.dat"),
-                () => false, _ =>
-                {
-                    launches++;
-                    return true;
-                });
-
-            Assert.True(service.RequestManualSync().Started);
-            Assert.True(service.IsWaitingForLanding);
-            Assert.False(service.IsWaitingForBackgroundLaunch);
+                new AccountMasteryService(settings), Path.Combine(dir.FullName, "cache.dat"),
+                _ => { launches++; return true; }, () => false);
             service.OnPollTick();
             Assert.Equal(0, launches);
+            Assert.Equal(37, service.Platinum);
+            Assert.True(service.RequestManualSync().Started);
+            service.OnPollTick();
+            Assert.True(service.IsWaitingForLanding);
+            Assert.Equal(1, launches);
+        }
+        finally { dir.Delete(recursive: true); }
+    }
 
+    [Theory]
+    [InlineData(false, "snapshot")]
+    [InlineData(true, "snapshot")]
+    [InlineData(false, "cancel")]
+    [InlineData(false, "failure")]
+    [InlineData(false, "disabled")]
+    public void ManualInventorySyncStartsImmediatelyOrReusesAleca(bool running, string outcome)
+    {
+        var dir = Directory.CreateTempSubdirectory("wf-manual-inventory-");
+        try
+        {
+            var settings = AppSettings.CreateDefault();
+            settings.InventorySyncEnabled = outcome != "disabled";
+            settings.OverwolfLauncherPath = Path.Combine(dir.FullName, "OverwolfLauncher.exe");
+            File.WriteAllText(settings.OverwolfLauncherPath, string.Empty);
+            settings.AlecaLastDataPath = Path.Combine(dir.FullName, "AlecaFrame", "lastData.dat");
+            int launches = 0;
+            using var service = new LocalInventoryService(settings, new MarketService(),
+                new AccountMasteryService(settings), Path.Combine(dir.FullName, "inventory-cache.dat"),
+                _ => { launches++; return outcome != "failure"; }, () => running);
+            bool expected = outcome is "snapshot" or "cancel";
+            Assert.Equal(expected, service.RequestManualSync().Started);
+            Assert.Equal(expected, service.IsWaitingForLanding);
+            Assert.False(service.IsWaitingForBackgroundLaunch);
+            int expectedLaunches = running || outcome == "disabled" ? 0 : 1;
+            Assert.Equal(expectedLaunches, launches);
+            if (!expected) return;
+
+            Assert.True(service.RequestManualSync().Started);
+            service.OnPollTick();
+            Assert.Equal(expectedLaunches, launches);
             if (outcome == "cancel")
-            {
                 service.CancelPendingSync();
-                Assert.False(service.IsWaitingForLanding);
-            }
-            else if (outcome == "snapshot")
+            else
             {
                 Directory.CreateDirectory(Path.GetDirectoryName(settings.AlecaLastDataPath)!);
                 File.WriteAllText(settings.AlecaLastDataPath, "{\"PremiumCredits\":23}" + new string(' ', 300));
                 service.OnPollTick();
+                service.OnPollTick();
                 Assert.Equal(23, service.Platinum);
-                Assert.False(service.IsWaitingForLanding);
             }
-            Assert.Equal(0, launches);
+            Assert.False(service.IsWaitingForLanding);
         }
-        finally
-        {
-            tempDir.Delete(recursive: true);
-        }
+        finally { dir.Delete(recursive: true); }
     }
 
     [Fact]

@@ -354,6 +354,13 @@ public partial class MainWindow
     private void InventoryMaster_Changed(object sender,RoutedEventArgs e)
     {
         if (_suppressSettingEvents) return;
+        if (InventoryMasterSwitch.IsChecked == true && !CheckAlecaInstallation())
+        {
+            _suppressSettingEvents = true;
+            InventoryMasterSwitch.IsChecked = false;
+            _suppressSettingEvents = false;
+            return;
+        }
         _inventory.SetSyncEnabled(InventoryMasterSwitch.IsChecked == true);
         AppPaths.SaveSettings(_settings);
         UpdateInventoryUi();
@@ -379,7 +386,7 @@ public partial class MainWindow
         else
         {
             BtnSidebarQuickSync.Content = "🔄";
-            BtnSettingsSyncAction.Content = "🔄 立即同步本地库存";
+            BtnSettingsSyncAction.Content = "🔄 立即同步一次";
         }
     }
 
@@ -927,7 +934,7 @@ public partial class MainWindow
         BtnMasteryShowAll.Visibility = Visibility.Collapsed;
     }
 
-    // ==================== 右侧常驻三合一侧边栏 ====================
+    // ==================== 右侧常驻侧边栏 ====================
     private void ToggleRightDrawer_Click(object sender, RoutedEventArgs e)
     {
         _rightDrawerCollapsed = !_rightDrawerCollapsed;
@@ -946,9 +953,10 @@ public partial class MainWindow
             BtnToggleRightDrawer.Content = "◫ 收起侧栏";
         }
 
-        UIElement[] bodies = { SidePanelTimers, SidePanelFissures, SidePanelMarket };
-        System.Windows.Controls.Button[] btns = { SideTabTimersBtn, SideTabFissuresBtn, SideTabMarketBtn };
+        UIElement[] bodies = { SidePanelTimers, SidePanelFissures, SidePanelMarket, SidePanelStanding };
+        System.Windows.Controls.Button[] btns = { SideTabTimersBtn, SideTabFissuresBtn, SideTabMarketBtn, SideTabStandingBtn };
         if (tabIdx < 0 || tabIdx >= bodies.Length) tabIdx = 0;
+        if (tabIdx == 3) RefreshStandingSidebar();
         for (int i = 0; i < bodies.Length; i++)
         {
             bodies[i].Visibility = i == tabIdx ? Visibility.Visible : Visibility.Collapsed;
@@ -1153,6 +1161,13 @@ public partial class MainWindow
 
     private void OpenOwnedRelics_Click(object sender, RoutedEventArgs e) => SwitchToTab(13);
 
+    private bool CheckAlecaInstallation()
+    {
+        if (AlecaClient.IsInstalled()) return true;
+        new AlecaNoticeWindow { Owner = this }.ShowDialog();
+        return false;
+    }
+
     private void ManualSyncInventory_Click(object sender, RoutedEventArgs e)
     {
         if (!_settings.InventorySyncEnabled) return;
@@ -1163,6 +1178,7 @@ public partial class MainWindow
             return;
         }
 
+        if (!CheckAlecaInstallation()) return;
         _inventory.RequestManualSync();
         UpdateInventorySyncStatusOnly();
     }

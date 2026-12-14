@@ -108,6 +108,26 @@
                                         <Border Visibility="{Binding ConditionVisibility}" HorizontalAlignment="Left" Background="#443520" Padding="6,2" CornerRadius="4" Margin="0,4,0,0">
                                             <TextBlock Text="{Binding Condition}" Foreground="{StaticResource AccentGold}" TextWrapping="Wrap"/>
                                         </Border>
+                                        <ItemsControl ItemsSource="{Binding Steps}" Visibility="{Binding StepsVisibility}" Margin="0,9,0,0">
+                                            <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate>
+                                                    <StackPanel Orientation="Horizontal">
+                                                        <TextBlock Text="→" Foreground="{Binding Color}" Margin="6,0" VerticalAlignment="Center" Visibility="{Binding Connector}"/>
+                                                        <Button Tag="{Binding Stage}" Click="TaskProgress_Click" IsEnabled="{Binding CanMark}" ToolTip="{Binding Tip}"
+                                                                ToolTipService.ShowOnDisabled="True" Padding="0" BorderThickness="0">
+                                                            <Button.Template>
+                                                                <ControlTemplate TargetType="Button">
+                                                                    <Border CornerRadius="14" Width="28" Height="28" Background="{StaticResource BgDeep}" BorderBrush="{Binding Color}" BorderThickness="1">
+                                                                        <TextBlock Text="{Binding Number}" Foreground="{Binding Color}" FontWeight="Bold" VerticalAlignment="Center" HorizontalAlignment="Center"/>
+                                                                    </Border>
+                                                                </ControlTemplate>
+                                                            </Button.Template>
+                                                        </Button>
+                                                    </StackPanel>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
                                         <TextBlock x:Name="TaskDetail" Text="{Binding Detail}" Visibility="{Binding DetailVisibility}" Foreground="{StaticResource TextSecondary}" TextWrapping="Wrap" Margin="0,3,0,0"/>
                                         <TextBlock x:Name="TaskRowClock" Tag="{Binding TaskClock}" Loaded="TaskClockLoaded" Unloaded="TaskClockUnloaded" Margin="0,3,0,0" VerticalAlignment="Center" Foreground="{StaticResource AccentGold}" FontSize="11"/>
                                         <ItemsControl ItemsSource="{Binding Rewards}">
@@ -566,7 +586,7 @@
                                 <TextBlock x:Name="SideLastSyncText" Text="最近校准：暂无" FontSize="10.5" Foreground="{StaticResource AccentGreen}" Margin="0,2,0,0" TextTrimming="CharacterEllipsis"/>
                             </StackPanel>
                             <Button Grid.Column="2" x:Name="BtnSidebarQuickSync" Content="🔄" Style="{StaticResource PillBtn}" Padding="6,4" VerticalAlignment="Center"
-                                    ToolTip="立即刷新本地库存缓存（需保持 AlecaFrame 运行）" Click="ManualSyncInventory_Click"/>
+                                    ToolTip="立即启动或复用 AlecaFrame，同步后保持运行" Click="ManualSyncInventory_Click"/>
                         </Grid>
                     </Border>
 
@@ -1181,6 +1201,8 @@
                             <CheckBox x:Name="MiniBarForeground" Content="仅游戏或工具箱在前台时显示" Margin="10,0,0,0" VerticalAlignment="Center" Checked="MiniBarSwitch_Changed" Unchecked="MiniBarSwitch_Changed"/>
                         </StackPanel>
                         <Border DockPanel.Dock="Top" Style="{StaticResource CardBox}" Padding="12,8" Margin="0,0,0,10">
+                            <DockPanel>
+                            <Button x:Name="CheckUpdateButton" DockPanel.Dock="Right" Style="{StaticResource ActionBtn}" Click="CheckUpdate_Click" Content="检查更新"/>
                             <StackPanel Orientation="Horizontal">
                                 <TextBlock Text="界面缩放" FontWeight="SemiBold" VerticalAlignment="Center"/>
                                 <Slider x:Name="MainWindowScaleSlider" Width="142" Margin="12,0" VerticalAlignment="Center"
@@ -1191,6 +1213,7 @@
                                 <TextBlock Text="{Binding Value, ElementName=MainWindowScaleSlider, StringFormat={}{0:0}%}"
                                            Foreground="{StaticResource AccentCyan}" VerticalAlignment="Center"/>
                             </StackPanel>
+                            </DockPanel>
                         </Border>
                         <TabControl x:Name="SettingsTabs" ItemContainerStyle="{StaticResource ModuleTab}" Background="Transparent" BorderThickness="0" Padding="0,10,0,0">
                             <TabControl.Template>
@@ -1369,7 +1392,7 @@
                                     <StackPanel x:Name="WeaponWatchChoices"/>
                                 </StackPanel></ScrollViewer>
                             </TabItem>
-                            <TabItem x:Name="StandingWatchTab" Header="声望关注">
+                            <TabItem x:Name="StandingWatchTab" Header="声望设置">
                                 <ScrollViewer VerticalScrollBarVisibility="Auto">
                                     <StackPanel>
                                         <DockPanel Margin="0,2,0,12">
@@ -1397,14 +1420,14 @@
                                                             <TextBlock Grid.Column="1" Text="{Binding Rank}" TextAlignment="Center" VerticalAlignment="Center"/>
                                                             <TextBlock Grid.Column="2" Text="{Binding Today}" TextAlignment="Center" VerticalAlignment="Center"/>
                                                             <TextBlock Grid.Column="3" Text="{Binding Balance}" TextAlignment="Center" VerticalAlignment="Center"/>
-                                                            <Button x:Name="StandingFollowBtn" Grid.Column="4" Tag="{Binding Tag}" Content="关注" Style="{StaticResource SegPillBtn}"
-                                                                    HorizontalAlignment="Stretch" ToolTip="在主页和任务推荐中显示" Click="ToggleStandingWatch_Click"/>
+                                                            <Button x:Name="StandingHideBtn" Grid.Column="4" Tag="{Binding Tag}" Content="隐藏" Style="{StaticResource SegPillBtn}"
+                                                                    HorizontalAlignment="Stretch" ToolTip="切换该势力在右侧声望栏的显示状态" Click="ToggleStandingWatch_Click"/>
                                                         </Grid>
                                                     </Border>
                                                     <DataTemplate.Triggers>
-                                                        <DataTrigger Binding="{Binding IsWatched}" Value="True">
-                                                            <Setter TargetName="StandingFollowBtn" Property="Style" Value="{StaticResource CircuitWatchedBtn}"/>
-                                                            <Setter TargetName="StandingFollowBtn" Property="Content" Value="✓ 已关注"/>
+                                                        <DataTrigger Binding="{Binding IsHidden}" Value="True">
+                                                            <Setter TargetName="StandingHideBtn" Property="Style" Value="{StaticResource CircuitWatchedBtn}"/>
+                                                            <Setter TargetName="StandingHideBtn" Property="Content" Value="恢复显示"/>
                                                         </DataTrigger>
                                                     </DataTemplate.Triggers>
                                                 </DataTemplate>
@@ -1419,14 +1442,14 @@
                                         <Border Style="{StaticResource CardBox}" Margin="0,0,0,10">
                                             <StackPanel>
                                                 <CheckBox x:Name="InventoryMasterSwitch" Checked="InventoryMaster_Changed" Unchecked="InventoryMaster_Changed" Content="启用个人库存实时同步" FontWeight="SemiBold" FontSize="15" Foreground="{StaticResource TextPrimary}"/>
-                                                <TextBlock Text="使用个人库存与遗物实时同步功能时，请在本机下载并保持 AlecaFrame 运行。本工具仅以纯只读方式监听 %LOCALAPPDATA%\AlecaFrame\lastData.dat，在游戏进出地图写入缓存时自动解码同步，绝不干预或关闭第三方进程；亦支持手动导入标准 inventory.json 快照。"
+                                                <TextBlock Text="点击单次同步会立即启动已安装的 AlecaFrame，已运行时直接等待。请等它启动后再进出地图。工具箱只读监听本地库存文件，同步或取消后均保持 AlecaFrame 运行。也可重读缓存或手动导入快照。"
                                                            Foreground="{StaticResource TextSecondary}" TextWrapping="Wrap" Margin="0,6,0,10"/>
 
                                                 <TextBlock x:Name="InvConnectionInfo" Text="最近校准：暂无记录" Foreground="{StaticResource AccentCyan}" FontWeight="SemiBold" TextWrapping="Wrap"/>
                                                 <TextBlock x:Name="InvSettingsStatus" Foreground="{StaticResource TextSecondary}" TextWrapping="Wrap" Margin="0,4,0,10"/>
 
                                                 <WrapPanel x:Name="SyncActions" VerticalAlignment="Center">
-                                                    <Button x:Name="BtnSettingsSyncAction" Content="🔄 立即同步本地库存" Style="{StaticResource PrimaryBtn}" Margin="0,2,8,2" Click="ManualSyncInventory_Click"/>
+                                                    <Button x:Name="BtnSettingsSyncAction" Content="🔄 立即同步一次" Style="{StaticResource PrimaryBtn}" Margin="0,2,8,2" Click="ManualSyncInventory_Click"/>
                                                     <Button Content="📖 重读现有缓存" Style="{StaticResource ActionBtn}" Margin="0,2,8,2" Click="ReloadLocalCache_Click"/>
                                                     <Button Content="📂 导入快照 (.dat/.json)" Style="{StaticResource ActionBtn}" Margin="0,2,8,2" Click="ImportInventoryFile_Click"/>
                                                     <Button Content="打开我的库存" Style="{StaticResource ActionBtn}" Margin="0,2,8,2" Click="OpenOwnedRelics_Click"/>
@@ -1452,6 +1475,8 @@
                                 <Border Style="{StaticResource CardBox}" VerticalAlignment="Top">
                                     <StackPanel>
                                         <TextBlock Text="同步游戏账号精通档案" FontWeight="SemiBold" Margin="0,0,0,8"/>
+                                        <TextBlock Text="保存有效 GID 后，启动约 10 秒自动同步一次。此后仅在游戏位于前台时每 30 分钟更新，官网缓存或限流期间会延后。"
+                                                   Foreground="{StaticResource TextSecondary}" TextWrapping="Wrap" Margin="0,0,0,10"/>
                                         <WrapPanel>
                                             <TextBox x:Name="GidInputBox" Width="178" Style="{StaticResource DarkInput}" FontSize="11.5" Padding="8,4" ToolTip="24 位账号 GID (AccountId)"/>
                                 <Button x:Name="SyncGidBtn" Content="🔄 官网同步" Style="{StaticResource PrimaryBtn}" Margin="6,0,0,0" Click="SyncGidBtn_Click"/>
@@ -1504,17 +1529,45 @@
                 </Grid>
             </Border>
 
-            <!-- ==================== COLUMN 2: 右侧常驻三合一侧边栏（世界周期 | 实时裂隙 | 查价与速挂 · 无广告位） ==================== -->
+            <!-- ==================== COLUMN 2: 右侧常驻侧边栏 ==================== -->
             <Border x:Name="RightDrawerBorder" Grid.Column="2" Background="#D90E1522" BorderBrush="#1E293B" BorderThickness="1,0,0,0" Padding="12,11,12,12">
                 <DockPanel>
-                    <!-- 顶部三段式页签切换 -->
-                    <UniformGrid DockPanel.Dock="Top" Columns="3" Margin="0,0,0,10">
-                        <Button x:Name="SideTabTimersBtn" Content="⏱ 世界周期" Style="{StaticResource SegPillActiveBtn}" Margin="0,0,4,0" Tag="0" Click="SideDrawerTab_Click"/>
-                        <Button x:Name="SideTabFissuresBtn" Content="⚡ 实时裂隙" Style="{StaticResource SegPillBtn}" Margin="0,0,4,0" Tag="1" Click="SideDrawerTab_Click"/>
-                        <Button x:Name="SideTabMarketBtn" Content="💎 查价速挂" Style="{StaticResource SegPillBtn}" Tag="2" Click="SideDrawerTab_Click"/>
+                    <!-- 顶部四段式页签切换 -->
+                    <UniformGrid DockPanel.Dock="Top" Columns="4" Margin="0,0,0,10">
+                        <Button x:Name="SideTabTimersBtn" Content="⏱ 世界" Padding="2,5" Style="{StaticResource SegPillActiveBtn}" Margin="0,0,4,0" Tag="0" Click="SideDrawerTab_Click"/>
+                        <Button x:Name="SideTabFissuresBtn" Content="⚡ 裂隙" Padding="2,5" Style="{StaticResource SegPillBtn}" Margin="0,0,4,0" Tag="1" Click="SideDrawerTab_Click"/>
+                        <Button x:Name="SideTabMarketBtn" Content="💎 交易" Padding="2,5" Style="{StaticResource SegPillBtn}" Margin="0,0,4,0" Tag="2" Click="SideDrawerTab_Click"/>
+                        <Button x:Name="SideTabStandingBtn" Content="★ 声望" Padding="2,5" Style="{StaticResource SegPillBtn}" Tag="3" Click="SideDrawerTab_Click"/>
                     </UniformGrid>
 
                     <Grid>
+                        <DockPanel x:Name="SidePanelStanding" Visibility="Collapsed">
+                            <Button DockPanel.Dock="Bottom" Content="声望设置" Click="OpenStandingSettings_Click" Style="{StaticResource ActionBtn}" Margin="0,8,0,0"/>
+                            <TextBlock x:Name="SideStandingEmpty" DockPanel.Dock="Top" Text="已隐藏全部势力，可在声望设置中恢复。" TextWrapping="Wrap" Foreground="{StaticResource TextSecondary}"/>
+                            <ScrollViewer VerticalScrollBarVisibility="Auto">
+                                <ItemsControl x:Name="SideStandingRows">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Border Style="{StaticResource CardBox}" Padding="10,7" Margin="0,0,4,5">
+                                                <StackPanel>
+                                                    <DockPanel>
+                                                        <TextBlock DockPanel.Dock="Right" Text="{Binding Rank}" Foreground="{StaticResource TextSecondary}" Margin="6,0,0,0"/>
+                                                        <TextBlock Text="{Binding Name}" TextWrapping="Wrap" FontWeight="SemiBold" Foreground="{StaticResource AccentCyan}"/>
+                                                    </DockPanel>
+                                                    <WrapPanel Margin="0,4,0,0">
+                                                        <TextBlock Text="{Binding Balance}" Margin="0,0,10,0"/>
+                                                        <TextBlock x:Name="TodayCap" Foreground="{StaticResource AccentGreen}" Text="{Binding Today, StringFormat='今日可获取 {0}'}"/>
+                                                    </WrapPanel>
+                                                </StackPanel>
+                                            </Border>
+                                            <DataTemplate.Triggers>
+                                                <DataTrigger Binding="{Binding Today}" Value="—"><Setter TargetName="TodayCap" Property="Visibility" Value="Collapsed"/></DataTrigger>
+                                            </DataTemplate.Triggers>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </ScrollViewer>
+                        </DockPanel>
                         <!-- 侧栏页 0：世界周期与定时提醒 -->
                         <DockPanel x:Name="SidePanelTimers">
                             <Button DockPanel.Dock="Bottom" x:Name="SideLoopTimerBtn" Content="启动刷图循环提醒" Style="{StaticResource ActionBtn}" Margin="0,8,0,0" Click="ToggleLoopTimer_Click"/>

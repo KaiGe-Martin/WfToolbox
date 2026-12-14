@@ -649,6 +649,14 @@ def merge_codex(entries, old):
 final_codex = merge_codex(final_codex, previous('drop_codex_zh.json', []))
 from nightwave import add_nightwave
 add_nightwave(final_codex)
+# https://wiki.warframe.com/w/Temple
+for entry in final_codex:
+    if entry['nameEn'] in ('Temple Blueprint', 'Temple Systems Blueprint', 'Temple Chassis Blueprint', 'Temple Neuroptics Blueprint'):
+        cost = 195 if entry['nameEn'] == 'Temple Blueprint' else 65
+        vendor = {'kind': '商人/阵营兑换', 'where': '霍瓦尼亚商场 · 弗莱尔', 'detail': f'{cost} 律动心弦 · 六人组等级 4'}
+        entry['sources'] = [vendor] + [s for s in entry['sources'] if s['where'] != vendor['where']]
+from resource_sources import add_resources
+add_resources(final_codex)
 with open(os.path.join(OUT_DIR, 'drop_codex_zh.json'), 'w', encoding='utf-8') as f:
     json.dump(final_codex, f, ensure_ascii=False)
 

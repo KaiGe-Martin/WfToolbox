@@ -119,9 +119,13 @@ public partial class OverlayToastWindow : Window
             if (!string.IsNullOrWhiteSpace(sourceSummary))
             {
                 bodyBlock.Inlines.Add(new LineBreak());
-                bodyBlock.Inlines.Add(new Run($"📖 出处：{sourceSummary}")
+                bodyBlock.Inlines.Add(new Run("📖 出处  ")
                 {
-                    Foreground = (Brush)FindResource("TextSecondary")
+                    Foreground = (Brush)FindResource("AccentGold"), FontWeight = FontWeights.Bold
+                });
+                bodyBlock.Inlines.Add(new Run(sourceSummary)
+                {
+                    Foreground = Brushes.LightCyan, FontWeight = FontWeights.SemiBold
                 });
             }
         }
@@ -383,6 +387,14 @@ public partial class OverlayToastWindow : Window
         UpdateLayout();
         if (!_anchoredToSelection)
             RepositionWindow(null);
+    }
+
+    internal void DismissScreenQuotes()
+    {
+        if (!_anchoredToSelection) return;
+        ClearAllCardsImmediate();
+        _anchoredToSelection = false;
+        Hide();
     }
 
     private void ClearAllCardsImmediate()

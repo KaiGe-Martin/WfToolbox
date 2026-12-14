@@ -97,7 +97,7 @@ public class AppSettings
     public bool InventorySyncEnabled { get; set; } = true;
     public List<string> InvasionRewards { get; set; } = [];
     public List<string> CircuitRewards { get; set; } = [];
-    public List<string> StandingWatches { get; set; } = [];
+    public List<string> HiddenStandings { get; set; } = [];
     public Dictionary<string,List<string>> NavigationGroups { get; set; } = new();
     public bool AutoInventorySyncEnabled { get; set; } = false;
     public int AutoInventorySyncMinutes { get; set; } = 30;
@@ -109,6 +109,7 @@ public class AppSettings
     public bool WhisperAlertOnlyInBackground { get; set; } = true;
 
     public int MainWindowScalePercent { get; set; } = 100;
+    public string SkippedUpdate { get; set; } = "";
     public int RightDrawerTab { get; set; }
     public List<Services.MarketWatchItem> MarketWatches { get; set; } = new();
     public bool MiniBarForegroundOnly { get; set; }
@@ -120,6 +121,7 @@ public class AppSettings
     public double MiniBarTop { get; set; } = 14;
 
     public string PlayerAccountGid { get; set; } = "";
+    public DateTime ProfileRetryUtc { get; set; }
 
     public List<MacroProfileConfig> MacroProfiles { get; set; } = new();
     public FissureWatchFilter FissureWatch { get; set; } = new();
