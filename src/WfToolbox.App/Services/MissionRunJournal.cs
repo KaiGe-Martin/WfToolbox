@@ -35,7 +35,7 @@ public sealed class MissionRunJournal
     private bool _icebindExtractionReady;
     private bool _descendiaBossDefeated;
     private readonly Dictionary<string, DateTime> _calendarCompletions = new(StringComparer.Ordinal);
-    private bool _calendarMissionSucceeded;
+    private bool _calendarMissionEnded;
 
     private const string DescendiaBossDefeated =
         "Sys [Info]: TRANSMISSION: Received Transmission: /Lotus/Sounds/Dialog/Descendia/DHellDeath2430Roathe";
@@ -204,6 +204,20 @@ public sealed class MissionRunJournal
                 _run = ApplyMissionInfo(_run, pair[0], pair[1]);
         }
         if (_run == null) return;
+        // Squad clients report the hub name in MissionInfo. The initialized mode identifies the actual run.
+        if (_run.Mode != "netracell" &&
+            line.TrimEnd().EndsWith(" Game [Info]: OnStateStarted, mission type=MT_VAULTS", StringComparison.Ordinal))
+        {
+            _run = _run with { Mode = "netracell", Node = WorldStateService.NetracellNode };
+            if (!replay) Changed?.Invoke();
+        }
+        if (_run.Mode == "netracell" && (line.Contains("MatchingService::EndSession", StringComparison.Ordinal) ||
+            line.Contains("EndOfMatch.lua: ReturnedToShip", StringComparison.Ordinal)))
+        {
+            ClearRun();
+            if (!replay) Changed?.Invoke();
+            return;
+        }
         if (!replay && _run is { Mode: "invasion", Activity.Length: > 0 } && (_run.Side.Length > 0 || _run.InvasionRole.Length > 0) && _run != previousRun)
             Changed?.Invoke();
         // Client MissionInfo is written as JSON with nested arrays; its sortieId can follow them.
@@ -309,7 +323,7 @@ public sealed class MissionRunJournal
     private void ClearCalendarCompletions()
     {
         _calendarCompletions.Clear();
-        _calendarMissionSucceeded = false;
+        _calendarMissionEnded = false;
     }
 
     private void ObserveCalendar(string line, string player, bool replay)
@@ -331,14 +345,17 @@ public sealed class MissionRunJournal
             ClearCalendarCompletions();
             return;
         }
-        if (line.Contains("GiveMissionRewards. success=true", StringComparison.Ordinal))
-            _calendarMissionSucceeded = true;
+        // 快速退出没有普通任务结算，日历仍须同时匹配完成通知和上传数量。
+        if (line.Contains("GiveMissionRewards. success=true", StringComparison.Ordinal) ||
+            (line.Contains("TopMenu.lua: Abort: ", StringComparison.Ordinal) &&
+             !line.Contains("Abort: in hub", StringComparison.Ordinal)))
+            _calendarMissionEnded = true;
         if (!line.Contains(CalendarUpload, StringComparison.Ordinal)) return;
 
         var count = Regex.Match(line, @"\bcalendarCompletions = (\d+)\b");
         var finished = TimeOf(line);
         bool saved = false;
-        if (_calendarMissionSucceeded && int.TryParse(count.Groups[1].Value, out int reported) &&
+        if (_calendarMissionEnded && int.TryParse(count.Groups[1].Value, out int reported) &&
             reported == _calendarCompletions.Count && finished >= DateTime.UtcNow.AddDays(-15))
         {
             lock (_gate)
@@ -442,6 +459,13 @@ public sealed class MissionRunJournal
                     r.Finished >= task.Start && r.Finished < task.End);
                 bool running = _run is { Mode: "icebind" } run && run.Player == player;
                 return ($"{(running ? "进行中 · " : "")}本周已刷 {completed} 次", false, completed >= 3);
+            }
+            if (task.Mode == "netracell")
+            {
+                bool done = _data.Runs.Any(r => r.Player == player && r.Mode == task.Mode && r.Node == task.Node &&
+                    r.Finished >= task.Start && r.Finished < task.End);
+                bool running = _run is { Mode: "netracell" } netracell && netracell.Player == player;
+                return done ? ("日志已完成", false, true) : (running ? "进行中" : "待确认", false, false);
             }
             if (task.Mode == "descendia")
                 return _data.Runs.Any(r => Matches(r) && r.Finished < task.End)

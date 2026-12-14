@@ -37,6 +37,8 @@ internal sealed class TaskSectionExpansion : INotifyPropertyChanged
 
 public partial class MainWindow
 {
+    internal const string VaultWeeklySectionName = "沉沦之地与切片哥";
+    internal const string ResearchSectionName = "科研与衰退室 · 5 点搜索脉冲";
     private readonly Dictionary<(ItemsControl Page, string Name, string Player), TaskSectionExpansion> _taskSectionExpansion = [];
     private bool _homeTasksDirty = true, _recommendedTasksDirty = true, _exchangeTasksDirty = true;
     private int _lastHomeCols, _lastRecommendedCols, _lastExchangeCols;
@@ -60,23 +62,36 @@ public partial class MainWindow
     private static string CircuitKey(TaskLine row,string name) =>
         (row.Key.EndsWith("/EXC_HARD",StringComparison.Ordinal) ? "steel/" : "normal/") + name;
 
+    private static List<TaskLine> BuildWatchRows(AppSettings settings, Func<MarketWatchItem, MarketWatchSnapshot?>? watchSnapshot) =>
+        settings.MarketWatches.Select(w =>
+        {
+            var snap = watchSnapshot?.Invoke(w);
+            var parts = new List<string> { $"目标 {w.TargetSummary}" };
+            if (snap?.CurrentPrice is int cur) parts.Insert(0, $"当前 {cur}p");
+            else if (w.SavedPrice is int saved and > 0) parts.Add($"关注时 {saved}p");
+            if (snap?.SevenDayAverage is double avg) parts.Add($"7日均 {avg:0.#}p");
+            return new TaskLine($"{(w.Selling ? "想卖" : "想买")} · {w.Label}", string.Join(" · ", parts), Mode: "market", Key: w.Label,
+                Id: w.Id, Side: w.Selling ? "sell" : "buy");
+        }).ToList();
+
     internal static List<TaskSection> BuildHomeSections(WorldStateService world, AppSettings settings,
-        DateTime now, Func<TaskLine, bool> isComplete, TaskSection? standing = null, string? kahlMission = null,
+        DateTime now, Func<TaskLine, bool> isComplete, string? kahlMission = null,
         Func<MarketWatchItem, MarketWatchSnapshot?>? watchSnapshot = null)
     {
         var result = new List<TaskSection>();
-        foreach (var section in CombineRecommendedTasks(now, world.Recommended, world.Weekly, standing, kahlMission))
+        foreach (var section in CombineRecommendedTasks(now, world.Recommended, world.Weekly, kahlMission))
         {
             var rows = new List<TaskLine>();
             foreach (var task in section.Rows)
             {
-                if (task.Mode != "standing" && (task.Start > now || task.End <= now || isComplete(task))) continue;
+                if (task.Start > now || task.End <= now ||
+                    (task.Stages.Length > 0 ? task.Stages.All(isComplete) : isComplete(task))) continue;
                 if (task.Mode == "circuit")
                 {
                     var hits = task.Rewards.Where(r => settings.CircuitRewards.Contains(CircuitKey(task, r))).ToArray();
                     if (hits.Length > 0) rows.Add(task with { Rewards = hits });
                 }
-                else if (task.Mode is "CT_HEX" or "CT_LAB" or "archon" or "alert" or "event" or "arbitration" or "icebind" or "descendia" or "kahl" or "standing" ||
+                else if (task.Mode is "CT_HEX" or "CT_LAB" or "archon" or "alert" or "event" or "arbitration" or "icebind" or "descendia" or "kahl" or "netracell" ||
                     (task.Mode == "calendar" && task.Rewards.Length > 0) ||
                     (task.Mode == "invasion" && task.RewardKinds.Any(settings.InvasionRewards.Contains))) rows.Add(task);
             }
@@ -86,16 +101,7 @@ public partial class MainWindow
         if (world.Trader is { } trader && trader.End > now && result.All(s => s.Name != WorldStateService.AlertsAndEventsSection))
             result.Add(new(WorldStateService.AlertsAndEventsSection, []));
         if (settings.MarketWatches.Count > 0)
-            result.Add(new("交易市场 · 我的关注", settings.MarketWatches.Select(w =>
-            {
-                var snap = watchSnapshot?.Invoke(w);
-                var parts = new List<string> { $"目标 {w.TargetSummary}" };
-                if (snap?.CurrentPrice is int cur) parts.Insert(0, $"当前 {cur}p");
-                else if (w.SavedPrice is int saved and > 0) parts.Add($"关注时 {saved}p");
-                if (snap?.SevenDayAverage is double avg) parts.Add($"7日均 {avg:0.#}p");
-                return new TaskLine($"{(w.Selling ? "想卖" : "想买")} · {w.Label}", string.Join(" · ", parts), Mode: "market", Key: w.Label,
-                    Id: w.Id, Side: w.Selling ? "sell" : "buy");
-            }).ToList()));
+            result.Add(new("交易市场 · 我的关注", BuildWatchRows(settings, watchSnapshot)));
         if (WorldStateService.HasFissureWatchSelection(settings.FissureWatch))
         {
             var fissures = world.Fissures.Where(f => f.IsWatchedHighlight && f.ExpiryUtc > now)
@@ -111,22 +117,32 @@ public partial class MainWindow
             "关注的裂隙" => 2,
             "入侵" => 3,
             "无尽回廊" => 4,
-            StandingSectionName => 5,
             _ => 6
         }).ToList();
     }
 
     internal static List<TaskSection> CombineRecommendedTasks(DateTime now,
-        IEnumerable<TaskSection> daily, IEnumerable<TaskSection> weekly, TaskSection? standing = null, string? kahlMission = null)
+        IEnumerable<TaskSection> daily, IEnumerable<TaskSection> weekly, string? kahlMission = null)
     {
         var icebind = WorldStateService.IcebindWeek(now);
         var descendia = WorldStateService.DescendiaWeek(now);
         var week = descendia.Rows[0];
         descendia.Rows.Add(new("切片哥 · 击溃合一众", kahlMission ?? "卡尔驻军每周任务", Mode: "kahl", Start: week.Start,
             End: week.End, Key: $"kahl/{week.Start:yyyy-MM-dd}") { Rewards = ["存货储备"] });
-        var sections = daily.Concat(weekly).Where(section => section.Name != icebind.Name && section.Name != descendia.Name)
-            .Append(icebind).Append(descendia);
-        if (standing != null) sections = sections.Append(standing);
+        var source = daily.Concat(weekly).ToList();
+        var research = new TaskSection(ResearchSectionName, []);
+        foreach (var mode in new[] { "CT_LAB", "CT_HEX" })
+        {
+            var stages = source.SelectMany(section => section.Rows).Where(row => row.Mode == mode)
+                .OrderBy(row => row.ConquestStage).ToArray();
+            if (stages.Length == 0) continue;
+            research.Rows.Add(new(mode == "CT_LAB" ? "深层科研" : "时光科研", Mode: mode,
+                Start: stages[0].Start, End: stages[0].End) { Stages = stages });
+        }
+        research.Rows.Add(WorldStateService.NetracellWeek(now));
+        var sections = source.Where(section => section.Name != icebind.Name && section.Name != descendia.Name &&
+                section.Name is not ("深层科研" or "时光科研") && !section.Rows.Any(row => row.Mode is "CT_LAB" or "CT_HEX"))
+            .Append(icebind).Append(research).Append(descendia with { Name = VaultWeeklySectionName });
         return sections
             .OrderBy(section => section.Name switch
             {
@@ -134,18 +150,18 @@ public partial class MainWindow
                 "六人副本" => 1,
                 "每日突击" => 2,
                 "每周执刑官猎杀" => 3,
-                "深层科研" => 4,
-                "时光科研" => 5,
-                "沉沦之地" => 6,
+                ResearchSectionName => 4,
+                VaultWeeklySectionName => 6,
                 "无尽回廊" => 7,
                 "入侵" => 8,
                 "钢铁侵袭" => 9,
                 "高价值仲裁 · 未来 24 小时" => 10,
                 "1999 日历" => 11,
-                StandingSectionName => 13,
                 _ => 12
             }).ToList();
     }
+
+    private List<TaskLine> _homeWatchRows = [];
 
     private void RefreshTaskPages(bool force = false)
     {
@@ -153,13 +169,18 @@ public partial class MainWindow
         bool exchanges = Page14.Visibility == Visibility.Visible;
         if (!home && !exchanges && Page11.Visibility != Visibility.Visible) return;
         var page = home ? Page12 : exchanges ? Page14 : Page11;
+        // 首次显示时由 SizeChanged 按实际宽度生成卡片，避免先排成一列再整体重建。
+        if (page.ActualWidth <= 0) return;
         // Reserve the scrollbar width so changes in card height cannot cause the columns to alternate.
         double width = Math.Max(1, page.ActualWidth - SystemParameters.VerticalScrollBarWidth);
         int columns = Math.Clamp((int)(width/224),1,4);
         bool isDirty = home ? (_homeTasksDirty || columns != _lastHomeCols)
             : exchanges ? (_exchangeTasksDirty || columns != _lastExchangeCols)
             : (_recommendedTasksDirty || columns != _lastRecommendedCols);
-        if (!force && !isDirty) return;
+        if (!force && !isDirty)
+        {
+            if (!home || _homeWatchRows.SequenceEqual(BuildWatchRows(_settings, OrderManager.GetWatchSnapshot))) return;
+        }
         if (home) { _homeTasksDirty = false; _lastHomeCols = columns; }
         else if (exchanges) { _exchangeTasksDirty = false; _lastExchangeCols = columns; }
         else { _recommendedTasksDirty = false; _lastRecommendedCols = columns; }
@@ -168,11 +189,15 @@ public partial class MainWindow
         _icebindResetAt = WorldStateService.IcebindWeek(now).Rows[0].End;
         var player = _logWatcher.PlayerName;
         var kahl = _inventory.Standing?.KahlWeek(WorldStateService.WeeklyReset(now));
-        var standing = exchanges ? null : BuildStandingSection(now);
         int ayaCount = 0;
         var loggedExchanges = exchanges ? _logWatcher.TaskJournal?.ExchangeKeys(player, now, out ayaCount) : null;
         (string Text, bool Manual, bool Done) Status(TaskLine task)
         {
+            if (task.Stages.Length > 0)
+            {
+                int count = task.Stages.Count(stage => Status(stage).Done);
+                return ($"{count}/{task.Stages.Length}", false, count == task.Stages.Length);
+            }
             if (task.Mode == "exchange")
             {
                 if (loggedExchanges?.Contains(task.Key) == true) return ("✓ 日志已兑换", false, true);
@@ -197,15 +222,16 @@ public partial class MainWindow
         else if (home)
         {
             sections = BuildHomeSections(_worldState, _settings, now,
-                task => Status(task).Done, standing, kahl?.Mission, OrderManager.GetWatchSnapshot);
+                task => Status(task).Done, kahl?.Mission, OrderManager.GetWatchSnapshot);
+            _homeWatchRows = sections.FirstOrDefault(s => s.Name == "交易市场 · 我的关注")?.Rows ?? [];
             _homeTasksRefreshAt = sections.SelectMany(section => section.Rows).Select(task => task.End)
                 .Append(_worldState.Trader?.End ?? DateTime.MaxValue).Where(end => end > now).DefaultIfEmpty(DateTime.MaxValue).Min();
         }
         else
-            sections = CombineRecommendedTasks(now, _worldState.Recommended, _worldState.Weekly, standing, kahl?.Mission);
+            sections = CombineRecommendedTasks(now, _worldState.Recommended, _worldState.Weekly, kahl?.Mission);
 
         if (sections.Count == 0) sections = [new("世界任务", [new(home ? "当前暂无待办任务" : "等待刷新任务数据")])];
-        list.ItemsSource = sections.Select(section =>
+        var cards = sections.Select(section =>
         {
             bool alertsAndEvents = section.Name == WorldStateService.AlertsAndEventsSection;
             var rows = alertsAndEvents
@@ -240,7 +266,8 @@ public partial class MainWindow
                 expansion.RefreshCompletion(allDone);
             }
             var trader = home && alertsAndEvents && _worldState.Trader?.End > now ? _worldState.Trader : null;
-            double sectionTileWidth = tileWidth;
+            double sectionTileWidth = section.Name == ResearchSectionName && columns > 3
+                ? Math.Floor(width / 3) - 7 : tileWidth;
             string? shardLabel = section.Shard switch
             {
                 ArchonShard.Crimson => "深红执刑官源力石",
@@ -251,9 +278,7 @@ public partial class MainWindow
             var shardIcon = section.Shard is { } color
                 ? $"pack://application:,,,/WfToolbox;component/Assets/CodexIcons/ArchonShard{color}.png" : null;
             string action = section.Name switch { "入侵" => $"关注奖励 · {_settings.InvasionRewards.Count}", "无尽回廊" => "设置关注", _ => "" };
-            string name = rows.Any(row => row.Mode == "kahl") ?
-                (rows.Any(row => row.Mode == "descendia") ? "沉沦之地与切片哥" : "切片哥") : section.Name;
-            return new { Name=name, Expansion=expansion, Collapsible=!home, IsExchangeSection=exchanges, Completion=completion, CompletionVisibility=Visible(completion.Length>0),
+            return new { section.Name, Expansion=expansion, Collapsible=!home, IsExchangeSection=exchanges, Completion=completion, CompletionVisibility=Visible(completion.Length>0),
                 CompletionColor=FindResource(completionDone ? "AccentGreen" : "TextSecondary"),
                 SectionClock=sectionClock, Action=action, ActionVisibility=Visible(action.Length>0),
                 Trader=trader, ShardIcon=shardIcon, ShardLabel=shardLabel, ShardVisibility=Visible(shardIcon!=null),
@@ -261,7 +286,7 @@ public partial class MainWindow
                 {
                     var (task, status) = row;
                     bool arbitration = task.Mode == "arbitration";
-                    bool informational = arbitration || task.Mode is "event" or "fissure" or "standing";
+                    bool informational = arbitration || task.Mode is "event" or "fissure";
                     bool showClock = arbitration || task.Mode is "event" or "fissure" or "alert";
                     bool watched=WatchReward(task), market=task.Mode=="market";
                     bool exchange=task.Mode=="exchange";
@@ -269,7 +294,14 @@ public partial class MainWindow
                     bool canMark = market || (exchange
                         ? !status.Done || status.Manual
                         : task.Mode != "icebind" && player.Length > 0 && (!status.Done || status.Manual) && task.Start <= now);
-                    return new {Task=task, TaskClock=showClock?task:null,Title=_worldState.ShowTaskTitle(task, _logWatcher.TaskJournal, player),task.Detail,task.Rewards, Tier=watched ? "★" : task.Tier, TierTip=watched ? "已关注" : null, task.Condition,
+                    var steps = task.Stages.Length == 0 ? null : task.Stages.Select((stage, index) =>
+                    {
+                        var state = Status(stage);
+                        return new { Stage=stage, Number=index+1, Tip=state.Text,
+                            Connector=Visible(index>0), Color=FindResource(state.Done ? "AccentGreen" : "TextSecondary"),
+                            CanMark=player.Length>0 && (!state.Done || state.Manual) && stage.Start<=now };
+                    }).ToArray();
+                    return new {Task=task, Steps=steps, StepsVisibility=Visible(steps!=null), TaskClock=showClock?task:null,Title=_worldState.ShowTaskTitle(task, _logWatcher.TaskJournal, player),task.Detail,task.Rewards, Tier=watched ? "★" : task.Tier, TierTip=watched ? "已关注" : null, task.Condition,
                         TileWidth=sectionTileWidth, ContentWidth=Math.Max(1,sectionTileWidth-26),
                         GradeVisibility=Visible(watched || task.Tier.Length>0),ConditionVisibility=Visible(task.Condition.Length>0),
                         DetailVisibility=Visible(!arbitration && task.Detail.Length>0), Edge=completed?"#3E8C70":watched?"#C7A052":"#364457",
@@ -282,6 +314,10 @@ public partial class MainWindow
                         RunCountVisibility=Visible(task.Mode=="icebind")};
                 }).ToList()};
         }).ToList();
+        if (list == RecommendedTasks && list.ItemsSource == null)
+            SetProgressiveCards(list, cards, 3);
+        else
+            list.ItemsSource = cards;
     }
 
     private static Visibility Visible(bool value) => value ? Visibility.Visible : Visibility.Collapsed;
@@ -374,7 +410,7 @@ public partial class MainWindow
         {
             block.Text = task.Start > now ? task.Detail : current ? $"剩余 {left:mm\\:ss}" : "已结束";
         }
-        else if (current && (task.Mode is "icebind" or "descendia" or "kahl"))
+        else if (current && (task.Mode is "icebind" or "descendia" or "kahl" or "netracell"))
         {
             string remaining = left.Days > 0 ? $"{left.Days}天 {left.Hours}时 {left.Minutes}分" : $"{left.Hours}时 {left.Minutes}分";
             block.Text = $"距每周重置 {remaining}";

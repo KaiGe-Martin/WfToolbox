@@ -5,7 +5,6 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
-using Microsoft.Win32;
 using WfToolbox.App.Models;
 
 namespace WfToolbox.App.Services;
@@ -101,7 +100,7 @@ public record OverlayInventoryHint(int TradableOwned, int CraftedOrFoundry, stri
 
 /// <summary>
 /// 本地全量库存只读同步引擎：
-/// 1. 以纯只读方式监听并解码 %LOCALAPPDATA%\AlecaFrame\lastData.dat（保持 AlecaFrame 正常运行，绝不启动或关闭任何第三方进程），
+/// 1. 以纯只读方式监听并解码 %LOCALAPPDATA%\AlecaFrame\lastData.dat（仅手动同步时按需启动 AlecaFrame，不关闭进程），
 ///    同时支持手动导入标准 inventory.json（全程零游戏内存读取）
 /// 2. 提供全纪元遗物、Prime 部件、Prime 凑套计算器、MOD/赋能明细及本地选奖微调
 /// </summary>
@@ -151,8 +150,8 @@ public sealed class LocalInventoryService : IDisposable
     private readonly MarketService _market;
     private readonly AccountMasteryService _mastery;
     private readonly string _cacheFilePath;
-    private readonly Func<bool> _gameInForeground;
     private readonly Func<string, bool> _launchSyncClient;
+    private readonly Func<bool> _syncClientRunning;
     private readonly List<PrimeEquipSpec> _primeSpecs = new();
     private readonly object _syncLock = new();
 
@@ -196,16 +195,17 @@ public sealed class LocalInventoryService : IDisposable
         MarketService market,
         AccountMasteryService mastery,
         string? customCacheFile = null)
-        : this(settings, market, mastery, customCacheFile, WhisperAlertService.IsWarframeInForeground, _ => false)
+        : this(settings, market, mastery, customCacheFile, AlecaClient.Launch, AlecaClient.IsRunning)
     {
     }
 
     internal LocalInventoryService(AppSettings settings, MarketService market, AccountMasteryService mastery,
-        string? customCacheFile, Func<bool> gameInForeground, Func<string, bool> launchSyncClient)
+        string? customCacheFile, Func<string, bool> launchSyncClient,
+        Func<bool> syncClientRunning)
     {
         _settings = settings;
-        _gameInForeground = gameInForeground;
         _launchSyncClient = launchSyncClient;
+        _syncClientRunning = syncClientRunning;
         _market = market;
         _mastery = mastery;
         _cacheFilePath = customCacheFile ?? Path.Combine(AppPaths.ConfigDir, "full-inventory-cache.dat");
@@ -285,32 +285,36 @@ public sealed class LocalInventoryService : IDisposable
             UpdateStatusText("实时只读监听中：保持 AlecaFrame 运行，游戏读条写入缓存后将自动同步（不会关闭第三方进程）。");
     }
 
-    /// <summary>
-    /// 立即重读本机 lastData.dat 缓存；若尚无新写入，则进入等待下一次文件更新的只读监听状态。
-    /// </summary>
     public (bool Started, string Message) RequestManualSync()
     {
         lock (_monitorLock)
         {
-            if (!_settings.InventorySyncEnabled)
-                return (false, "库存同步已关闭");
+            if (!_settings.InventorySyncEnabled) return (false, "库存同步已关闭");
+            if (IsWaitingForLanding) return (true, SyncStateText);
 
-            var lastDataPath = ResolveLastDataPath();
+            var path = ResolveLastDataPath();
+            _waitingBaselineWriteUtc = File.Exists(path) ? File.GetLastWriteTimeUtc(path) : DateTime.MinValue;
             SetupFileWatcher();
-            if (File.Exists(lastDataPath) && TryIngestLastDataFile(lastDataPath, "手动刷新本地缓存"))
-                return (true, SyncStateText);
-
-            _waitingBaselineWriteUtc = File.Exists(lastDataPath)
-                ? File.GetLastWriteTimeUtc(lastDataPath)
-                : DateTime.MinValue;
+            bool running = _syncClientRunning();
+            if (!running)
+            {
+                var launcher = AlecaClient.ResolveLauncher(_settings.OverwolfLauncherPath);
+                if (launcher == null || !_launchSyncClient(launcher))
+                {
+                    const string failed = "无法启动 AlecaFrame，请检查 Overwolf 安装或手动启动后重试。";
+                    UpdateStatusText(failed);
+                    return (false, failed);
+                }
+            }
             IsWaitingForLanding = true;
-            const string waiting = "已进入等待同步：请保持 AlecaFrame 运行并在游戏内进出地图/道场，缓存落盘后将自动同步。";
-            UpdateStatusText(waiting);
-            return (true, waiting);
+            var message = (running ? "AlecaFrame 已在运行。" : "已请求启动 AlecaFrame。") +
+                "请等待启动完成，再进出地图同步最新库存。";
+            UpdateStatusText(message);
+            return (true, message);
         }
     }
 
-    public void CancelPendingSync(bool killOverwolf = false)
+    public void CancelPendingSync()
     {
         lock (_monitorLock)
         {
@@ -378,7 +382,7 @@ public sealed class LocalInventoryService : IDisposable
 
         if (IsWaitingForLanding)
         {
-            if (writeUtc <= _waitingBaselineWriteUtc.AddMilliseconds(250))
+            if (writeUtc <= _waitingBaselineWriteUtc)
                 return;
 
             TryIngestLastDataFile(path, "本地缓存实时同步");
@@ -460,7 +464,7 @@ public sealed class LocalInventoryService : IDisposable
                         if (!_settings.InventorySyncEnabled) return false;
                         ApplyInventoryJson(json, writeUtc, sourceLabel);
 
-                        if (IsWaitingForLanding && writeUtc > _waitingBaselineWriteUtc.AddMilliseconds(250))
+                        if (IsWaitingForLanding && writeUtc > _waitingBaselineWriteUtc)
                             ClearPendingSync();
 
                         var summary = $"已完成全量库存校准：Prime 部件 {_primeParts.Count} 种 · 可售整套 {_primeSets.Count(s => s.TradableSetCount > 0)} 套 · 遗物 {Relics.Sum(r => r.Total)} 枚";

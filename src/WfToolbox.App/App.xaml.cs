@@ -45,6 +45,7 @@ public partial class App : System.Windows.Application
     private MainWindow _mainWindow = null!;
     private OverlayToastWindow _toast = null!;
     private RelicRewardOverlayWindow _relicOverlayWindow = null!;
+    private ScreenQuoteGridWindow? _quoteGrid;
     private RivenOverlayWindow _rivenOverlayWindow = null!;
     private QuickDropSearchWindow _quickDropWindow = null!;
     private Forms.NotifyIcon? _trayIcon;
@@ -55,6 +56,15 @@ public partial class App : System.Windows.Application
     protected override async void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
+        int parentId = 0;
+        bool updating = e.Args.Length == 3 && Guid.TryParseExact(e.Args[1], "N", out _) &&
+                        int.TryParse(e.Args[2], out parentId) && parentId > 0;
+        if (updating && e.Args[0] == "--apply-update")
+        {
+            UpdateInstaller.Apply(e.Args[1], parentId);
+            Shutdown();
+            return;
+        }
 
         _singleInstanceMutex = new Mutex(true, "Global\\WfToolbox_SingleInstance", out bool createdNew);
         if (!createdNew)
@@ -150,6 +160,10 @@ public partial class App : System.Windows.Application
 
         _mainWindow.Show();
         UpdateMiniBar();
+        if (updating && e.Args[0] is "--updated" or "--rollback")
+            _ = UpdateInstaller.Finish(e.Args[1], parentId);
+        else
+            _ = _mainWindow.CheckUpdate(false);
     }
 
     private void ConfigureMiniBar()
@@ -287,6 +301,8 @@ public partial class App : System.Windows.Application
         _isSelectingScreen = true;
         try
         {
+            _quoteGrid?.Close();
+            _toast.DismissScreenQuotes();
             var selWin = new ScreenSelectionWindow(rivenOnly);
             selWin.ShowDialog();
             if (!selWin.Confirmed) return;
@@ -294,9 +310,10 @@ public partial class App : System.Windows.Application
             await Task.Delay(80);
             var rect = selWin.SelectedScreenRect;
             using var screenshot = LocalOcrService.CaptureScreenRegion(rect);
-            var rawTexts = await Task.Run(() => ScreenTextOcr.Read(screenshot));
-            if (rawTexts.Count == 0)
-                rawTexts = (await _ocr.RecognizeBitmapAsync(screenshot)).Select(line => line.Text).ToArray();
+            var lines = await Task.Run(() => ScreenTextOcr.ReadWithBounds(screenshot));
+            if (lines.Count == 0)
+                lines = await _ocr.RecognizeBitmapAsync(screenshot);
+            IReadOnlyList<string> rawTexts = lines.Select(line => line.Text).ToArray();
             if (rawTexts.Count == 0)
             {
                 _toast.ShowResult("未识别到文字", "请尝试框选更清晰的物品名称或紫卡区域。", rect.Left, rect.Bottom + 8, null, "#EF4444", 5, selection: rect);
@@ -304,6 +321,18 @@ public partial class App : System.Windows.Application
             }
 
             var report = _riven.AnalyzeRivenLines(rawTexts);
+            if (!rivenOnly && lines.Count >= 2 && !RivenAnalyzerService.IsConfidentCard(report))
+            {
+                var hits = await Task.Run(() => ScreenQuoteGrid.Read(screenshot, lines, _market));
+                if (hits.Count >= 2)
+                {
+                    var grid = new ScreenQuoteGridWindow();
+                    _quoteGrid = grid;
+                    grid.Closed += (_, _) => _quoteGrid = null;
+                    _ = grid.ShowQuotesAsync(hits, rect, _market, _mastery);
+                    return;
+                }
+            }
             bool purpleCard = !rivenOnly && RivenAnalyzerService.HasPurpleCardHeader(screenshot);
             if (rivenOnly || purpleCard || RivenAnalyzerService.IsConfidentCard(report))
             {
@@ -344,14 +373,18 @@ public partial class App : System.Windows.Application
                 if (matchedItems.Count == 0)
                 {
                     // 非交易物品（如制造材料、普通蓝图）自动降级检索离线百科出处
-                    var codexHit = rawTexts
-                        .SelectMany(line => _dropCodex.Search(line.Trim(), 3))
-                        .FirstOrDefault(e => e.Sources.Count > 0);
+                    var blueprints = _dropCodex.FindScreenBlueprints(lines);
+                    var codexHit = blueprints.FirstOrDefault() ?? _dropCodex.FindScreenEntry(rawTexts);
                     if (codexHit != null)
                     {
-                        var summary = string.Join("\n", codexHit.Sources.Take(3).Select(s => $"[{s.Kind}] {s.Where}（{s.Detail}）"));
-                        _toast.ShowResult($"📖 {codexHit.NameZh} · 掉落出处", summary, rect.Left, rect.Bottom + 8,
-                            null, "#38BDF8", 11, null, "展开完整 Wiki", () =>
+                        var limit = codexHit.Sources[0].Kind is "星图资源" or "主要来源" ? 1 : 3;
+                        var multiple = blueprints.Count > 1;
+                        var summary = multiple
+                            ? string.Join("\n", blueprints.Select(e => $"{e.NameZh} · {e.Sources[0].Where}（{e.Sources[0].Detail}）"))
+                            : string.Join("\n", codexHit.Sources.Take(limit).Select(s => $"[{s.Kind}] {s.Where}（{s.Detail}）"));
+                        var title = multiple ? $"📖 蓝图出处 · {blueprints.Count} 项" : $"📖 {codexHit.NameZh} · 掉落出处";
+                        _toast.ShowResult(title, summary, rect.Left, rect.Bottom + 8,
+                            null, "#38BDF8", 11, null, multiple ? "展开首项 Wiki" : "展开完整 Wiki", () =>
                             {
                                 _mainWindow.Show();
                                 if (_mainWindow.WindowState == WindowState.Minimized) _mainWindow.WindowState = WindowState.Normal;
@@ -367,6 +400,7 @@ public partial class App : System.Windows.Application
 
                 var quotes = new List<(string Label, MarketItemEntry Item, MarketPriceResult? Price, string? SourceSummary)>();
                 string? firstWhisper = null;
+                string? firstWikiName = null;
                 foreach (var it in matchedItems.Take(4))
                 {
                     var price = await _market.FetchTopPriceAsync(it);
@@ -375,21 +409,19 @@ public partial class App : System.Windows.Application
                     if (price is { LowestPlatinum: > 0 })
                         firstWhisper ??= price.TopOrders.FirstOrDefault()?.WhisperCommand;
                     var hot = price is { LowestPlatinum: >= 25 } ? "🔥 " : "";
-                    var codexEntry = _dropCodex.Search(it.NameZh, 3).FirstOrDefault(e =>
-                        e.NameZh.Equals(it.NameZh, StringComparison.OrdinalIgnoreCase) ||
-                        e.NameEn.Equals(it.NameEn, StringComparison.OrdinalIgnoreCase));
+                    var codexEntry = _dropCodex.FindMarketItem(it, _market);
+                    firstWikiName ??= codexEntry?.NameZh ?? it.NameZh;
                     string? srcSummary = codexEntry is { Sources.Count: > 0 }
                         ? string.Join(" / ", codexEntry.Sources.Take(2).Select(s => $"{s.Where}({s.Detail})"))
                         : null;
                     quotes.Add(($"{hot}{it.NameZh}{stockAndMastery}", it, price, srcSummary));
                 }
-                string firstWikiName = quotes[0].Item.NameZh;
                 _toast.ShowScreenQuotes(quotes, rect, firstWhisper, () =>
                 {
                     _mainWindow.Show();
                     if (_mainWindow.WindowState == WindowState.Minimized) _mainWindow.WindowState = WindowState.Normal;
                     _mainWindow.Activate();
-                    _mainWindow.JumpToDropCodex(firstWikiName);
+                    _mainWindow.JumpToDropCodex(firstWikiName!);
                 });
                 _mainWindow.RememberScreenQuote(quotes[0].Item, quotes[0].Price);
             }
@@ -532,7 +564,7 @@ public partial class App : System.Windows.Application
         _trayIcon.DoubleClick += (_, _) => Dispatcher.Invoke(ToggleMainWindow);
     }
 
-    private void ExitApplication()
+    internal void ExitApplication()
     {
         _mainWindow.StopInventoryQuotes();
         _mainWindow.OrderManager.StopWatches();
@@ -556,6 +588,7 @@ public partial class App : System.Windows.Application
             _trayIcon.Visible = false;
             _trayIcon.Dispose();
         }
+        _quoteGrid?.Close();
         _inventory?.Dispose();
         _worldState?.Dispose();
         _logWatcher?.Dispose();

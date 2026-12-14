@@ -271,7 +271,7 @@ public class MarketService
         return best;
     }
 
-    private static string NormalizeForCompare(string s)
+    internal static string NormalizeForCompare(string s)
     {
         return new string(s.Where(c => char.IsLetterOrDigit(c) || (c >= 0x4e00 && c <= 0x9fa5)).ToArray())
             .ToLowerInvariant();
@@ -332,14 +332,14 @@ public class MarketService
         catch (TaskCanceledException) { return null; }
     }
 
-    public async Task<MarketPriceResult?> FetchTopPriceAsync(MarketItemEntry item, int? rank = null, MarketWatchItem? spec = null)
+    public async Task<MarketPriceResult?> FetchTopPriceAsync(MarketItemEntry item, int? rank = null, MarketWatchItem? spec = null, CancellationToken token = default)
     {
         try
         {
             var url = $"https://api.warframe.market/v2/orders/item/{item.Slug}/top";
             if (spec != null) url = spec.TopUrl();
             else if (rank.HasValue) url += $"?rank={rank.Value}";
-            var json = await Http.GetStringAsync(url);
+            var json = await Http.GetStringAsync(url, token);
             var parsed = ParseTopOrdersJson(item, json);
             if (spec == null)
             {

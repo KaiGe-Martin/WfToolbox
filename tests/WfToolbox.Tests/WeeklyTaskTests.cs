@@ -78,18 +78,24 @@ public class WeeklyTaskTests
     }
 
     [Fact]
-    public void RecommendedTasksFollowTheRequestedOrderAndIncludeDescendia()
+    public void RecommendedTasksKeepTheThreeWeeklyCardsTogetherInOrder()
     {
         var now = DateTime.UtcNow;
         var icebind = WorldStateService.IcebindWeek(now);
         var sections = MainWindow.CombineRecommendedTasks(now,
             [new("入侵", []), icebind, new("每日突击", []), new("高价值仲裁 · 未来 24 小时", []), new("钢铁侵袭", [])],
-            [new(WorldStateService.AlertsAndEventsSection, []), new("深层科研", []), new("1999 日历", []),
-             new("无尽回廊", []), new("时光科研", []), new("每周执刑官猎杀", [])]);
+            [new(WorldStateService.AlertsAndEventsSection, []), new("深层科研", [new("阶段", Mode: "CT_LAB")]), new("1999 日历", []),
+             new("无尽回廊", []), new("时光科研", [new("阶段", Mode: "CT_HEX")]), new("每周执刑官猎杀", [])]);
         Assert.Equal(new[] { WorldStateService.AlertsAndEventsSection, "六人副本", "每日突击", "每周执刑官猎杀",
-            "深层科研", "时光科研", "沉沦之地", "无尽回廊", "入侵", "钢铁侵袭", "高价值仲裁 · 未来 24 小时", "1999 日历" },
+            MainWindow.ResearchSectionName, MainWindow.VaultWeeklySectionName, "无尽回廊", "入侵", "钢铁侵袭", "高价值仲裁 · 未来 24 小时", "1999 日历" },
             sections.Select(s => s.Name));
-        Assert.Equal(new[] { "descendia", "kahl" }, sections.Single(s => s.Name == "沉沦之地").Rows.Select(r => r.Mode));
+        var research = sections.Single(s => s.Name == MainWindow.ResearchSectionName);
+        Assert.Equal(new[] { "深层科研", "时光科研", "衰退室" }, research.Rows.Select(r => r.Title));
+        Assert.Equal(new[] { "CT_LAB", "CT_HEX", "netracell" }, research.Rows.Select(r => r.Mode));
+        var grouped = sections.Single(s => s.Name == MainWindow.VaultWeeklySectionName);
+        Assert.Equal(new[] { "descendia", "kahl" }, grouped.Rows.Select(r => r.Mode));
+        Assert.Equal(new[] { "沉沦之地", "切片哥 · 击溃合一众" }, grouped.Rows.Select(r => r.Title));
+        Assert.Single(grouped.Rows.Select(r => r.End).Distinct());
     }
 
     [Fact]
@@ -134,15 +140,14 @@ public class WeeklyTaskTests
         Assert.Equal("fissure", Assert.Single(home[2].Rows).Mode);
         Assert.Equal("TestGenesis", Assert.Single(Assert.Single(home[4].Rows).Rewards));
         Assert.DoesNotContain(home, section => section.Name == "六人副本");
-        Assert.Contains(home, section => section.Name == "沉沦之地");
+        Assert.Contains(home, section => section.Name == MainWindow.ResearchSectionName && section.Rows.Any(row => row.Mode == "netracell"));
 
         var completedInvasion = MainWindow.BuildHomeSections(world, settings, now, task => task.Mode == "invasion");
         Assert.DoesNotContain(completedInvasion, section => section.Name == "入侵");
 
-        var following = new TaskSection(MainWindow.StandingSectionName, [new("夜羽", Mode: "standing")]);
-        var watched = MainWindow.BuildHomeSections(world, settings, now, task => task.Mode == "descendia", following);
-        Assert.Equal("kahl", Assert.Single(watched.Single(section => section.Name == "沉沦之地").Rows).Mode);
-        Assert.Equal("夜羽", Assert.Single(watched.Single(section => section.Name == MainWindow.StandingSectionName).Rows).Title);
+        var watched = MainWindow.BuildHomeSections(world, settings, now, task => task.Mode is "descendia" or "netracell");
+        Assert.Equal("kahl", Assert.Single(watched.Single(section => section.Name == MainWindow.VaultWeeklySectionName).Rows).Mode);
+        Assert.DoesNotContain(watched.SelectMany(section => section.Rows), row => row.Mode is "standing" or "netracell");
     }
 
     [Fact]
@@ -185,6 +190,51 @@ public class WeeklyTaskTests
         var advanced = pending with { KahlMissions = [new(589, 1, true), new(593, 2, false)] };
         Assert.True(advanced.KahlWeek(week).Done);
     }
+
+    [Theory]
+    [InlineData("""{"hubMission":"SolNode720","name":"DeimosHub_HUB"}""")]
+    [InlineData("""{"name":"SolNode720"}""")]
+    public void NetracellRequiresTheInitializedModeAndSuccessfulSettlement(string launch)
+    {
+        var now = DateTime.UtcNow;
+        var task = WorldStateService.NetracellWeek(now);
+        var journal = new MissionRunJournal();
+        const string player = "Tenno";
+        string epoch = task.Start.AddMinutes(1).ToString("ddd MMM d HH:mm:ss yyyy", CultureInfo.InvariantCulture);
+
+        void Read(string line) => journal.Observe(line, player, true);
+        void Enter(int timestamp, string mode)
+        {
+            Read($"{timestamp} Sys [Info]: Client loaded {launch} with MissionInfo:");
+            Read($"    \"missionType\" : \"{mode}\",");
+            Read("}");
+            Read($"{timestamp}.01 Game [Info]: OnStateStarted, mission type={mode}");
+        }
+
+        Read($"0.1 Sys [Diag]: Current time: sample [UTC: {epoch}]");
+        Enter(1, "MT_SABOTAGE");
+        Read("4 Script [Info]: EndOfMatch.lua: GiveMissionRewards. success=true");
+        Assert.False(journal.Status(task, player).Done);
+
+        Enter(10, "MT_VAULTS");
+        Assert.Equal("进行中", journal.Status(task, player).Text);
+        Read("11 Sys [Info]: TRANSMISSION: Received Transmission: /Lotus/Sounds/Dialog/EntratiNetracells/DLootPickedUp0330Tagfer");
+        Assert.False(journal.Status(task, player).Done);
+        Read("12 Script [Info]: EndOfMatch.lua: GiveMissionRewards. success=false");
+        Assert.False(journal.Status(task, player).Done);
+
+        Enter(20, "MT_VAULTS");
+        Read("22 Net [Info]: MatchingService::EndSession");
+        Read("23 Script [Info]: EndOfMatch.lua: GiveMissionRewards. success=true");
+        Assert.False(journal.Status(task, player).Done);
+
+        Enter(30, "MT_VAULTS");
+        Read("36 Script [Info]: EndOfMatch.lua: EndOfMatch.lua: GiveMissionRewards. success=true");
+        Assert.Equal(("日志已完成", false, true), journal.Status(task, player));
+        Assert.False(journal.Status(task, "OtherTenno").Done);
+        Assert.False(journal.Status(WorldStateService.NetracellWeek(task.End), player).Done);
+    }
+
 
     [Fact]
     public void DescendiaManualCompletionResetsWithTheWeeklyTask()
@@ -377,6 +427,10 @@ public class WeeklyTaskTests
         Stage(23, 2);
         Assert.Equal(new[] { false, true, false }, rows.Select(Done));
         Assert.False(journal.Status(rows[1], "Other").Done);
+        var home = MainWindow.BuildHomeSections(world, AppSettings.CreateDefault(), now.UtcDateTime, Done);
+        var card = Assert.Single(home.SelectMany(section => section.Rows), task => task.Mode == mode);
+        Assert.Empty(card.Detail);
+        Assert.Equal(new[] { false, true, false }, card.Stages.Select(Done));
 
         Load(30, activation);
         Rewards(31, true);
@@ -385,6 +439,8 @@ public class WeeklyTaskTests
         Rewards(41, true);
         Stage(42, 2);
         Assert.All(rows, row => Assert.True(Done(row)));
+        home = MainWindow.BuildHomeSections(world, AppSettings.CreateDefault(), now.UtcDateTime, Done);
+        Assert.DoesNotContain(home.SelectMany(section => section.Rows), task => task.Mode == mode);
     }
 
     [Fact]
@@ -609,6 +665,35 @@ public class WeeklyTaskTests
         Assert.Contains("Arcane",cal[1].Rewards);
         Assert.Equal(cal[0].Key, cal[1].CalendarTaskKey);
         Assert.Equal(new[] { "A" }, cal[1].CalendarChallenges);
+    }
+
+    [Fact]
+    public void CalendarQuickExitRequiresACompletedChallengeAndMatchingUpload()
+    {
+        const string path = "/Lotus/Types/Challenges/Calendar1999/CalendarDestroyPropsEasy";
+        var now = DateTime.UtcNow;
+        var task = new TaskLine("任务", Mode: "calendar", Start: now.AddHours(-1), End: now.AddDays(1), Key: "task")
+            { CalendarChallenges = [path] };
+        var journal = new MissionRunJournal();
+        void Read(string line) => journal.Observe(line, "Tenno", false);
+        void Complete() => Read($"10 Sys [Info]: LotusProfileData::NotifyWorldStateChallengeCompleted for calendar challenge {path}");
+        void Exit() => Read("11 Script [Info]: TopMenu.lua: Abort: host/no session");
+        void Upload(int count) => Read($"12 Sys [Info]: UnlockChallengeProgressUploadPostInventoryUpdate: pending = 2 calendarCompletions = {count} seasonCompletions = 0");
+        Read($"0.1 Sys [Diag]: Current time: test [UTC: {now.AddMinutes(-5).ToString("ddd MMM d HH:mm:ss yyyy", CultureInfo.InvariantCulture)}]");
+        Complete();
+        Exit();
+        Upload(0);
+        Assert.False(journal.Status(task, "Tenno").Done);
+        Complete();
+        Read("11 Script [Info]: Dialog.lua: Dialog::CreateOkCancel(description=/Lotus/Language/Menu/AbortMissionConfirm");
+        Upload(1);
+        Assert.False(journal.Status(task, "Tenno").Done);
+        Complete();
+        Exit();
+        Assert.False(journal.Status(task, "Tenno").Done);
+        Upload(1);
+        Assert.True(journal.Status(task, "Tenno").Done);
+        Assert.True(journal.Status(task with { Key = "reward", CalendarTaskKey = task.Key }, "Tenno").Done);
     }
 
     [Fact]

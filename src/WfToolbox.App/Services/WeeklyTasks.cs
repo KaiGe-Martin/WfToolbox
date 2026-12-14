@@ -13,6 +13,7 @@ public record TaskLine(string Title, string Detail = "", bool Priority = false, 
     public string Tier { get; init; } = "";
     public int GuideOrder { get; init; }
     public int? ConquestStage { get; init; }
+    public TaskLine[] Stages { get; init; } = [];
     public string[] CalendarChallenges { get; init; } = [];
     public string? CalendarTaskKey { get; init; }
     public string? InvasionLocation { get; init; }
@@ -38,6 +39,7 @@ public partial class WorldStateService
 {
     internal const string AlertsAndEventsSection = "警报与活动";
     internal const string DescendiaNode = "SolNode253";
+    internal const string NetracellNode = "SolNode720";
 
     public TraderVisit? Trader { get; private set; }
     public List<TaskSection> Weekly { get; private set; } = [];
@@ -116,9 +118,16 @@ public partial class WorldStateService
         var start = WeeklyReset(utcNow);
         return new("沉沦之地",
         [
-            new("完成沉沦之地", "打完最终首领后自动同步", Node: DescendiaNode, Mode: "descendia", Start: start,
+            new("沉沦之地", "打完最终首领后自动同步", Node: DescendiaNode, Mode: "descendia", Start: start,
                 End: start.AddDays(7), Key: $"descendia/{start:yyyy-MM-dd}")
         ]);
+    }
+
+    internal static TaskLine NetracellWeek(DateTime utcNow)
+    {
+        var start = WeeklyReset(utcNow);
+        return new("衰退室", "本周通关一次后自动同步", Node: NetracellNode, Mode: "netracell", Start: start,
+            End: start.AddDays(7), Key: $"netracell/{start:yyyy-MM-dd}");
     }
 
     internal IEnumerable<TaskLine> UpcomingHighValueArbitrations(DateTime now, int? hourLimit = null)

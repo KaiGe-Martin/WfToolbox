@@ -7,6 +7,8 @@ namespace WfToolbox.App.Views;
 
 public class RelicOverlayCardVm
 {
+    public bool IsGridQuote { get; init; }
+    public bool ShowPartStatus { get; init; } = true;
     public double CardWidth { get; set; } = 230;
     public Visibility CardVisibility { get; init; } = Visibility.Visible;
     public string PartNameZh { get; set; } = "";

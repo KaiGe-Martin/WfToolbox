@@ -33,14 +33,21 @@ jobs:
 
           dotnet publish src\WfToolbox.App\WfToolbox.App.csproj -c Release --no-build -o publish_lite --nologo
           $zipLite = "WfToolbox_v$ver.zip"
-          Compress-Archive -Path "publish_lite\*" -DestinationPath $zipLite -Force
+          ./scripts/package.ps1 publish_lite $zipLite
 
           dotnet publish src\WfToolbox.App\WfToolbox.App.csproj -c Release -r win-x64 --self-contained true -o publish_standalone --nologo
           $zipStandalone = "WfToolbox_v${ver}_win-x64_standalone.zip"
-          Compress-Archive -Path "publish_standalone\*" -DestinationPath $zipStandalone -Force
+          ./scripts/package.ps1 publish_standalone $zipStandalone
 
           echo "RELEASE_ZIP_LITE=$zipLite" >> $env:GITHUB_ENV
           echo "RELEASE_ZIP_STANDALONE=$zipStandalone" >> $env:GITHUB_ENV
+
+      - name: Sign update manifest
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        env:
+          WF_UPDATE_SIGNING_KEY: ${{ secrets.WF_UPDATE_SIGNING_KEY }}
+        run: ./scripts/sign-update.ps1 -Version ($env:GITHUB_REF_NAME.Substring(1))
 
       - name: Create GitHub Release
         if: startsWith(github.ref, 'refs/tags/v')
@@ -49,4 +56,6 @@ jobs:
           files: |
             ${{ env.RELEASE_ZIP_LITE }}
             ${{ env.RELEASE_ZIP_STANDALONE }}
+            update.json
+          fail_on_unmatched_files: true
           generate_release_notes: true
