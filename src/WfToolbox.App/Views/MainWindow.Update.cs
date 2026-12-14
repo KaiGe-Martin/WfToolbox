@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Net.Http;
 using System.Windows;
+using System.Windows.Threading;
 using WfToolbox.App.Services;
 
 namespace WfToolbox.App.Views;
@@ -13,9 +14,14 @@ public partial class MainWindow
 
     private async void CheckUpdate_Click(object sender, RoutedEventArgs e) => await CheckUpdate(true);
 
-    internal async Task CheckUpdate(bool manual)
+    internal void CheckUpdateAfterRender(object? sender, EventArgs e)
     {
-        if (!manual) await Task.Delay(TimeSpan.FromSeconds(15));
+        ContentRendered -= CheckUpdateAfterRender;
+        _ = Dispatcher.InvokeAsync(() => CheckUpdate(false), DispatcherPriority.ApplicationIdle);
+    }
+
+    private async Task CheckUpdate(bool manual)
+    {
         if (_checkingUpdate || !IsLoaded) return;
         _checkingUpdate = true;
         CheckUpdateButton.IsEnabled = false;

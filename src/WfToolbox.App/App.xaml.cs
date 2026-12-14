@@ -158,12 +158,11 @@ public partial class App : System.Windows.Application
         _miniBarTimer.Tick += (_, _) => { UpdateMiniBar(); TickNotices(); _rivenOverlay.CheckForeground(); };
         _miniBarTimer.Start();
 
+        bool restarting = updating && e.Args[0] is "--updated" or "--rollback";
+        if (!restarting) _mainWindow.ContentRendered += _mainWindow.CheckUpdateAfterRender;
         _mainWindow.Show();
         UpdateMiniBar();
-        if (updating && e.Args[0] is "--updated" or "--rollback")
-            _ = UpdateInstaller.Finish(e.Args[1], parentId);
-        else
-            _ = _mainWindow.CheckUpdate(false);
+        if (restarting) _ = UpdateInstaller.Finish(e.Args[1], parentId);
     }
 
     private void ConfigureMiniBar()
