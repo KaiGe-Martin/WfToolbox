@@ -1,5 +1,7 @@
 using System.IO;
+using System.Net;
 using System.Net.Http;
+using System.Net.Sockets;
 using System.Text.Json;
 using WfToolbox.App.Models;
 
@@ -60,7 +62,34 @@ public class AccountMasteryService
 
     private static HttpClient CreateClient()
     {
-        var c = new HttpClient { Timeout = TimeSpan.FromSeconds(20) };
+        var handler = new SocketsHttpHandler
+        {
+            AutomaticDecompression = DecompressionMethods.All,
+            ConnectTimeout = TimeSpan.FromSeconds(12),
+            PooledConnectionLifetime = TimeSpan.FromMinutes(2),
+            ConnectCallback = async (context, cancellationToken) =>
+            {
+                var addresses = await Dns.GetHostAddressesAsync(context.DnsEndPoint.Host, cancellationToken);
+                var ordered = addresses.OrderBy(a => a.AddressFamily == AddressFamily.InterNetwork ? 0 : 1).ToArray();
+                Exception? lastError = null;
+                foreach (var addr in ordered)
+                {
+                    var socket = new Socket(addr.AddressFamily, SocketType.Stream, ProtocolType.Tcp) { NoDelay = true };
+                    try
+                    {
+                        await socket.ConnectAsync(addr, context.DnsEndPoint.Port, cancellationToken);
+                        return new NetworkStream(socket, ownsSocket: true);
+                    }
+                    catch (Exception ex) when (ex is not OperationCanceledException)
+                    {
+                        socket.Dispose();
+                        lastError = ex;
+                    }
+                }
+                throw lastError ?? new SocketException((int)SocketError.HostUnreachable);
+            }
+        };
+        var c = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(35) };
         c.DefaultRequestHeaders.UserAgent.ParseAdd("WfToolbox/2.0");
         return c;
     }
@@ -163,14 +192,27 @@ public class AccountMasteryService
         try
         {
             var url = $"https://api.warframe.com/cdn/getProfileViewingData.php?playerId={gid}";
-            using var response = await Http.GetAsync(url);
-            _settings.ProfileRetryUtc = ProfileRefresh.ServerLimit(response, DateTime.UtcNow);
-            if (!response.IsSuccessStatusCode)
+            HttpResponseMessage? response = null;
+            for (int attempt = 1; attempt <= 2; attempt++)
+            {
+                try
+                {
+                    response = await Http.GetAsync(url);
+                    break;
+                }
+                catch (Exception ex) when (attempt < 2 && (ex is TaskCanceledException or HttpRequestException))
+                {
+                    await Task.Delay(1500);
+                }
+            }
+            using var finalResponse = response!;
+            _settings.ProfileRetryUtc = ProfileRefresh.ServerLimit(finalResponse, DateTime.UtcNow);
+            if (!finalResponse.IsSuccessStatusCode)
             {
                 AppPaths.SaveSettings(_settings);
-                return (false, $"官网档案接口返回 {(int)response.StatusCode}，请稍后再试。");
+                return (false, $"官网档案接口返回 {(int)finalResponse.StatusCode}，请稍后再试。");
             }
-            var json = await response.Content.ReadAsStringAsync();
+            var json = await finalResponse.Content.ReadAsStringAsync();
             if (AccountGid != previousGid) return (false, "当前账号已切换，已忽略旧档案。");
             if (!ParseProfileJson(json))
             {
@@ -184,9 +226,13 @@ public class AccountMasteryService
             Updated?.Invoke();
             return (true, $"同步成功！账号：{DisplayName}（段位 {PlayerMasteryRank}），已满级精通 {TotalMasteredCount}/{TotalCatalogCount} 件装备。");
         }
+        catch (TaskCanceledException)
+        {
+            return (false, "连接官方档案接口超时（已自动重试）：请检查代理是否开启「系统代理 / TUN 模式」以覆盖 api.warframe.com，或在浏览器打开官方档案页保存为文本后使用本地导入。");
+        }
         catch (Exception ex)
         {
-            return (false, $"连接官方档案接口失败：{ex.Message}");
+            return (false, $"连接官方档案接口失败：{ex.Message}（若浏览器可访问官网，请开启系统代理或 TUN 模式后重试）");
         }
         finally { _syncing = false; }
     }

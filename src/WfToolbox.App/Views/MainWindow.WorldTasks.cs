@@ -196,7 +196,9 @@ public partial class MainWindow
             if (task.Stages.Length > 0)
             {
                 int count = task.Stages.Count(stage => Status(stage).Done);
-                return ($"{count}/{task.Stages.Length}", false, count == task.Stages.Length);
+                bool allStagesDone = count == task.Stages.Length;
+                bool anyManual = task.Stages.Any(stage => Status(stage).Manual);
+                return (allStagesDone ? "已完成" : "待确认", anyManual, allStagesDone);
             }
             if (task.Mode == "exchange")
             {
@@ -310,7 +312,7 @@ public partial class MainWindow
                         Status=market?"查看报价":status.Manual && !exchange ? "已完成" : status.Text,
                         StatusColor=FindResource(completed ? "AccentGreen" : "TextPrimary"),
                         CanMark=canMark,
-                        MarkVisibility=Visible(!informational && task.Mode!="icebind" && task.Key.Length>0),
+                        MarkVisibility=Visible(!informational && task.Mode!="icebind" && (task.Key.Length>0 || task.Stages.Length>0)),
                         RunCountVisibility=Visible(task.Mode=="icebind")};
                 }).ToList()};
         }).ToList();
@@ -464,6 +466,28 @@ public partial class MainWindow
             SaveWatch(_settings.WeeklyExchanges,task.Key,!_settings.WeeklyExchanges.Contains(task.Key));
             InvalidateTaskPages();
         }
-        else if (_logWatcher.PlayerName.Length>0) _logWatcher.TaskJournal?.Toggle(task,_logWatcher.PlayerName);
+        else if (_logWatcher.PlayerName.Length>0)
+        {
+            if (task.Stages.Length > 0)
+            {
+                var journal = _logWatcher.TaskJournal;
+                if (journal != null)
+                {
+                    bool allDone = task.Stages.All(s => journal.Status(s, _logWatcher.PlayerName).Done);
+                    foreach (var stage in task.Stages)
+                    {
+                        var st = journal.Status(stage, _logWatcher.PlayerName);
+                        if (!allDone && !st.Done)
+                            journal.Toggle(stage, _logWatcher.PlayerName);
+                        else if (allDone && st.Manual)
+                            journal.Toggle(stage, _logWatcher.PlayerName);
+                    }
+                }
+            }
+            else
+            {
+                _logWatcher.TaskJournal?.Toggle(task, _logWatcher.PlayerName);
+            }
+        }
     }
 }

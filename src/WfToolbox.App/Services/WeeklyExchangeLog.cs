@@ -82,7 +82,9 @@ internal sealed class WeeklyExchangeLog
                 _ => Vendor.None
             };
         }
-        else if (_inIronWake && message.StartsWith("Script [Info]: PriestQuestIronWake.lua: Harrow quest progress is ", StringComparison.Ordinal))
+        else if (_inIronWake &&
+            (message.StartsWith("Script [Info]: PriestQuestIronWake.lua: Harrow quest progress is ", StringComparison.Ordinal) ||
+             message.SequenceEqual("Script [Info]: EventVendor.lua: EventVendor:: Setting up Vendor cameraSpot")))
         {
             CloseVendor();
             _nextVendor = Vendor.Palladino;
@@ -154,6 +156,9 @@ internal sealed class WeeklyExchangeLog
     private static string? MatchOffer(Vendor vendor, ReadOnlySpan<char> item, bool riven) =>
         vendor switch
         {
+            Vendor.Catulast when item.EndsWith("/HMAyaPackageSmall", StringComparison.Ordinal) => "catulast/aya-5",
+            Vendor.Catulast when item.EndsWith("/HMAyaPackageMedium", StringComparison.Ordinal) => "catulast/aya-10",
+            Vendor.Catulast when item.EndsWith("/HMAyaPackageLarge", StringComparison.Ordinal) => "catulast/aya-15",
             Vendor.Catulast when item.SequenceEqual(StoreItems + "Types/Items/MiscItems/SchismKey") => "catulast/aya",
             Vendor.Palladino when item.SequenceEqual(RivenPack) => "palladino/riven",
             Vendor.Palladino when item.SequenceEqual(Kuva) => "palladino/kuva",
