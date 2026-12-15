@@ -45,12 +45,60 @@ public class EeLogWatcherService : IDisposable
         ["MT_CORRUPTION"] = "虚空洪流",
         ["MT_ARMAGEDDON"] = "虚空决战",
         ["MT_ALCHEMY"] = "元素转换",
+        ["MT_RACKET"] = "黑产",
+        ["MT_MAYHEM"] = "作乱",
+        ["MT_ESCORT"] = "护送",
+        ["MT_RETRIEVAL"] = "劫持",
+        ["MT_HIVE"] = "清巢",
+        ["MT_LEGACY_HARVEST"] = "传承种收割",
         ["MT_LANDSCAPE"] = "开放世界",
         ["MT_ENDLESS_EXTERMINATION"] = "圣殿突袭",
         ["MT_ARENA"] = "竞技场"
     };
 
+    private static readonly Lazy<Dictionary<string, string>> NodeDisplayNames = new(LoadNodeDisplayNames);
+
+    private static Dictionary<string, string> LoadNodeDisplayNames()
+    {
+        var map = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        try
+        {
+            var path = Path.Combine(Models.AppPaths.DataDir, "zh_world_dict.json");
+            if (!File.Exists(path)) return map;
+            using var doc = System.Text.Json.JsonDocument.Parse(File.ReadAllText(path));
+            if (doc.RootElement.TryGetProperty("nodes", out var nodes) && nodes.ValueKind == System.Text.Json.JsonValueKind.Object)
+            {
+                foreach (var prop in nodes.EnumerateObject())
+                {
+                    if (prop.Value.ValueKind == System.Text.Json.JsonValueKind.Object)
+                    {
+                        var sys = prop.Value.TryGetProperty("systemZh", out var s) ? s.GetString() : "";
+                        var node = prop.Value.TryGetProperty("nodeZh", out var n) ? n.GetString() : "";
+                        if (!string.IsNullOrWhiteSpace(sys) && !string.IsNullOrWhiteSpace(node))
+                            map[prop.Name] = $"{sys} · {node}";
+                        else if (!string.IsNullOrWhiteSpace(node))
+                            map[prop.Name] = node;
+                    }
+                    else if (prop.Value.ValueKind == System.Text.Json.JsonValueKind.String)
+                    {
+                        var val = prop.Value.GetString();
+                        if (!string.IsNullOrWhiteSpace(val)) map[prop.Name] = val;
+                    }
+                }
+            }
+        }
+        catch { }
+        return map;
+    }
+
+    private static string ResolveNodeLabel(string nodeCode) =>
+        !string.IsNullOrWhiteSpace(nodeCode) && NodeDisplayNames.Value.TryGetValue(nodeCode, out var label)
+            ? label
+            : "";
+
     private static readonly Regex RxLoggedIn = new(@"^(?:[\d.]+ )?Sys \[Info\]: Logged in (.+)$", RegexOptions.Compiled);
+    private static readonly Regex RxCachedMissionName = new(@"ThemedSquadOverlay\.lua: Cached mission name=(.+)$", RegexOptions.Compiled);
+    private static readonly Regex RxTrailingNodeTag = new(@"\s*\((?:Tau|Sol|Clan|Settlement|Event)Node[A-Za-z0-9_]+\)\s*$", RegexOptions.Compiled);
     private static readonly Regex RxMissionName = new(@"ThemedSquadOverlay\.lua: Mission name:\s*(.+)$", RegexOptions.Compiled);
     private static readonly Regex RxMissionType = new(@"SyncAutoPopulatedConsumables for mission (\S+) with location (\S+)", RegexOptions.Compiled);
     private static readonly Regex RxConnectedLevel = new(@"===\[\s*Game successfully connected to:\s*(\S+)\s*\]===", RegexOptions.Compiled);
@@ -243,17 +291,46 @@ public class EeLogWatcherService : IDisposable
         if (confirmedFamily != null && _localLoadout.ConfirmedFolder == null)
             Raise(new LogDetectionEvent { Kind = "LocalAvatarSuitPending" });
         // 3. 任务显示名称与钢铁之路识别
+        var mCached = RxCachedMissionName.Match(line);
+        if (mCached.Success)
+        {
+            var cachedName = RxTrailingNodeTag.Replace(mCached.Groups[1].Value.Trim(), "").Trim();
+            if (!string.IsNullOrEmpty(cachedName) && !cachedName.StartsWith("/Lotus/", StringComparison.OrdinalIgnoreCase))
+            {
+                CurrentMissionName = cachedName;
+                IsSteelPath = CurrentMissionName.Contains("钢铁之路", StringComparison.OrdinalIgnoreCase) ||
+                              CurrentMissionName.Contains("Steel Path", StringComparison.OrdinalIgnoreCase);
+                NotifyState();
+            }
+            return;
+        }
+
         var mMission = RxMissionName.Match(line);
         if (mMission.Success)
         {
-            CurrentMissionName = mMission.Groups[1].Value.Trim();
+            var rawMission = mMission.Groups[1].Value.Trim();
+            // TAU 熔城赏金等任务会在 Cached mission name 之后紧跟一条原始 /Lotus/Language/... 挑战路径，忽略原始路径避免覆盖已汉化的任务名
+            if (rawMission.StartsWith("/Lotus/", StringComparison.OrdinalIgnoreCase))
+            {
+                if (string.IsNullOrEmpty(CurrentMissionName) || CurrentMissionName.StartsWith("/Lotus/", StringComparison.OrdinalIgnoreCase))
+                {
+                    var fallback = ResolveNodeLabel(CurrentNodeCode);
+                    if (!string.IsNullOrEmpty(fallback))
+                    {
+                        CurrentMissionName = fallback;
+                        NotifyState();
+                    }
+                }
+                return;
+            }
+            CurrentMissionName = rawMission;
             IsSteelPath = CurrentMissionName.Contains("钢铁之路", StringComparison.OrdinalIgnoreCase) ||
                           CurrentMissionName.Contains("Steel Path", StringComparison.OrdinalIgnoreCase);
             NotifyState();
             return;
         }
 
-        if (line.Contains("_Hard\"", StringComparison.Ordinal))
+        if (line.Contains("_Hard\"", StringComparison.Ordinal) || line.Contains("_Hard", StringComparison.Ordinal) && line.Contains("Pending mission:", StringComparison.Ordinal))
         {
             IsSteelPath = true;
         }
@@ -265,6 +342,12 @@ public class EeLogWatcherService : IDisposable
             var rawType = mType.Groups[1].Value;
             CurrentNodeCode = mType.Groups[2].Value;
             CurrentMissionType = MissionTypeNames.TryGetValue(rawType, out var zh) ? zh : rawType;
+            if (string.IsNullOrEmpty(CurrentMissionName) || CurrentMissionName.StartsWith("/Lotus/", StringComparison.OrdinalIgnoreCase))
+            {
+                var nodeLabel = ResolveNodeLabel(CurrentNodeCode);
+                if (!string.IsNullOrEmpty(nodeLabel))
+                    CurrentMissionName = nodeLabel;
+            }
             NotifyState();
             return;
         }

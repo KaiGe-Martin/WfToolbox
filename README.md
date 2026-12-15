@@ -33,12 +33,12 @@
 ## 安装与使用
 
 1. 前往 **[在线新手引导页](https://kaige-martin.github.io/WfToolbox/)** 或本仓库右侧 **[Releases](../../releases)** 页面，按需选择以下任一版本下载（**普通玩家无需安装 .NET SDK**）：
-   - **`WfToolbox_v1.0.0_win-x64_standalone.zip`（推荐 · 绿色独立版，约 90 MB）**：已内置 `.NET 8.0` 运行库，解压即用、零环境依赖。
-     - GitHub 直链：[点击下载](https://github.com/KaiGe-Martin/WfToolbox/releases/download/v1.0.0/WfToolbox_v1.0.0_win-x64_standalone.zip)
-     - 国内高速加速（`ghfast.top`）：[点击下载](https://ghfast.top/https://github.com/KaiGe-Martin/WfToolbox/releases/download/v1.0.0/WfToolbox_v1.0.0_win-x64_standalone.zip)
-   - **`WfToolbox_v1.0.0.zip`（轻量版，约 17 MB）**：体积更小，需本机已安装微软官方 [.NET 8.0 Desktop Runtime (x64)](https://dotnet.microsoft.com/download/dotnet/8.0)。
-     - GitHub 直链：[点击下载](https://github.com/KaiGe-Martin/WfToolbox/releases/download/v1.0.0/WfToolbox_v1.0.0.zip)
-     - 国内高速加速（`ghfast.top`）：[点击下载](https://ghfast.top/https://github.com/KaiGe-Martin/WfToolbox/releases/download/v1.0.0/WfToolbox_v1.0.0.zip)
+   - **`WfToolbox_v1.0.1_win-x64_standalone.zip`（推荐 · 绿色独立版，约 90 MB）**：已内置 `.NET 8.0` 运行库，解压即用、零环境依赖。
+     - GitHub 直链：[点击下载](https://github.com/KaiGe-Martin/WfToolbox/releases/download/v1.0.1/WfToolbox_v1.0.1_win-x64_standalone.zip)
+     - 国内高速加速（`ghfast.top`）：[点击下载](https://ghfast.top/https://github.com/KaiGe-Martin/WfToolbox/releases/download/v1.0.1/WfToolbox_v1.0.1_win-x64_standalone.zip)
+   - **`WfToolbox_v1.0.1.zip`（轻量版，约 17 MB）**：体积更小，需本机已安装微软官方 [.NET 8.0 Desktop Runtime (x64)](https://dotnet.microsoft.com/download/dotnet/8.0)。
+     - GitHub 直链：[点击下载](https://github.com/KaiGe-Martin/WfToolbox/releases/download/v1.0.1/WfToolbox_v1.0.1.zip)
+     - 国内高速加速（`ghfast.top`）：[点击下载](https://ghfast.top/https://github.com/KaiGe-Martin/WfToolbox/releases/download/v1.0.1/WfToolbox_v1.0.1.zip)
 2. 解压到任意目录，直接双击根目录下的 **`WfToolbox.exe`** 即可启动（绿色便携，配置与缓存均独立保存在同目录 `config/` 文件夹内）。
    - 从 v0.9.9 起，启动时会检查稳定版，也可在主设置检查更新。确认后下载对应版本，校验签名和 SHA-256，保留 config。新版启动成功后清理旧文件，替换或启动失败时回滚。旧版本请先备份 config 再手动升级。
 3. **首次启动自动缓存说明**：

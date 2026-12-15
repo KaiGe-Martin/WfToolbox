@@ -1418,13 +1418,17 @@
                                                             </Grid.ColumnDefinitions>
                                                             <TextBlock Text="{Binding Name}" FontWeight="SemiBold" VerticalAlignment="Center" TextWrapping="Wrap"/>
                                                             <TextBlock Grid.Column="1" Text="{Binding Rank}" TextAlignment="Center" VerticalAlignment="Center"/>
-                                                            <TextBlock Grid.Column="2" Text="{Binding Today}" TextAlignment="Center" VerticalAlignment="Center"/>
+                                                            <TextBlock x:Name="SettingsTodayCap" Grid.Column="2" Text="{Binding Today}" TextAlignment="Center" VerticalAlignment="Center"/>
                                                             <TextBlock Grid.Column="3" Text="{Binding Balance}" TextAlignment="Center" VerticalAlignment="Center"/>
                                                             <Button x:Name="StandingHideBtn" Grid.Column="4" Tag="{Binding Tag}" Content="隐藏" Style="{StaticResource SegPillBtn}"
                                                                     HorizontalAlignment="Stretch" ToolTip="切换该势力在右侧声望栏的显示状态" Click="ToggleStandingWatch_Click"/>
                                                         </Grid>
                                                     </Border>
                                                     <DataTemplate.Triggers>
+                                                        <DataTrigger Binding="{Binding Today}" Value="0">
+                                                            <Setter TargetName="SettingsTodayCap" Property="Text" Value="✔"/>
+                                                            <Setter TargetName="SettingsTodayCap" Property="Foreground" Value="{StaticResource AccentGreen}"/>
+                                                        </DataTrigger>
                                                         <DataTrigger Binding="{Binding IsHidden}" Value="True">
                                                             <Setter TargetName="StandingHideBtn" Property="Style" Value="{StaticResource CircuitWatchedBtn}"/>
                                                             <Setter TargetName="StandingHideBtn" Property="Content" Value="恢复显示"/>
@@ -1562,6 +1566,7 @@
                                             </Border>
                                             <DataTemplate.Triggers>
                                                 <DataTrigger Binding="{Binding Today}" Value="—"><Setter TargetName="TodayCap" Property="Visibility" Value="Collapsed"/></DataTrigger>
+                                                <DataTrigger Binding="{Binding Today}" Value="0"><Setter TargetName="TodayCap" Property="Text" Value="✔"/></DataTrigger>
                                             </DataTemplate.Triggers>
                                         </DataTemplate>
                                     </ItemsControl.ItemTemplate>

@@ -119,6 +119,53 @@ public class WeeklyExchangeLogTests
         CheckKeys(journal, start.AddDays(7));
     }
 
+    [Fact]
+    public void CatulastRecognizesHmAyaPackageTiersDirectly()
+    {
+        const string vendor = "/Lotus/Language/TauHighMoon/HubDynamicVendorDesc";
+        var start = WeeklyExchanges.WeekStart(DateTime.UtcNow);
+        var journal = new MissionRunJournal();
+        FeedLog(journal, start, false, log =>
+        {
+            log.Open(vendor);
+            log.Write("Sys [Info]: RegionMgrImpl::SetLevel /Lotus/Levels/Episodes/SmallBlackRoom.level");
+            log.Write("Script [Info]: ThemedDetailedPurchaseDialog.lua: PopulateInfo->/Lotus/Types/Gameplay/TauFornax/HMAyaPackageMedium");
+            log.Write(Buying);
+            log.Write(Celebrating);
+        });
+        CheckKeys(journal, start, "catulast/aya-10");
+        FeedLog(journal, start.AddMinutes(1), false, log =>
+        {
+            log.Open(vendor);
+            log.Write("Script [Info]: ThemedDetailedPurchaseDialog.lua: PopulateInfo->/Lotus/Types/Gameplay/TauFornax/HMAyaPackageSmall");
+            log.Write(Buying);
+            log.Write(Celebrating);
+            log.Write("Script [Info]: ThemedDetailedPurchaseDialog.lua: PopulateInfo->/Lotus/Types/Gameplay/TauFornax/HMAyaPackageLarge");
+            log.Write(Buying);
+            log.Write(Celebrating);
+        });
+        CheckKeys(journal, start, "catulast/aya-5", "catulast/aya-10", "catulast/aya-15");
+    }
+
+    [Fact]
+    public void TracksPalladinoViaFastTravelEventVendorWithoutQuestLine()
+    {
+        DateTime start = WeeklyExchanges.WeekStart(DateTime.UtcNow);
+        var journal = new MissionRunJournal();
+        FeedLog(journal, start, false, fixture =>
+        {
+            fixture.Write("Sys [Info]: ===[ Game successfully connected to: /Lotus/Levels/HarrowQuest/ForestSteelMeridianQuestBase/DxAA.lp ]===");
+            fixture.Write("Script [Info]: EventVendor.lua: EventVendor:: Setting up Vendor cameraSpot");
+            fixture.Write("Script [Info]: GenericVendor.lua: DBG: HudVis 1");
+            fixture.Buy(RivenPack, OpenPack);
+            fixture.Buy(RivenPack, OpenPack);
+            fixture.Buy(Cipher);
+            fixture.Buy(Kuva);
+            fixture.Buy("Upgrades/Mods/FusionBundles/CircuitSilverSteelPathFusionBundle");
+        });
+        CheckKeys(journal, start, "palladino/riven-1", "palladino/riven-2", "palladino/cipher", "palladino/kuva", "palladino/endo");
+    }
+
     private static void BuyCheckedItems(PurchaseFixture fixture)
     {
         fixture.OpenPalladino();
