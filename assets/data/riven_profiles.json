@@ -246,7 +246,7 @@
         "zh": "近战伤害"
       },
       {
-        "slug": "initial_combo",
+        "slug": "channeling_damage",
         "zh": "初始连击"
       },
       {
@@ -312,7 +312,7 @@
         "zh": "电击伤害"
       },
       {
-        "slug": "initial_combo",
+        "slug": "channeling_damage",
         "zh": "初始连击"
       }
     ],
@@ -375,6 +375,10 @@
       }
     ],
     "negatives": [
+      {
+        "slug": "zoom",
+        "zh": "-变焦"
+      },
       {
         "slug": "recoil",
         "zh": "+后坐力"
@@ -491,6 +495,10 @@
       }
     ],
     "negatives": [
+      {
+        "slug": "zoom",
+        "zh": "-变焦"
+      },
       {
         "slug": "recoil",
         "zh": "+后坐力"
@@ -714,7 +722,7 @@
         "zh": "电击伤害"
       },
       {
-        "slug": "initial_combo",
+        "slug": "channeling_damage",
         "zh": "初始连击"
       }
     ],
@@ -826,7 +834,7 @@
         "zh": "电击伤害"
       },
       {
-        "slug": "initial_combo",
+        "slug": "channeling_damage",
         "zh": "初始连击"
       }
     ],
@@ -1054,7 +1062,7 @@
         "zh": "电击伤害"
       },
       {
-        "slug": "initial_combo",
+        "slug": "channeling_damage",
         "zh": "初始连击"
       }
     ],
@@ -1154,7 +1162,7 @@
     ],
     "optional": [
       {
-        "slug": "initial_combo",
+        "slug": "channeling_damage",
         "zh": "初始连击"
       },
       {
@@ -1212,7 +1220,7 @@
         "zh": "近战伤害"
       },
       {
-        "slug": "initial_combo",
+        "slug": "channeling_damage",
         "zh": "初始连击"
       },
       {
@@ -1391,6 +1399,10 @@
       }
     ],
     "negatives": [
+      {
+        "slug": "zoom",
+        "zh": "-变焦"
+      },
       {
         "slug": "recoil",
         "zh": "+后坐力"
@@ -2076,6 +2088,10 @@
     ],
     "negatives": [
       {
+        "slug": "zoom",
+        "zh": "-变焦"
+      },
+      {
         "slug": "recoil",
         "zh": "+后坐力"
       },
@@ -2361,6 +2377,10 @@
       }
     ],
     "negatives": [
+      {
+        "slug": "zoom",
+        "zh": "-变焦"
+      },
       {
         "slug": "recoil",
         "zh": "+后坐力"
@@ -3044,7 +3064,7 @@
         "zh": "电击伤害"
       },
       {
-        "slug": "initial_combo",
+        "slug": "channeling_damage",
         "zh": "初始连击"
       }
     ],
@@ -3492,7 +3512,7 @@
         "zh": "电击伤害"
       },
       {
-        "slug": "initial_combo",
+        "slug": "channeling_damage",
         "zh": "初始连击"
       }
     ],
@@ -4058,6 +4078,10 @@
     ],
     "negatives": [
       {
+        "slug": "zoom",
+        "zh": "-变焦"
+      },
+      {
         "slug": "recoil",
         "zh": "+后坐力"
       },
@@ -4322,7 +4346,7 @@
         "zh": "电击伤害"
       },
       {
-        "slug": "initial_combo",
+        "slug": "channeling_damage",
         "zh": "初始连击"
       }
     ],
@@ -4380,7 +4404,7 @@
         "zh": "电击伤害"
       },
       {
-        "slug": "initial_combo",
+        "slug": "channeling_damage",
         "zh": "初始连击"
       }
     ],
@@ -4526,7 +4550,7 @@
     ],
     "optional": [
       {
-        "slug": "initial_combo",
+        "slug": "channeling_damage",
         "zh": "初始连击"
       },
       {
@@ -4650,7 +4674,7 @@
         "zh": "电击伤害"
       },
       {
-        "slug": "initial_combo",
+        "slug": "channeling_damage",
         "zh": "初始连击"
       }
     ],
@@ -5273,6 +5297,10 @@
       }
     ],
     "negatives": [
+      {
+        "slug": "zoom",
+        "zh": "-变焦"
+      },
       {
         "slug": "recoil",
         "zh": "+后坐力"
@@ -6116,6 +6144,10 @@
     ],
     "negatives": [
       {
+        "slug": "zoom",
+        "zh": "-变焦"
+      },
+      {
         "slug": "recoil",
         "zh": "+后坐力"
       },
@@ -6334,7 +6366,7 @@
         "zh": "电击伤害"
       },
       {
-        "slug": "initial_combo",
+        "slug": "channeling_damage",
         "zh": "初始连击"
       }
     ],
@@ -6500,7 +6532,7 @@
         "zh": "电击伤害"
       },
       {
-        "slug": "initial_combo",
+        "slug": "channeling_damage",
         "zh": "初始连击"
       }
     ],
@@ -7326,7 +7358,7 @@
     ],
     "optional": [
       {
-        "slug": "initial_combo",
+        "slug": "channeling_damage",
         "zh": "初始连击"
       },
       {
@@ -7854,6 +7886,10 @@
     ],
     "negatives": [
       {
+        "slug": "zoom",
+        "zh": "-变焦"
+      },
+      {
         "slug": "recoil",
         "zh": "+后坐力"
       },
@@ -8164,7 +8200,7 @@
     ],
     "optional": [
       {
-        "slug": "initial_combo",
+        "slug": "channeling_damage",
         "zh": "初始连击"
       },
       {
@@ -8288,7 +8324,7 @@
         "zh": "电击伤害"
       },
       {
-        "slug": "initial_combo",
+        "slug": "channeling_damage",
         "zh": "初始连击"
       }
     ],
@@ -8628,7 +8664,7 @@
         "zh": "电击伤害"
       },
       {
-        "slug": "initial_combo",
+        "slug": "channeling_damage",
         "zh": "初始连击"
       }
     ],
@@ -9156,7 +9192,7 @@
     ],
     "optional": [
       {
-        "slug": "initial_combo",
+        "slug": "channeling_damage",
         "zh": "初始连击"
       },
       {
@@ -9633,6 +9669,10 @@
       }
     ],
     "negatives": [
+      {
+        "slug": "zoom",
+        "zh": "-变焦"
+      },
       {
         "slug": "recoil",
         "zh": "+后坐力"
@@ -10322,6 +10362,10 @@
     ],
     "negatives": [
       {
+        "slug": "zoom",
+        "zh": "-变焦"
+      },
+      {
         "slug": "recoil",
         "zh": "+后坐力"
       },
@@ -10379,6 +10423,10 @@
       }
     ],
     "negatives": [
+      {
+        "slug": "zoom",
+        "zh": "-变焦"
+      },
       {
         "slug": "recoil",
         "zh": "+后坐力"
@@ -10706,7 +10754,7 @@
         "zh": "电击伤害"
       },
       {
-        "slug": "initial_combo",
+        "slug": "channeling_damage",
         "zh": "初始连击"
       }
     ],
@@ -10876,7 +10924,7 @@
         "zh": "电击伤害"
       },
       {
-        "slug": "initial_combo",
+        "slug": "channeling_damage",
         "zh": "初始连击"
       }
     ],
@@ -10968,7 +11016,7 @@
     ],
     "optional": [
       {
-        "slug": "initial_combo",
+        "slug": "channeling_damage",
         "zh": "初始连击"
       },
       {
@@ -11271,6 +11319,10 @@
       }
     ],
     "negatives": [
+      {
+        "slug": "zoom",
+        "zh": "-变焦"
+      },
       {
         "slug": "recoil",
         "zh": "+后坐力"
@@ -11598,7 +11650,7 @@
         "zh": "电击伤害"
       },
       {
-        "slug": "initial_combo",
+        "slug": "channeling_damage",
         "zh": "初始连击"
       }
     ],
@@ -11710,7 +11762,7 @@
         "zh": "电击伤害"
       },
       {
-        "slug": "initial_combo",
+        "slug": "channeling_damage",
         "zh": "初始连击"
       }
     ],
@@ -11880,7 +11932,7 @@
         "zh": "电击伤害"
       },
       {
-        "slug": "initial_combo",
+        "slug": "channeling_damage",
         "zh": "初始连击"
       }
     ],
@@ -12228,7 +12280,7 @@
         "zh": "电击伤害"
       },
       {
-        "slug": "initial_combo",
+        "slug": "channeling_damage",
         "zh": "初始连击"
       }
     ],
@@ -13142,6 +13194,10 @@
     ],
     "negatives": [
       {
+        "slug": "zoom",
+        "zh": "-变焦"
+      },
+      {
         "slug": "recoil",
         "zh": "+后坐力"
       },
@@ -13253,6 +13309,10 @@
       }
     ],
     "negatives": [
+      {
+        "slug": "zoom",
+        "zh": "-变焦"
+      },
       {
         "slug": "recoil",
         "zh": "+后坐力"
@@ -14162,6 +14222,10 @@
     ],
     "negatives": [
       {
+        "slug": "zoom",
+        "zh": "-变焦"
+      },
+      {
         "slug": "recoil",
         "zh": "+后坐力"
       },
@@ -14268,7 +14332,7 @@
         "zh": "电击伤害"
       },
       {
-        "slug": "initial_combo",
+        "slug": "channeling_damage",
         "zh": "初始连击"
       }
     ],
@@ -14384,7 +14448,7 @@
         "zh": "电击伤害"
       },
       {
-        "slug": "initial_combo",
+        "slug": "channeling_damage",
         "zh": "初始连击"
       }
     ],
@@ -15840,7 +15904,7 @@
         "zh": "电击伤害"
       },
       {
-        "slug": "initial_combo",
+        "slug": "channeling_damage",
         "zh": "初始连击"
       }
     ],
@@ -16518,6 +16582,10 @@
     ],
     "negatives": [
       {
+        "slug": "zoom",
+        "zh": "-变焦"
+      },
+      {
         "slug": "recoil",
         "zh": "+后坐力"
       },
@@ -16679,6 +16747,10 @@
       }
     ],
     "negatives": [
+      {
+        "slug": "zoom",
+        "zh": "-变焦"
+      },
       {
         "slug": "recoil",
         "zh": "+后坐力"
@@ -17242,7 +17314,7 @@
         "zh": "电击伤害"
       },
       {
-        "slug": "initial_combo",
+        "slug": "channeling_damage",
         "zh": "初始连击"
       }
     ],
@@ -17692,6 +17764,10 @@
     ],
     "negatives": [
       {
+        "slug": "zoom",
+        "zh": "-变焦"
+      },
+      {
         "slug": "recoil",
         "zh": "+后坐力"
       },
@@ -18126,7 +18202,7 @@
     ],
     "optional": [
       {
-        "slug": "initial_combo",
+        "slug": "channeling_damage",
         "zh": "初始连击"
       },
       {
@@ -18312,7 +18388,7 @@
         "zh": "电击伤害"
       },
       {
-        "slug": "initial_combo",
+        "slug": "channeling_damage",
         "zh": "初始连击"
       }
     ],
@@ -18922,7 +18998,7 @@
         "zh": "电击伤害"
       },
       {
-        "slug": "initial_combo",
+        "slug": "channeling_damage",
         "zh": "初始连击"
       }
     ],
@@ -19470,7 +19546,7 @@
         "zh": "暴击几率"
       },
       {
-        "slug": "initial_combo",
+        "slug": "channeling_damage",
         "zh": "初始连击"
       },
       {
@@ -19590,7 +19666,7 @@
         "zh": "电击伤害"
       },
       {
-        "slug": "initial_combo",
+        "slug": "channeling_damage",
         "zh": "初始连击"
       }
     ],
@@ -20212,7 +20288,7 @@
         "zh": "电击伤害"
       },
       {
-        "slug": "initial_combo",
+        "slug": "channeling_damage",
         "zh": "初始连击"
       }
     ],
@@ -20270,7 +20346,7 @@
         "zh": "电击伤害"
       },
       {
-        "slug": "initial_combo",
+        "slug": "channeling_damage",
         "zh": "初始连击"
       }
     ],
@@ -20382,7 +20458,7 @@
         "zh": "电击伤害"
       },
       {
-        "slug": "initial_combo",
+        "slug": "channeling_damage",
         "zh": "初始连击"
       }
     ],
@@ -20730,7 +20806,7 @@
         "zh": "电击伤害"
       },
       {
-        "slug": "initial_combo",
+        "slug": "channeling_damage",
         "zh": "初始连击"
       }
     ],
@@ -20793,6 +20869,10 @@
       }
     ],
     "negatives": [
+      {
+        "slug": "zoom",
+        "zh": "-变焦"
+      },
       {
         "slug": "recoil",
         "zh": "+后坐力"
@@ -20900,7 +20980,7 @@
         "zh": "电击伤害"
       },
       {
-        "slug": "initial_combo",
+        "slug": "channeling_damage",
         "zh": "初始连击"
       }
     ],
@@ -21070,7 +21150,7 @@
         "zh": "电击伤害"
       },
       {
-        "slug": "initial_combo",
+        "slug": "channeling_damage",
         "zh": "初始连击"
       }
     ],
@@ -21128,7 +21208,7 @@
         "zh": "电击伤害"
       },
       {
-        "slug": "initial_combo",
+        "slug": "channeling_damage",
         "zh": "初始连击"
       }
     ],
@@ -21191,6 +21271,10 @@
       }
     ],
     "negatives": [
+      {
+        "slug": "zoom",
+        "zh": "-变焦"
+      },
       {
         "slug": "recoil",
         "zh": "+后坐力"
@@ -21406,7 +21490,7 @@
         "zh": "电击伤害"
       },
       {
-        "slug": "initial_combo",
+        "slug": "channeling_damage",
         "zh": "初始连击"
       }
     ],
@@ -21634,7 +21718,7 @@
         "zh": "电击伤害"
       },
       {
-        "slug": "initial_combo",
+        "slug": "channeling_damage",
         "zh": "初始连击"
       }
     ],
@@ -21692,7 +21776,7 @@
         "zh": "电击伤害"
       },
       {
-        "slug": "initial_combo",
+        "slug": "channeling_damage",
         "zh": "初始连击"
       }
     ],
@@ -21846,7 +21930,7 @@
     ],
     "optional": [
       {
-        "slug": "initial_combo",
+        "slug": "channeling_damage",
         "zh": "初始连击"
       },
       {
@@ -22606,6 +22690,10 @@
     ],
     "negatives": [
       {
+        "slug": "zoom",
+        "zh": "-变焦"
+      },
+      {
         "slug": "recoil",
         "zh": "+后坐力"
       },
@@ -22716,7 +22804,7 @@
         "zh": "电击伤害"
       },
       {
-        "slug": "initial_combo",
+        "slug": "channeling_damage",
         "zh": "初始连击"
       }
     ],
@@ -23404,7 +23492,7 @@
         "zh": "电击伤害"
       },
       {
-        "slug": "initial_combo",
+        "slug": "channeling_damage",
         "zh": "初始连击"
       }
     ],
@@ -23600,6 +23688,180 @@
   "aksondol": {
     "tier": "stat_model",
     "archetype": "武器面板推导 · 主流双暴多重流 (基础暴率 18% / 2.0x)",
+    "mandatory": [
+      {
+        "slug": "multishot",
+        "zh": "多重射击"
+      },
+      {
+        "slug": "critical_damage",
+        "zh": "暴击伤害"
+      },
+      {
+        "slug": "critical_chance",
+        "zh": "暴击几率"
+      }
+    ],
+    "optional": [
+      {
+        "slug": "toxin_damage",
+        "zh": "毒素伤害"
+      },
+      {
+        "slug": "base_damage_/_melee_damage",
+        "zh": "基础伤害"
+      },
+      {
+        "slug": "heat_damage",
+        "zh": "火焰伤害"
+      },
+      {
+        "slug": "fire_rate_/_attack_speed",
+        "zh": "射速"
+      },
+      {
+        "slug": "cold_damage",
+        "zh": "冰冻伤害"
+      }
+    ],
+    "negatives": [
+      {
+        "slug": "zoom",
+        "zh": "-变焦"
+      },
+      {
+        "slug": "recoil",
+        "zh": "+后坐力"
+      },
+      {
+        "slug": "puncture_damage",
+        "zh": "-穿刺伤害"
+      },
+      {
+        "slug": "impact_damage",
+        "zh": "-冲击伤害"
+      }
+    ]
+  },
+  "dabormu": {
+    "tier": "stat_model",
+    "archetype": "TAU 新武器规则 · 近战双暴攻速主流流派",
+    "mandatory": [
+      {
+        "slug": "critical_damage",
+        "zh": "暴击伤害"
+      },
+      {
+        "slug": "critical_chance",
+        "zh": "暴击几率"
+      },
+      {
+        "slug": "fire_rate_/_attack_speed",
+        "zh": "攻击速度"
+      }
+    ],
+    "optional": [
+      {
+        "slug": "range",
+        "zh": "攻击范围"
+      },
+      {
+        "slug": "base_damage_/_melee_damage",
+        "zh": "近战伤害"
+      },
+      {
+        "slug": "toxin_damage",
+        "zh": "毒素伤害"
+      },
+      {
+        "slug": "electric_damage",
+        "zh": "电击伤害"
+      },
+      {
+        "slug": "channeling_damage",
+        "zh": "初始连击"
+      }
+    ],
+    "negatives": [
+      {
+        "slug": "critical_chance_on_slide_attack",
+        "zh": "-滑行暴击"
+      },
+      {
+        "slug": "finisher_damage",
+        "zh": "-处决伤害"
+      },
+      {
+        "slug": "puncture_damage",
+        "zh": "-穿刺伤害"
+      },
+      {
+        "slug": "impact_damage",
+        "zh": "-冲击伤害"
+      }
+    ]
+  },
+  "rain_and_shine": {
+    "tier": "stat_model",
+    "archetype": "TAU 新武器规则 · 近战双暴攻速主流流派",
+    "mandatory": [
+      {
+        "slug": "critical_damage",
+        "zh": "暴击伤害"
+      },
+      {
+        "slug": "critical_chance",
+        "zh": "暴击几率"
+      },
+      {
+        "slug": "fire_rate_/_attack_speed",
+        "zh": "攻击速度"
+      }
+    ],
+    "optional": [
+      {
+        "slug": "range",
+        "zh": "攻击范围"
+      },
+      {
+        "slug": "base_damage_/_melee_damage",
+        "zh": "近战伤害"
+      },
+      {
+        "slug": "toxin_damage",
+        "zh": "毒素伤害"
+      },
+      {
+        "slug": "electric_damage",
+        "zh": "电击伤害"
+      },
+      {
+        "slug": "channeling_damage",
+        "zh": "初始连击"
+      }
+    ],
+    "negatives": [
+      {
+        "slug": "critical_chance_on_slide_attack",
+        "zh": "-滑行暴击"
+      },
+      {
+        "slug": "finisher_damage",
+        "zh": "-处决伤害"
+      },
+      {
+        "slug": "puncture_damage",
+        "zh": "-穿刺伤害"
+      },
+      {
+        "slug": "impact_damage",
+        "zh": "-冲击伤害"
+      }
+    ]
+  },
+  "vondar": {
+    "tier": "stat_model",
+    "archetype": "TAU 新武器规则 · 霰弹双暴多重主流流派",
     "mandatory": [
       {
         "slug": "multishot",

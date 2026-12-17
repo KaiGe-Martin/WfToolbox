@@ -517,7 +517,7 @@ public class EeLogWatcherService : IDisposable
                 if (IsRivenRerollScreenOpen && !newRerollScreen) return;
                 IsRivenRerollScreenOpen = true;
                 _pendingRivenCycleDialog = false;
-                Raise(new LogDetectionEvent { Kind = "RivenRerollOpened", Detail = "进入赤毒洗紫卡界面" });
+                Raise(new LogDetectionEvent { Kind = "RivenRerollOpened", Detail = newRerollScreen ? "新建赤毒洗紫卡界面" : "进入赤毒洗紫卡界面" });
                 return;
             }
 
