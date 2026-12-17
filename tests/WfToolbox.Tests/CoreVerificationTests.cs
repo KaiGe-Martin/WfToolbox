@@ -604,6 +604,38 @@ public class CoreVerificationTests
     }
 
     [Fact]
+    public void RivenAnalyzer_CoversAllAttributesAcrossAllWeaponTypesAndGradesShotgunZoom()
+    {
+        var riven = new RivenAnalyzerService();
+        Assert.NotEmpty(riven.Attributes);
+
+        string[] allTypes = ["rifle", "shotgun", "pistol", "kitgun", "melee", "zaw", "archgun"];
+        foreach (var attr in riven.Attributes)
+        {
+            var types = attr.ExclusiveTo.Length > 0 ? attr.ExclusiveTo : allTypes;
+            foreach (var rivenType in types)
+            {
+                double baseVal = RivenAnalyzerService.LookupBaseStat(rivenType, attr.Slug);
+                Assert.True(baseVal > 0, $"Missing base stat for {rivenType}/{attr.Slug} ({attr.NameZh})");
+            }
+        }
+
+        var report = riven.AnalyzeRivenLines(["弧电离子枪", "+84.9% 触发几率", "+2.4 穿透", "+35.8% 变焦"])!;
+        Assert.Equal("arca_plasmor", report.Weapon.Slug);
+        Assert.Equal(8, report.DetectedRank);
+        Assert.All(report.Stats, s => Assert.NotEqual("待核", s.Grade));
+        Assert.NotEqual("待核", report.OverallGrade);
+        Assert.Equal("+2.4", RivenAnalyzerService.FormatStatValue("punch_through", 2.4));
+        Assert.Equal("+8.1秒", RivenAnalyzerService.FormatStatValue("combo_duration", 8.1));
+        Assert.Equal("×1.45", RivenAnalyzerService.FormatStatValue("damage_to_orokin", 45.0));
+
+        var glaiveReport = riven.AnalyzeRivenLines(["战刃", "+165% 暴击几率", "+82% 暴击伤害", "+22 初始连击"])!;
+        var glaiveRecs = RivenAnalyzerService.GetRecommendedRolls(glaiveReport);
+        Assert.Contains("critical_chance", glaiveRecs.MandatorySlugs);
+        Assert.Contains(glaiveRecs.Optional, o => o.NameZh.Contains("初始连击") && o.Matched);
+    }
+
+    [Fact]
     public void DropCodex_CoversAllMasteryEquipment_SyndicateAugments_AndVaultedRelics()
     {
         var codex = new DropCodexService(loadSynchronously: true);

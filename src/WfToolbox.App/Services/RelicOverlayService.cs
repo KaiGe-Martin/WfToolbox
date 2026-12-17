@@ -106,13 +106,21 @@ public class RelicOverlayService
             MarketItemEntry?[] best = [];
             var quotes = new Dictionary<string, Task<MarketPriceResult?>>(StringComparer.OrdinalIgnoreCase);
 
-            for (int attempt = 0; attempt < 3 && IsCurrent(session); attempt++)
+            for (int attempt = 0; attempt < 6 && IsCurrent(session); attempt++)
             {
-                if (!WhisperAlertService.IsWarframeInForeground()) break;
-                var captureBand = attempt == 2 ? GetRewardNameBand(rect, pitch, wider: true) : band;
+                if (!WhisperAlertService.IsWarframeInForeground())
+                {
+                    await Task.Delay(200);
+                    continue;
+                }
+                int liveCount = _logWatcher.RelicRewardCount;
+                if (liveCount is >= 2 and <= 4) expectedCount = liveCount;
+
+                var captureBand = attempt >= 2 ? GetRewardNameBand(rect, pitch, wider: true) : band;
                 using var capture = LocalOcrService.CaptureScreenRegion(captureBand);
                 var slots = MatchRewardSlots(ScreenTextOcr.ReadWithBounds(capture), captureBand.Width, pitch, expectedCount);
-                if (attempt == 2 && slots.Count(item => item != null) < (expectedCount > 0 ? expectedCount : 4))
+                int targetSlots = expectedCount > 0 ? expectedCount : slots.Length;
+                if ((attempt == 2 || attempt == 5) && slots.Count(item => item != null) < targetSlots)
                 {
                     var fallback = await ReadWindowsRewardSlotsAsync(capture, pitch, expectedCount, slots);
                     if (fallback.Count(item => item != null) > slots.Count(item => item != null))
@@ -132,8 +140,8 @@ public class RelicOverlayService
                     }
                     await PublishCardsAsync(session, rect, pitch, best, quotes, first, allowRecommendations: found == best.Length);
                 }
-                if (found == slots.Length) break;
-                if (attempt < 2) await Task.Delay(120);
+                if (found == slots.Length && (expectedCount == 0 || slots.Length == expectedCount)) break;
+                if (attempt < 5) await Task.Delay(attempt < 2 ? 150 : 250);
             }
 
             if (best.Length == 0 || !IsCurrent(session)) return;
@@ -183,12 +191,15 @@ public class RelicOverlayService
 
     private MarketItemEntry?[] MatchRewardSlots(IReadOnlyList<OcrLineItem> lines, int width, double pitch, int expectedCount)
     {
-        if (expectedCount > 0) return MatchLayout(expectedCount).Items;
+        if (expectedCount is >= 2 and <= 4) return MatchLayout(expectedCount).Items;
 
-        var centered = MatchLayout(3);
-        var paired = MatchLayout(4);
-        return centered.Count > paired.Count || (centered.Count == paired.Count && centered.Error < paired.Error)
-            ? centered.Items : paired.Items;
+        var candidates = new[] { MatchLayout(2), MatchLayout(3), MatchLayout(4) };
+        var best = candidates
+            .OrderByDescending(c => c.Count)
+            .ThenBy(c => c.Count > 0 ? c.Error / c.Count : double.MaxValue)
+            .ThenBy(c => c.Items.Length)
+            .First();
+        return best.Items;
 
         (MarketItemEntry?[] Items, int Count, double Error) MatchLayout(int count)
         {

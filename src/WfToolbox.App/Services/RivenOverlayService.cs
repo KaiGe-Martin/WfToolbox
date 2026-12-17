@@ -102,7 +102,8 @@ public sealed class RivenOverlayService
             case "RivenRerollOpened":
                 if (_settings.RivenScanMode)
                 {
-                    if (_singlePageEntry.FromLog()) StartSingleReroll("日志", delayMs: 650);
+                    bool freshCreation = ev.Detail.Contains("新建", StringComparison.Ordinal);
+                    if (_singlePageEntry.FromLog(freshCreation)) StartSingleReroll("日志", delayMs: 650);
                     else WriteSingleScanTiming(Volatile.Read(ref _scanGeneration), 0,
                         _singlePageEntry.IsModListVisible ? "留在 MOD 列表，跳过迟到的进页日志" : "进页日志已到达，沿用画面识别");
                 }
@@ -675,14 +676,13 @@ public sealed class RivenOverlayService
 
         var statRows = rep.Stats.Select(s =>
         {
-            bool isMetaPos = !s.IsCurse && recs.Mandatory.Any(m => m.Matched && s.AttrNameZh.Contains(m.NameZh, StringComparison.OrdinalIgnoreCase));
-            bool isGoodNeg = s.IsCurse && recs.BestNegatives.Any(n => n.Matched);
+            string normSlug = RivenAnalyzerService.NormalizeAttrSlug(s.AttrSlug);
+            bool isMetaPos = !s.IsCurse && recs.MandatorySlugs.Contains(normSlug);
+            bool isGoodNeg = s.IsCurse && recs.BestNegativeSlugs.Contains(normSlug);
             bool validRange = s.Grade != "待核";
 
             double shownValue = validRange ? s.MaxRankValue : s.RawValue;
-            string valueText = s.AttrSlug.StartsWith("damage_vs_", StringComparison.Ordinal)
-                ? $"×{1 + shownValue / 100:0.00}"
-                : $"{shownValue:+0.0;-0.0}%";
+            string valueText = RivenAnalyzerService.FormatStatValue(s.AttrSlug, shownValue);
 
             return new RivenOverlayStatRowVm
             {
@@ -691,7 +691,7 @@ public sealed class RivenOverlayService
                 StatText = $"{valueText} {s.AttrNameZh}",
                 RangeTip = !s.HasRange ? "本地缺少此词条的基准值" :
                     !validRange ? (rep.LikelyMissingNegative ? "正面数值符合 3 正 1 负区间，疑似漏读负面词条" : "读到的数值超出本地区间，请核对卡面和等级") :
-                    $"折算倾向 {s.EquivalentDisposition:0.000} / {rep.Weapon.Disposition:0.00} · 刻线 1.0\n满级数值 {s.MaxRankValue:+0.0;-0.0}% · 区间 {s.MinRange:+0.0;-0.0}% 至 {s.MaxRange:+0.0;-0.0}%",
+                    $"折算倾向 {s.EquivalentDisposition:0.000} / {rep.Weapon.Disposition:0.00} · 刻线 1.0\n满级数值 {RivenAnalyzerService.FormatStatValue(s.AttrSlug, s.MaxRankValue)} · 区间 {RivenAnalyzerService.FormatStatValue(s.AttrSlug, s.MinRange)} 至 {RivenAnalyzerService.FormatStatValue(s.AttrSlug, s.MaxRange)}",
                 PercentText = validRange ? $"{Math.Clamp(s.UpperLimitPercent, 0, 100):0}%" : "待核",
                 Disposition = validRange ? s.EquivalentDisposition : 0,
                 PillBg = s.IsCurse ? NegPillBg : PosPillBg,

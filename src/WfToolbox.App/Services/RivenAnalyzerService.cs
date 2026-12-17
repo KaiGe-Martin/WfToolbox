@@ -98,6 +98,8 @@ public class RivenRollRecommendations
     public List<(string NameZh, bool Matched)> Mandatory { get; init; } = new();
     public List<(string NameZh, bool Matched)> Optional { get; init; } = new();
     public List<(string NameZh, bool Matched)> BestNegatives { get; init; } = new();
+    public HashSet<string> MandatorySlugs { get; init; } = new(StringComparer.OrdinalIgnoreCase);
+    public HashSet<string> BestNegativeSlugs { get; init; } = new(StringComparer.OrdinalIgnoreCase);
 }
 
 /// <summary>
@@ -110,7 +112,7 @@ public class RivenAnalyzerService
     private readonly List<RivenAttrEntry> _attrs = new();
     private readonly Dictionary<string, string> _attrSlugToZh = new(StringComparer.OrdinalIgnoreCase);
 
-    // 倾向 1.0、满级 (Rank 8)、无组合倍率修正时的各武器类型标准基准值
+    // 倾向 1.0、满级 (Rank 8)、无组合倍率修正时的各武器类型标准基准值（对齐 DE 官方 ExportUpgrades.json）
     private static readonly Dictionary<string, Dictionary<string, double>> BaseStatTable = new(StringComparer.OrdinalIgnoreCase)
     {
         ["rifle"] = new(StringComparer.OrdinalIgnoreCase)
@@ -120,11 +122,13 @@ public class RivenAnalyzerService
             ["critical_chance"] = 150.0,
             ["critical_damage"] = 120.0,
             ["heat_damage"] = 90.0, ["cold_damage"] = 90.0, ["electric_damage"] = 90.0, ["toxin_damage"] = 90.0,
-            ["status_chance"] = 90.0, ["status_duration"] = 100.0,
+            ["status_chance"] = 90.0, ["status_duration"] = 99.99, ["status_damage"] = 90.0,
             ["fire_rate_/_attack_speed"] = 60.03,
             ["magazine_capacity"] = 50.0, ["ammo_maximum"] = 49.95, ["reload_speed"] = 50.0,
-            ["recoil"] = 90.0, ["zoom"] = 59.99, ["punch_through"] = 2.7, ["projectile_speed"] = 90.0,
-            ["impact_damage"] = 120.0, ["puncture_damage"] = 120.0, ["slash_damage"] = 120.0
+            ["recoil"] = 90.0, ["zoom"] = 59.994, ["punch_through"] = 2.7, ["projectile_speed"] = 90.0,
+            ["impact_damage"] = 120.0, ["puncture_damage"] = 119.97, ["slash_damage"] = 120.0,
+            ["weak_point_damage"] = 225.0, ["weak_point_critical_chance"] = 247.5,
+            ["ammo_efficiency"] = 45.0, ["magazine_reloaded_s_when_holstered"] = 90.0
         },
         ["shotgun"] = new(StringComparer.OrdinalIgnoreCase)
         {
@@ -132,11 +136,13 @@ public class RivenAnalyzerService
             ["multishot"] = 119.7,
             ["critical_chance"] = 90.0, ["critical_damage"] = 90.0,
             ["heat_damage"] = 90.0, ["cold_damage"] = 90.0, ["electric_damage"] = 90.0, ["toxin_damage"] = 90.0,
-            ["status_chance"] = 90.0, ["status_duration"] = 100.0,
+            ["status_chance"] = 90.0, ["status_duration"] = 99.99, ["status_damage"] = 90.0,
             ["fire_rate_/_attack_speed"] = 90.0,
             ["magazine_capacity"] = 50.0, ["ammo_maximum"] = 90.0, ["reload_speed"] = 50.0,
-            ["recoil"] = 90.0, ["punch_through"] = 2.7, ["projectile_speed"] = 90.0,
-            ["impact_damage"] = 120.0, ["puncture_damage"] = 120.0, ["slash_damage"] = 120.0
+            ["recoil"] = 90.0, ["zoom"] = 41.994, ["punch_through"] = 2.7, ["projectile_speed"] = 90.0,
+            ["impact_damage"] = 120.0, ["puncture_damage"] = 119.97, ["slash_damage"] = 120.0,
+            ["weak_point_damage"] = 225.0, ["weak_point_critical_chance"] = 247.5,
+            ["ammo_efficiency"] = 45.0, ["magazine_reloaded_s_when_holstered"] = 90.0
         },
         ["pistol"] = new(StringComparer.OrdinalIgnoreCase)
         {
@@ -144,23 +150,28 @@ public class RivenAnalyzerService
             ["multishot"] = 119.7,
             ["critical_chance"] = 150.0, ["critical_damage"] = 90.0,
             ["heat_damage"] = 90.0, ["cold_damage"] = 90.0, ["electric_damage"] = 90.0, ["toxin_damage"] = 90.0,
-            ["status_chance"] = 90.0, ["status_duration"] = 100.0,
+            ["status_chance"] = 90.0, ["status_duration"] = 99.99, ["status_damage"] = 90.0,
             ["fire_rate_/_attack_speed"] = 74.7,
             ["magazine_capacity"] = 50.0, ["ammo_maximum"] = 90.0, ["reload_speed"] = 50.0,
             ["recoil"] = 90.0, ["zoom"] = 80.1, ["punch_through"] = 2.7, ["projectile_speed"] = 90.0,
-            ["impact_damage"] = 120.0, ["puncture_damage"] = 120.0, ["slash_damage"] = 120.0
+            ["impact_damage"] = 120.0, ["puncture_damage"] = 119.97, ["slash_damage"] = 120.0,
+            ["weak_point_damage"] = 225.0, ["weak_point_critical_chance"] = 247.5,
+            ["ammo_efficiency"] = 45.0, ["magazine_reloaded_s_when_holstered"] = 90.0
         },
         ["melee"] = new(StringComparer.OrdinalIgnoreCase)
         {
             ["base_damage_/_melee_damage"] = 164.7,
             ["critical_chance"] = 180.0, ["critical_damage"] = 90.0,
             ["heat_damage"] = 90.0, ["cold_damage"] = 90.0, ["electric_damage"] = 90.0, ["toxin_damage"] = 90.0,
-            ["status_chance"] = 90.0, ["status_duration"] = 100.0,
+            ["status_chance"] = 90.0, ["status_duration"] = 99.99, ["status_damage"] = 90.0,
             ["fire_rate_/_attack_speed"] = 54.9,
-            ["range"] = 1.94, ["combo_duration"] = 8.1,
-            ["channeling_efficiency"] = 73.44, ["initial_combo"] = 24.3,
-            ["critical_chance_on_slide_attack"] = 90.0, ["finisher_damage"] = 119.7,
-            ["impact_damage"] = 120.0, ["puncture_damage"] = 120.0, ["slash_damage"] = 120.0
+            ["range"] = 1.942, ["combo_duration"] = 8.1,
+            ["channeling_efficiency"] = 73.44, ["initial_combo"] = 24.5,
+            ["critical_chance_on_slide_attack"] = 120.006, ["finisher_damage"] = 119.7,
+            ["chance_to_gain_combo_count"] = 104.85, ["chance_to_gain_extra_combo_count"] = 58.77,
+            ["melee_damage_on_heavy_attack"] = 119.7, ["heavy_attack_wind_up_speed"] = 119.7,
+            ["parry_angle"] = 81.0, ["slam_attack_damage"] = 119.7,
+            ["impact_damage"] = 119.7, ["puncture_damage"] = 119.7, ["slash_damage"] = 119.7
         },
         ["archgun"] = new(StringComparer.OrdinalIgnoreCase)
         {
@@ -168,8 +179,13 @@ public class RivenAnalyzerService
             ["multishot"] = 60.3,
             ["critical_chance"] = 99.9, ["critical_damage"] = 80.1,
             ["heat_damage"] = 119.7, ["cold_damage"] = 119.7, ["electric_damage"] = 119.7, ["toxin_damage"] = 119.7,
-            ["status_chance"] = 60.3, ["fire_rate_/_attack_speed"] = 60.03,
-            ["magazine_capacity"] = 60.3, ["reload_speed"] = 99.9, ["recoil"] = 90.0
+            ["status_chance"] = 60.3, ["status_duration"] = 99.99, ["status_damage"] = 90.0,
+            ["fire_rate_/_attack_speed"] = 60.03,
+            ["magazine_capacity"] = 60.3, ["ammo_maximum"] = 99.9, ["reload_speed"] = 99.9,
+            ["recoil"] = 90.0, ["zoom"] = 59.994, ["punch_through"] = 2.7,
+            ["impact_damage"] = 90.0, ["puncture_damage"] = 90.0, ["slash_damage"] = 90.0,
+            ["weak_point_damage"] = 225.0, ["weak_point_critical_chance"] = 247.5,
+            ["ammo_efficiency"] = 45.0
         }
     };
 
@@ -177,6 +193,17 @@ public class RivenAnalyzerService
     private static readonly (string Keyword, string Slug)[] ZhStatKeywords =
     {
         ("滑行攻击暴击", "critical_chance_on_slide_attack"),
+        ("弱点暴击几率", "weak_point_critical_chance"), ("弱点暴击率", "weak_point_critical_chance"),
+        ("弱点伤害", "weak_point_damage"),
+        ("异常状态伤害", "status_damage"), ("触发伤害", "status_damage"),
+        ("弹药效率", "ammo_efficiency"),
+        ("收起武器时弹匣每秒自动装填", "magazine_reloaded_s_when_holstered"), ("收起武器时", "magazine_reloaded_s_when_holstered"),
+        ("重击准备速度", "heavy_attack_wind_up_speed"), ("重击充能速度", "heavy_attack_wind_up_speed"),
+        ("在重击时的近战伤害", "melee_damage_on_heavy_attack"), ("重击伤害", "melee_damage_on_heavy_attack"),
+        ("震地攻击伤害", "slam_attack_damage"), ("震地伤害", "slam_attack_damage"),
+        ("招架角度", "parry_angle"),
+        ("额外连击数几率", "chance_to_gain_extra_combo_count"), ("额外连击几率", "chance_to_gain_extra_combo_count"),
+        ("几率来获得连击数", "chance_to_gain_combo_count"), ("获得连击数", "chance_to_gain_combo_count"),
         ("暴击几率", "critical_chance"), ("暴击率", "critical_chance"),
         ("暴击伤害", "critical_damage"),
         ("多重射击", "multishot"),
@@ -184,6 +211,8 @@ public class RivenAnalyzerService
         ("触发时间", "status_duration"), ("异常状态持续", "status_duration"),
         ("火焰伤害", "heat_damage"), ("冰冻伤害", "cold_damage"),
         ("电击伤害", "electric_damage"), ("毒素伤害", "toxin_damage"),
+        ("爆炸伤害", "blast"), ("腐蚀伤害", "corrosive"), ("毒气伤害", "gas"),
+        ("磁力伤害", "magnetic"), ("辐射伤害", "radiation"), ("病毒伤害", "viral"),
         ("攻击速度", "fire_rate_/_attack_speed"), ("射速", "fire_rate_/_attack_speed"),
         ("近战伤害", "base_damage_/_melee_damage"), ("基础伤害", "base_damage_/_melee_damage"),
         ("攻击范围", "range"),
@@ -192,6 +221,9 @@ public class RivenAnalyzerService
         ("后坐力", "recoil"), ("变焦", "zoom"), ("穿透", "punch_through"), ("投射物", "projectile_speed"),
         ("切割伤害", "slash_damage"), ("穿刺伤害", "puncture_damage"), ("冲击伤害", "impact_damage"),
         ("对 Grineer", "damage_vs_grineer"), ("对 Corpus", "damage_vs_corpus"), ("对 Infested", "damage_vs_infested"),
+        ("对 Orokin", "damage_to_orokin"), ("对奥罗金", "damage_to_orokin"),
+        ("对炽蛇军", "damage_to_scaldra"), ("对 Scaldra", "damage_to_scaldra"),
+        ("对科腐者", "damage_to_techrot"), ("对 Techrot", "damage_to_techrot"),
         ("伤害", "base_damage_/_melee_damage")
     };
 
@@ -367,7 +399,9 @@ public class RivenAnalyzerService
             }
 
             var attr = ResolveAttribute(label);
-            if (attr == null || factionMultiplier && !attr.Slug.StartsWith("damage_vs_", StringComparison.Ordinal))
+            if (attr == null || factionMultiplier &&
+                !attr.Slug.StartsWith("damage_vs_", StringComparison.Ordinal) &&
+                !attr.Slug.StartsWith("damage_to_", StringComparison.Ordinal))
             {
                 unrecognized.Add(line);
                 continue;
@@ -555,7 +589,7 @@ public class RivenAnalyzerService
         return bestRank;
     }
 
-    private static double LookupBaseStat(string rivenType, string slug)
+    internal static double LookupBaseStat(string rivenType, string slug)
     {
         var key = rivenType.ToLowerInvariant() switch
         {
@@ -571,7 +605,7 @@ public class RivenAnalyzerService
             return 45.0;
 
         if (slug is "gas" or "blast" or "viral" or "magnetic" or "radiation" or "corrosive")
-            slug = "heat_damage";
+            return 90.0;
         return map.GetValueOrDefault(slug);
     }
 
@@ -753,12 +787,29 @@ public class RivenAnalyzerService
         return dict;
     }
 
+    internal static string NormalizeAttrSlug(string slug) =>
+        slug.Equals("initial_combo", StringComparison.OrdinalIgnoreCase) ? "channeling_damage" : slug;
+
+    internal static string FormatStatValue(string slug, double val)
+    {
+        if (slug.StartsWith("damage_vs_", StringComparison.OrdinalIgnoreCase) ||
+            slug.StartsWith("damage_to_", StringComparison.OrdinalIgnoreCase))
+            return $"×{1 + val / 100:0.00}";
+        return NormalizeAttrSlug(slug).ToLowerInvariant() switch
+        {
+            "punch_through" or "range" or "channeling_damage" => $"{val:+0.0;-0.0}",
+            "combo_duration" => $"{val:+0.0;-0.0}秒",
+            "parry_angle" => $"{val:+0.0;-0.0}°",
+            _ => $"{val:+0.0;-0.0}%"
+        };
+    }
+
     public static RivenRollRecommendations GetRecommendedRolls(
         RivenGradeReport report,
         IReadOnlyList<RivenAuctionListing>? liveAuctions = null)
     {
-        var posSet = report.Stats.Where(s => !s.IsCurse).Select(s => s.AttrSlug).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        var negSet = report.Stats.Where(s => s.IsCurse).Select(s => s.AttrSlug).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var posSet = report.Stats.Where(s => !s.IsCurse).Select(s => NormalizeAttrSlug(s.AttrSlug)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var negSet = report.Stats.Where(s => s.IsCurse).Select(s => NormalizeAttrSlug(s.AttrSlug)).ToHashSet(StringComparer.OrdinalIgnoreCase);
 
         (string Slug, string Zh)[] mandatory;
         (string Slug, string Zh)[] optional;
@@ -769,9 +820,9 @@ public class RivenAnalyzerService
             WeaponProfiles.Value.TryGetValue(report.Weapon.Slug, out var prof) &&
             prof.Mandatory.Count > 0)
         {
-            mandatory = prof.Mandatory.Select(x => (x.Slug, x.Zh)).ToArray();
-            optional = prof.Optional.Select(x => (x.Slug, x.Zh)).ToArray();
-            bestNeg = prof.Negatives.Select(x => (x.Slug, x.Zh)).ToArray();
+            mandatory = prof.Mandatory.Select(x => (NormalizeAttrSlug(x.Slug), x.Zh)).ToArray();
+            optional = prof.Optional.Select(x => (NormalizeAttrSlug(x.Slug), x.Zh)).ToArray();
+            bestNeg = prof.Negatives.Select(x => (NormalizeAttrSlug(x.Slug), x.Zh)).ToArray();
             sourceNote = prof.Archetype;
         }
         else
@@ -784,7 +835,7 @@ public class RivenAnalyzerService
                 : [("multishot", "多重射击"), ("critical_damage", "暴击伤害"), ("critical_chance", "暴击几率")];
 
             optional = isMelee
-                ? [("range", "攻击范围"), ("base_damage_/_melee_damage", "近战伤害"), ("toxin_damage", "毒素伤害"), ("electric_damage", "电击伤害"), ("initial_combo", "初始连击")]
+                ? [("range", "攻击范围"), ("base_damage_/_melee_damage", "近战伤害"), ("toxin_damage", "毒素伤害"), ("electric_damage", "电击伤害"), ("channeling_damage", "初始连击")]
                 : [("base_damage_/_melee_damage", "基础伤害"), ("toxin_damage", "毒素伤害"), ("cold_damage", "冰冻伤害"), ("heat_damage", "火焰伤害"), ("fire_rate_/_attack_speed", "射速")];
 
             bestNeg = isMelee
@@ -812,7 +863,9 @@ public class RivenAnalyzerService
             SourceNote = sourceNote,
             Mandatory = mandatory.Select(x => (FormatLabel(x, allowHot: false), posSet.Contains(x.Slug))).ToList(),
             Optional = optional.Select(x => (FormatLabel(x, allowHot: true), posSet.Contains(x.Slug))).ToList(),
-            BestNegatives = bestNeg.Select(x => (x.Zh, negSet.Contains(x.Slug))).ToList()
+            BestNegatives = bestNeg.Select(x => (x.Zh, negSet.Contains(x.Slug))).ToList(),
+            MandatorySlugs = mandatory.Select(x => x.Slug).ToHashSet(StringComparer.OrdinalIgnoreCase),
+            BestNegativeSlugs = bestNeg.Select(x => x.Slug).ToHashSet(StringComparer.OrdinalIgnoreCase)
         };
     }
 

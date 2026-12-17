@@ -8,15 +8,23 @@ internal sealed class RivenSinglePageEntry
     private bool _modListVisible;
     private int _missingModListFrames;
     private DateTime _lastLogOpen;
+    private DateTime _lastModListUtc;
 
     internal bool IsVisible { get { lock (_gate) return _visible; } }
     internal bool IsModListVisible { get { lock (_gate) return _modListVisible; } }
 
-    internal bool FromLog()
+    internal bool FromLog(bool freshCreation = false)
     {
         lock (_gate)
         {
-            if (_visible || _modListVisible) return false;
+            if (_visible) return false;
+            if (_modListVisible)
+            {
+                if (!freshCreation || DateTime.UtcNow - _lastModListUtc < TimeSpan.FromMilliseconds(1500))
+                    return false;
+                _modListVisible = false;
+                _missingModListFrames = 0;
+            }
             _lastLogOpen = DateTime.UtcNow;
             return true;
         }
@@ -49,6 +57,7 @@ internal sealed class RivenSinglePageEntry
             _visible = false;
             _missingFrames = _missingModListFrames = 0;
             _modListVisible = true;
+            _lastModListUtc = DateTime.UtcNow;
             _lastLogOpen = default;
         }
     }
