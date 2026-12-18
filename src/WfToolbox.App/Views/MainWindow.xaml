@@ -477,9 +477,18 @@
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="16,0,0,0">
                     <Image Source="/WfToolbox;component/Assets/WT.ico" Width="21" Height="21" VerticalAlignment="Center" Margin="0,0,8,0"/>
                     <TextBlock Text="WfToolbox" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" VerticalAlignment="Center"/>
-                    <Border Background="#2260CDFF" BorderBrush="#4060CDFF" BorderThickness="1" CornerRadius="4" Padding="6,1" Margin="8,0,0,0" VerticalAlignment="Center">
-                        <TextBlock x:Name="VersionBadgeText" FontSize="10.5" FontWeight="SemiBold" Foreground="{StaticResource AccentCyan}"/>
-                    </Border>
+                    <Button x:Name="VersionBadgeButton" WindowChrome.IsHitTestVisibleInChrome="True"
+                            Margin="8,0,0,0" Padding="0" Background="Transparent" BorderThickness="0"
+                            Cursor="Hand" VerticalAlignment="Center" ToolTip="点击检查更新" Click="VersionBadge_Click">
+                        <Button.Template>
+                            <ControlTemplate TargetType="Button">
+                                <ContentPresenter/>
+                            </ControlTemplate>
+                        </Button.Template>
+                        <Border x:Name="VersionBadgeBorder" Background="#2260CDFF" BorderBrush="#4060CDFF" BorderThickness="1" CornerRadius="4" Padding="6,1">
+                            <TextBlock x:Name="VersionBadgeText" FontSize="10.5" FontWeight="SemiBold" Foreground="{StaticResource AccentCyan}"/>
+                        </Border>
+                    </Button>
                     <TextBlock Text="·  星际战甲工作台 (国际服简中)" FontSize="12" Foreground="{StaticResource TextMuted}" VerticalAlignment="Center" Margin="8,0,0,0"/>
                 </StackPanel>
 
@@ -1274,7 +1283,12 @@
                         </StackPanel>
                         <Border DockPanel.Dock="Top" Style="{StaticResource CardBox}" Padding="12,8" Margin="0,0,0,10">
                             <DockPanel>
-                            <Button x:Name="CheckUpdateButton" DockPanel.Dock="Right" Style="{StaticResource ActionBtn}" Click="CheckUpdate_Click" Content="检查更新"/>
+                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                                <CheckBox x:Name="ChkAnonymousStats" Content="匿名统计活跃" VerticalAlignment="Center" Margin="0,0,12,0"
+                                          Checked="AnonymousStats_Changed" Unchecked="AnonymousStats_Changed"
+                                          ToolTip="检查更新时仅发送随机匿名 ID 与版本号用于统计活跃人数与版本占比，不收集任何账号、GID 或 IP 信息；关闭后直连 GitHub 检查更新"/>
+                                <Button x:Name="CheckUpdateButton" Style="{StaticResource ActionBtn}" Click="CheckUpdate_Click" Content="检查更新"/>
+                            </StackPanel>
                             <StackPanel Orientation="Horizontal">
                                 <TextBlock Text="界面缩放" FontWeight="SemiBold" VerticalAlignment="Center"/>
                                 <Slider x:Name="MainWindowScaleSlider" Width="142" Margin="12,0" VerticalAlignment="Center"
