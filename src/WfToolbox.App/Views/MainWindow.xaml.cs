@@ -84,6 +84,8 @@ public partial class MainWindow : Window
     private readonly RivenAnalyzerService _riven;
     private readonly AccountMasteryService _mastery;
     private readonly LocalInventoryService _inventory;
+    private readonly WfmPriceSnapshotService _priceSnapshot;
+    private readonly CraftingPlannerService _craftingPlanner;
     private readonly ItemVisualService _visuals;
     private readonly WhisperAlertService _whisperAlert;
     private readonly OverlayToastWindow _toast;
@@ -151,9 +153,28 @@ public partial class MainWindow : Window
         _riven = riven;
         _mastery = mastery;
         _inventory = inventory;
+        _priceSnapshot = new WfmPriceSnapshotService(market);
+        _craftingPlanner = new CraftingPlannerService(inventory, mastery, market);
         Page9.InitializeInventory(inventory, market, JumpToDropCodex, OpenRelicSellers, visuals);
-        Closed += (_, _) => Page9.CloseOverlay();
+        Closed += (_, _) =>
+        {
+            _priceSnapshot.SaveToDisk();
+            Page9.CloseOverlay();
+        };
         _visuals = visuals;
+        Page15.Initialize(
+            settings, mastery, inventory, market, _priceSnapshot, _craftingPlanner, visuals,
+            JumpToDropCodex,
+            JumpToMyRelics,
+            (item, qty) => _ = OpenItemInRightMarketDrawerAsync(item, qty, null),
+            ToggleMasteryFavorite);
+        _priceSnapshot.Updated += () => Dispatcher.InvokeAsync(() =>
+        {
+            if (_activeMasteryMode == "按白金" && Page0.IsVisible)
+                RefreshMasteryUi();
+            if (Page15.IsVisible)
+                Page15.RefreshPlanner();
+        });
         DropArticle.AttachServices(market, inventory, visuals, item => _ = OpenItemInRightMarketDrawerAsync(item, 1, null));
         DropArticle.LinkOpened += () =>
         {
@@ -197,11 +218,17 @@ public partial class MainWindow : Window
             RefreshWorldSidebar(DateTime.UtcNow);
         });
         _worldState.Updated += () => Dispatcher.InvokeAsync(RefreshWorldUi);
-        _mastery.Updated += () => Dispatcher.InvokeAsync(() => { InvalidateMasteryPage(); RefreshStandingViews(); });
+        _mastery.Updated += () => Dispatcher.InvokeAsync(() =>
+        {
+            InvalidateMasteryPage();
+            RefreshStandingViews();
+            if (Page15.IsVisible) Page15.RefreshPlanner();
+        });
         _inventory.Updated += () => Dispatcher.InvokeAsync(() =>
         {
             InvalidateTaskPages(); // 库存仍提供卡尔每周任务进度。
             RefreshStandingViews();
+            if (Page15.IsVisible) Page15.RefreshPlanner();
             if (Page2.IsVisible && DropArticle.Current is { } cur)
                 DropArticle.ShowEntry(cur, _dropCodex);
         });
@@ -270,11 +297,11 @@ public partial class MainWindow : Window
         if (_activeTabIndex >= 0 && !_isNavigatingHistory)
             PushBackHistory(CaptureCurrentNavEntry());
 
-        UIElement?[] pages = { Page0, Page1, Page2, Page3, Page4, null, Page6, Page7, Page8, Page9, null, Page11, Page12, Page13, Page14 };
+        UIElement?[] pages = { Page0, Page1, Page2, Page3, Page4, null, Page6, Page7, Page8, Page9, null, Page11, Page12, Page13, Page14, Page15 };
         System.Windows.Controls.Button?[] btns =
         {
             NavMasteryBtn, NavInventoryBtn, NavDropBtn, NavMarketBtn,
-            NavRivenBtn, null, NavWorldBtn, NavSettingsBtn, NavRelicsBtn, NavBuildsBtn, null, NavTasksBtn, null, NavPlannerBtn, NavExchangesBtn
+            NavRivenBtn, null, NavWorldBtn, NavSettingsBtn, NavRelicsBtn, NavBuildsBtn, null, NavTasksBtn, null, NavPlannerBtn, NavExchangesBtn, NavCraftPlannerBtn
         };
 
         var activeBtnStyle = (Style)FindResource("NavItemActiveBtn");
@@ -303,6 +330,7 @@ public partial class MainWindow : Window
 
         MarketAccountButton.Visibility = OrderManager.Connected ? Visibility.Collapsed : Visibility.Visible;
         if (idx is 0 or 1 or 8 or 13) QueueInventoryPageRefresh();
+        if (idx == 15) Page15.RefreshPlanner();
         if (idx is 11 or 12 or 14) RefreshTaskPages();
         if (idx == 2 && !_codexPageInitialized)
         {

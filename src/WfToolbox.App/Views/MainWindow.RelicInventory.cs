@@ -201,6 +201,7 @@ public class MasteryCardVm : INotifyPropertyChanged
     public MasteryCatalogItem CatalogItem { get; init; } = null!;
     public int CurrentRank { get; init; }
     public bool IsMastered { get; init; }
+    public int RemainingMasteryXp { get; init; }
 
     public string NameZh { get; init; } = "";
     public string FullTitleTip { get; init; } = "";
@@ -214,6 +215,38 @@ public class MasteryCardVm : INotifyPropertyChanged
     public ImageSource? VaultIcon { get; init; }
     public Visibility VaultIconVisibility => VaultIcon != null ? Visibility.Visible : Visibility.Collapsed;
     public string VaultTip { get; init; } = "";
+
+    private bool _isFavorited;
+    public bool IsFavorited
+    {
+        get => _isFavorited;
+        set
+        {
+            if (_isFavorited == value) return;
+            _isFavorited = value;
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsFavorited)));
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(FavoriteGlyph)));
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(FavoriteBrush)));
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(FavoriteTip)));
+        }
+    }
+    public string FavoriteGlyph => _isFavorited ? "★" : "☆";
+    public Brush FavoriteBrush => _isFavorited ? FavoriteGoldBrush : FavoriteMutedBrush;
+    public string FavoriteTip => _isFavorited ? "已加入「规划」收藏（点击取消收藏）" : "点击收藏到「规划」查看所需材料与部件";
+
+    private static readonly Brush FavoriteGoldBrush = CreateBrush(247, 201, 72);
+    private static readonly Brush FavoriteMutedBrush = CreateBrush(138, 150, 168);
+    private static Brush CreateBrush(byte r, byte g, byte b)
+    {
+        var br = new SolidColorBrush(System.Windows.Media.Color.FromRgb(r, g, b));
+        br.Freeze();
+        return br;
+    }
+
+    public string PlatinumBadgeText { get; init; } = "";
+    public Visibility PlatinumBadgeVisibility => string.IsNullOrEmpty(PlatinumBadgeText) ? Visibility.Collapsed : Visibility.Visible;
+    public Brush PlatinumBadgeBrush { get; init; } = FavoriteGoldBrush;
+    public string PlatinumBadgeTip { get; init; } = "";
 
     public List<ComponentSlotVm> ComponentSlots { get; init; } = new();
 
@@ -252,6 +285,9 @@ public partial class MainWindow
     private string _activeInvSubFilter = "all";
 
     private string _activeMasteryMode = "未精通";
+    private CancellationTokenSource? _masteryPlatRefreshCts;
+    private int _hoverPreviewMasteryXp;
+    private string? _hoverPreviewEquipName;
 
     private MarketItemEntry? _activeQuoteItem;
     private MarketPriceResult? _activeQuoteResult;
@@ -733,8 +769,157 @@ public partial class MainWindow
 
     private void MasteryCardBorder_Click(object sender, MouseButtonEventArgs e)
     {
+        if (e.OriginalSource is DependencyObject src)
+        {
+            for (DependencyObject? cur = src; cur != null && cur != sender; cur = VisualTreeHelper.GetParent(cur))
+            {
+                if (cur is System.Windows.Controls.Primitives.ButtonBase)
+                    return;
+            }
+        }
         if (sender is FrameworkElement fe && fe.Tag is MasteryCardVm vm)
             OpenEquipmentDetailsModal(vm.CatalogItem, preselectPartNameZh: null);
+    }
+
+    private void MasteryFavoriteBtn_Click(object sender, RoutedEventArgs e)
+    {
+        e.Handled = true;
+        if (sender is not FrameworkElement fe || fe.Tag is not MasteryCardVm vm) return;
+        _hoverPreviewMasteryXp = 0;
+        _hoverPreviewEquipName = null;
+        ToggleMasteryFavorite(vm.CatalogItem.UniqueName);
+        vm.IsFavorited = IsMasteryFavorited(vm.CatalogItem.UniqueName);
+        UpdateMasteryXpBarSegments();
+    }
+
+    private void MasteryFavoriteBtn_MouseEnter(object sender, System.Windows.Input.MouseEventArgs e)
+    {
+        if (sender is not FrameworkElement fe || fe.Tag is not MasteryCardVm vm) return;
+        if (vm.IsFavorited || vm.IsMastered || vm.RemainingMasteryXp <= 0)
+        {
+            if (_hoverPreviewMasteryXp != 0)
+            {
+                _hoverPreviewMasteryXp = 0;
+                _hoverPreviewEquipName = null;
+                UpdateMasteryXpBarSegments();
+            }
+            return;
+        }
+        _hoverPreviewMasteryXp = vm.RemainingMasteryXp;
+        _hoverPreviewEquipName = vm.NameZh;
+        UpdateMasteryXpBarSegments();
+    }
+
+    private void MasteryFavoriteBtn_MouseLeave(object sender, System.Windows.Input.MouseEventArgs e)
+    {
+        if (_hoverPreviewMasteryXp == 0) return;
+        _hoverPreviewMasteryXp = 0;
+        _hoverPreviewEquipName = null;
+        UpdateMasteryXpBarSegments();
+    }
+
+    private void MasteryXpTrack_SizeChanged(object sender, SizeChangedEventArgs e) => UpdateMasteryXpBarSegments();
+
+    private void UpdateMasteryXpBarSegments()
+    {
+        if (_mastery == null || MasteryXpTrack == null) return;
+        double trackWidth = MasteryXpTrack.ActualWidth;
+        if (trackWidth <= 1) return;
+
+        if (!_mastery.HasMasteryXpEstimate)
+        {
+            double catalogRatio = _mastery.TotalCatalogCount > 0
+                ? Math.Clamp((double)_mastery.TotalMasteredCount / _mastery.TotalCatalogCount, 0, 1)
+                : 0;
+            MasteryXpSolidFill.Width = trackWidth * catalogRatio;
+            MasteryXpFavFill.Width = 0;
+            MasteryXpFavFill.Visibility = Visibility.Collapsed;
+            StopHoverXpBlink();
+            return;
+        }
+
+        long span = Math.Max(1, _mastery.NextRankThresholdXp - _mastery.CurrentRankThresholdXp);
+        long currentGained = Math.Max(0, _mastery.EstimatedMasteryXp - _mastery.CurrentRankThresholdXp);
+        double solidRatio = Math.Clamp((double)currentGained / span, 0, 1);
+
+        long favXp = ComputeFavoritedRemainingMasteryXp();
+        double favRatio = Math.Clamp((double)favXp / span, 0, Math.Max(0, 1 - solidRatio));
+
+        double hoverRatio = _hoverPreviewMasteryXp > 0
+            ? Math.Clamp((double)_hoverPreviewMasteryXp / span, 0, Math.Max(0, 1 - solidRatio - favRatio))
+            : 0;
+
+        MasteryXpSolidFill.Width = Math.Round(trackWidth * solidRatio, 1);
+
+        if (favRatio > 0)
+        {
+            MasteryXpFavFill.Width = Math.Max(4, Math.Round(trackWidth * favRatio, 1));
+            MasteryXpFavFill.Visibility = Visibility.Visible;
+            MasteryXpFavFill.ToolTip = $"已收藏未精通装备可提供 +{favXp:N0} 精通经验";
+        }
+        else
+        {
+            MasteryXpFavFill.Width = 0;
+            MasteryXpFavFill.Visibility = Visibility.Collapsed;
+        }
+
+        if (hoverRatio > 0)
+        {
+            MasteryXpHoverFill.Width = Math.Max(4, Math.Round(trackWidth * hoverRatio, 1));
+            MasteryXpHoverFill.Visibility = Visibility.Visible;
+            MasteryXpHoverFill.ToolTip = $"收藏「{_hoverPreviewEquipName}」并精通可增加 +{_hoverPreviewMasteryXp:N0} XP";
+            var anim = new System.Windows.Media.Animation.DoubleAnimation
+            {
+                From = 1.0,
+                To = 0.28,
+                Duration = TimeSpan.FromMilliseconds(450),
+                AutoReverse = true,
+                RepeatBehavior = System.Windows.Media.Animation.RepeatBehavior.Forever
+            };
+            MasteryXpHoverFill.BeginAnimation(UIElement.OpacityProperty, anim);
+        }
+        else
+        {
+            StopHoverXpBlink();
+        }
+    }
+
+    private void StopHoverXpBlink()
+    {
+        MasteryXpHoverFill.BeginAnimation(UIElement.OpacityProperty, null);
+        MasteryXpHoverFill.Opacity = 1.0;
+        MasteryXpHoverFill.Width = 0;
+        MasteryXpHoverFill.Visibility = Visibility.Collapsed;
+    }
+
+    private long ComputeFavoritedRemainingMasteryXp()
+    {
+        if (_mastery == null || _settings.MasteryFavorites.Count == 0) return 0;
+        var favSet = new HashSet<string>(_settings.MasteryFavorites, StringComparer.OrdinalIgnoreCase);
+        long total = 0;
+        foreach (var prog in _mastery.QueryProgress("全部", "", "未精通"))
+        {
+            if (favSet.Contains(prog.Item.UniqueName))
+                total += prog.RemainingMasteryXp;
+        }
+        return total;
+    }
+
+    internal bool IsMasteryFavorited(string? uniqueName) =>
+        !string.IsNullOrWhiteSpace(uniqueName) &&
+        _settings.MasteryFavorites.Any(x => x.Equals(uniqueName, StringComparison.OrdinalIgnoreCase));
+
+    internal void ToggleMasteryFavorite(string? uniqueName)
+    {
+        if (string.IsNullOrWhiteSpace(uniqueName)) return;
+        int idx = _settings.MasteryFavorites.FindIndex(x => x.Equals(uniqueName, StringComparison.OrdinalIgnoreCase));
+        if (idx >= 0)
+            _settings.MasteryFavorites.RemoveAt(idx);
+        else
+            _settings.MasteryFavorites.Add(uniqueName);
+        AppPaths.SaveSettings(_settings);
+        Page15?.RefreshPlanner();
+        UpdateMasteryXpBarSegments();
     }
 
     private void InvCardBorder_Click(object sender, MouseButtonEventArgs e)
@@ -820,12 +1005,86 @@ public partial class MainWindow
             (MasteryModeOwnedPartsBtn, "已有部件"),
             (MasteryModeLevelingBtn, "升级中"),
             (MasteryModeDoneBtn, "已精通"),
+            (MasteryModePlatinumBtn, "按白金"),
             (MasteryModeAllBtn, "全部")
         };
         foreach (var (b, k) in buttons)
             b.Style = (Style)FindResource(_activeMasteryMode == k ? "SegPillActiveBtn" : "SegPillBtn");
 
         RefreshMasteryUi();
+    }
+
+    private async void RefreshMasteryPlatinumBtn_Click(object sender, RoutedEventArgs e)
+    {
+        if (_priceSnapshot == null) return;
+        if (_masteryPlatRefreshCts != null)
+        {
+            _masteryPlatRefreshCts.Cancel();
+            return;
+        }
+
+        // 仅收集未精通可交易装备当前缺失的部件与整套 slug（去重）
+        var unmastered = _mastery.QueryProgress("全部", "", "未精通");
+        var slugs = new List<string>();
+        foreach (var x in unmastered)
+        {
+            if (_inventory.IsEquipmentOwnedBuilt(x.Item.UniqueName)) continue;
+            var profile = _inventory.BuildFullComponentProfile(x.Item);
+            var nonRes = profile.Slots.Where(s => !s.IsResource).ToList();
+            bool allTradable = nonRes.Count > 0 && nonRes.All(s => !string.IsNullOrWhiteSpace(s.PartSlug));
+            if (allTradable)
+            {
+                var missing = nonRes.Where(s => s.OwnedTotalForCraft < s.RequiredCount).ToList();
+                foreach (var m in missing)
+                {
+                    if (!string.IsNullOrWhiteSpace(m.PartSlug))
+                        slugs.Add(m.PartSlug!);
+                }
+                if (missing.Count == nonRes.Count && !string.IsNullOrWhiteSpace(profile.SetSlug))
+                    slugs.Add(profile.SetSlug!);
+            }
+            else if (_market.FindByEnglishName(x.Item.NameEn) is { Slug.Length: > 0 } direct &&
+                     !direct.Tags.Any(t => t.Equals("relic", StringComparison.OrdinalIgnoreCase)) &&
+                     !direct.Tags.Any(t => t.Equals("mod", StringComparison.OrdinalIgnoreCase)))
+            {
+                slugs.Add(direct.Slug);
+            }
+        }
+
+        var cts = new CancellationTokenSource();
+        _masteryPlatRefreshCts = cts;
+        BtnRefreshMasteryPlatinum.Content = "停止刷新";
+        MasteryPlatinumStatusText.Text = "正在准备限速刷新缺失部件 WFM 最低卖价…";
+        try
+        {
+            int updated = await _priceSnapshot.RefreshSlugsAsync(
+                slugs,
+                forceRefresh: false,
+                onProgress: (done, total) => Dispatcher.BeginInvoke(() =>
+                {
+                    if (total == 0)
+                        MasteryPlatinumStatusText.Text = "所有缺失部件价格快照均在 30 分钟内已最新。";
+                    else
+                        MasteryPlatinumStatusText.Text = $"正在限速刷新缺失部件报价：{done} / {total}（自动避开 WFM 频控）…";
+                }),
+                ct: cts.Token);
+
+            MasteryPlatinumStatusText.Text = updated > 0
+                ? $"刷新完成：本次更新 {updated} 项部件报价，已按白金从低到高重排。"
+                : "价格快照已最新，无需重复请求。";
+            RefreshMasteryUi();
+        }
+        catch (OperationCanceledException)
+        {
+            MasteryPlatinumStatusText.Text = "已暂停刷新，已获取的报价已保存至本地快照。";
+            RefreshMasteryUi();
+        }
+        finally
+        {
+            _masteryPlatRefreshCts = null;
+            cts.Dispose();
+            BtnRefreshMasteryPlatinum.Content = "刷新白金估价";
+        }
     }
 
     private static readonly string[][] MasteryGroups = [
@@ -862,8 +1121,33 @@ public partial class MainWindow
         MasterySummaryBadge.Text = string.IsNullOrEmpty(_mastery.DisplayName)
             ? $"已满级精通 {_mastery.TotalMasteredCount} / {_mastery.TotalCatalogCount} 件装备"
             : $"{_mastery.DisplayName} (段位 MR.{_mastery.PlayerMasteryRank})  ·  已满级精通 {_mastery.TotalMasteredCount} / {_mastery.TotalCatalogCount} 件";
-        MasteryOverallPercentText.Text = $"{totalPct:0.0}%";
-        MasteryOverallBar.Value = totalPct;
+        MasteryOverallPercentText.Text = _mastery.HasMasteryXpEstimate
+            ? $"{_mastery.RankProgressPercent:0.0}%"
+            : $"{totalPct:0.0}%";
+
+        if (_mastery.HasMasteryXpEstimate)
+        {
+            MasteryXpDetailRow.Visibility = Visibility.Visible;
+            string nextLabel = AccountMasteryService.FormatMasteryRankLabel(_mastery.PlayerMasteryRank + 1);
+            long rem = _mastery.RemainingXpToNextRank;
+            if (rem == 0)
+            {
+                MasteryRankXpText.Text = $"当前段位经验：{_mastery.EstimatedMasteryXp:N0} / {_mastery.NextRankThresholdXp:N0}  ·  已达到 {nextLabel} 升段条件！";
+                MasteryRankEquivText.Text = "✅ 可立即升段测试";
+            }
+            else
+            {
+                int wfNeed = (int)Math.Ceiling(rem / 6000.0);
+                int wpNeed = (int)Math.Ceiling(rem / 3000.0);
+                MasteryRankXpText.Text = $"当前段位经验：{_mastery.EstimatedMasteryXp:N0} / {_mastery.NextRankThresholdXp:N0}（升至 {nextLabel} 还差 {rem:N0} XP）";
+                MasteryRankEquivText.Text = $"约 {wfNeed} 件战甲 或 {wpNeed} 把武器";
+            }
+        }
+        else
+        {
+            MasteryXpDetailRow.Visibility = Visibility.Collapsed;
+        }
+        UpdateMasteryXpBarSegments();
 
         var g1 = _mastery.GetGroupStats(MasteryGroups[0]);
         MasteryGroup1Pct.Text = $"{g1.Percent:0.0}%";
@@ -884,18 +1168,23 @@ public partial class MainWindow
 
         var cat = MasteryCategoryCombo.SelectedItem as string ?? "全部";
         var q = MasterySearchInput?.Text ?? "";
-        var baseFilter = _activeMasteryMode == "已有部件" ? "未精通" : _activeMasteryMode;
+        var baseFilter = _activeMasteryMode is "已有部件" or "按白金" ? "未精通" : _activeMasteryMode;
         var items = _mastery.QueryProgress(cat, q, baseFilter);
 
         if (_masteryGroup >= 0)
             items.RemoveAll(x => !MasteryGroups[_masteryGroup].Contains(x.Item.Category));
 
         bool ownedOnly = _activeMasteryMode == "已有部件";
+        bool platMode = _activeMasteryMode == "按白金";
         var profiles = items.Select(x =>
         {
             var profile = _inventory.BuildFullComponentProfile(x.Item);
             var slots = profile.Slots;
-            return (x, profile, built: _inventory.IsEquipmentOwnedBuilt(x.Item.UniqueName),
+            bool built = _inventory.IsEquipmentOwnedBuilt(x.Item.UniqueName);
+            var quote = _priceSnapshot != null && !x.IsMastered
+                ? _priceSnapshot.EvaluateEquipment(x.Item, profile.SetSlug, slots, built)
+                : new MasteryPlatinumQuote(false, false, 0, 0, null, false, "", "");
+            return (x, profile, built, quote,
                 complete: slots.Count(s => !s.IsResource && s.IsComplete), total: Math.Max(1, slots.Count(s => !s.IsResource)));
         });
         if (ownedOnly)
@@ -905,8 +1194,29 @@ public partial class MainWindow
                 .ThenByDescending(p => (double)p.complete / p.total)
                 .ThenByDescending(p => p.complete);
         }
-        var vms = new List<MasteryCardVm>(items.Count);
-        foreach (var (x, profile, ownedBuilt, _, _) in profiles)
+        else if (platMode)
+        {
+            profiles = profiles.Where(p => p.quote.IsBuyableWithPlatinum)
+                .OrderBy(p => p.quote.EstimatedPlatinum.HasValue ? 0 : 1)
+                .ThenBy(p => p.quote.EstimatedPlatinum ?? int.MaxValue)
+                .ThenBy(p => p.quote.MissingPartCount)
+                .ThenBy(p => p.x.Item.NameZh, StringComparer.Ordinal);
+        }
+
+        var profileList = profiles.ToList();
+        MasteryPlatinumBar.Visibility = platMode ? Visibility.Visible : Visibility.Collapsed;
+        if (platMode && _masteryPlatRefreshCts == null)
+        {
+            int priced = profileList.Count(p => p.quote.EstimatedPlatinum.HasValue);
+            string snapTime = _priceSnapshot?.LastSnapshotUtc is { } utc
+                ? $"上次快照 {utc.ToLocalTime():MM-dd HH:mm}"
+                : "尚无本地价格快照";
+            MasteryPlatinumStatusText.Text = $"共 {profileList.Count} 件可白金补齐（已估价 {priced} 件 · {snapTime}）· 仅计缺失部件最低卖价";
+        }
+
+        var favSet = new HashSet<string>(_settings.MasteryFavorites, StringComparer.OrdinalIgnoreCase);
+        var vms = new List<MasteryCardVm>(profileList.Count);
+        foreach (var (x, profile, ownedBuilt, quote, _, _) in profileList)
         {
             var (isPrimeOrVaultable, vaulted, setSlug, slots) = profile;
             var slotVms = slots.Select(s => BuildSlotVm(s, x.Item, x.Item.NameEn)).ToList();
@@ -915,6 +1225,8 @@ public partial class MainWindow
                 CatalogItem = x.Item,
                 CurrentRank = x.CurrentRank,
                 IsMastered = x.IsMastered,
+                RemainingMasteryXp = x.RemainingMasteryXp,
+                IsFavorited = favSet.Contains(x.Item.UniqueName),
                 NameZh = x.Item.NameZh,
                 FullTitleTip = $"{x.Item.NameZh} ({x.Item.NameEn}) · 点击查看组件出处与市场交易",
                 XpBadge = x.IsMastered ? "✔ 已满级" : $"+{x.RemainingMasteryXp:N0} XP",
@@ -925,6 +1237,9 @@ public partial class MainWindow
                 OwnedBuiltVisibility = ownedBuilt ? Visibility.Visible : Visibility.Collapsed,
                 VaultIcon = isPrimeOrVaultable ? (vaulted ? vaultedIcon : unvaultedIcon) : null,
                 VaultTip = vaulted ? "已入库 (Vaulted)" : "当前出库 (Unvaulted)",
+                PlatinumBadgeText = quote.IsBuyableWithPlatinum ? quote.BadgeText : "",
+                PlatinumBadgeBrush = quote.IsAlreadyComplete ? BrushGreen : (quote.EstimatedPlatinum.HasValue ? BrushGold : BrushMuted),
+                PlatinumBadgeTip = quote.TooltipText,
                 ComponentSlots = slotVms,
                 ImageLoader = onLoaded => _visuals.GetImmediateOrCachedImage(setSlug, x.Item.NameEn, onLoaded)
             };

@@ -98,6 +98,8 @@ public class AppSettings
     public List<string> InvasionRewards { get; set; } = [];
     public List<string> CircuitRewards { get; set; } = [];
     public List<string> HiddenStandings { get; set; } = [];
+    public List<string> MasteryFavorites { get; set; } = [];
+    public HashSet<string> ManualCraftCheckedKeys { get; set; } = new(StringComparer.OrdinalIgnoreCase);
     public Dictionary<string,List<string>> NavigationGroups { get; set; } = new();
     public bool AutoInventorySyncEnabled { get; set; } = false;
     public int AutoInventorySyncMinutes { get; set; } = 30;
@@ -184,6 +186,7 @@ public static class AppPaths
             ? Path.Combine(ConfigDir, "玩家GID.txt")
             : Path.Combine(WorkspaceRoot, "玩家GID.txt");
     public static string CachedProfileFile => Path.Combine(ConfigDir, "cached_profile.json");
+    public static string WfmPriceSnapshotFile => Path.Combine(ConfigDir, "wfm_price_snapshot.json");
 
     public static string AppVersion
     {
@@ -238,6 +241,8 @@ public static class AppPaths
                     ?? throw new JsonException();
                 loaded.MacroProfiles ??= [];
                 loaded.WeeklyExchanges ??= [];
+                loaded.MasteryFavorites ??= [];
+                loaded.ManualCraftCheckedKeys ??= new(StringComparer.OrdinalIgnoreCase);
                 loaded.FissureWatch ??= new();
                 loaded.FissureWatch.WatchedModes ??= ["钢铁"];
                 if (loaded.ScreenOcrHotkey == "F1" || string.IsNullOrWhiteSpace(loaded.ScreenOcrHotkey))

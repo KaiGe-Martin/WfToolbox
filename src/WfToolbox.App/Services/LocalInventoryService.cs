@@ -1016,6 +1016,31 @@ public sealed class LocalInventoryService : IDisposable
     public bool IsEquipmentOwnedBuilt(string? uniqueName) =>
         !string.IsNullOrEmpty(uniqueName) && _state != null && _state.OwnedEquipmentGameRefs.Contains(uniqueName);
 
+    public int GetRawItemCount(string? gameRef) =>
+        !string.IsNullOrEmpty(gameRef) && _state != null
+            ? _state.RawAllCountsByGameRef.GetValueOrDefault(gameRef, 0)
+            : 0;
+
+    public int GetFoundryItemCount(string? gameRef) =>
+        !string.IsNullOrEmpty(gameRef) && _state != null
+            ? _state.FoundryCountsByGameRef.GetValueOrDefault(gameRef, 0)
+            : 0;
+
+    public int GetBuiltWeaponCount(string? gameRef) =>
+        !string.IsNullOrEmpty(gameRef) && _state != null
+            ? _state.BuiltWeaponsByGameRef.GetValueOrDefault(gameRef, 0)
+            : 0;
+
+    public int GetCraftedComponentCountByBp(string? bpGameRef) =>
+        !string.IsNullOrEmpty(bpGameRef) && _state != null
+            ? _state.CraftedCountsByBpGameRef.GetValueOrDefault(bpGameRef, 0)
+            : 0;
+
+    public int GetLocalDeltaBySlug(string? slug) =>
+        !string.IsNullOrEmpty(slug) && _state != null
+            ? _state.LocalSlugDeltas.GetValueOrDefault(slug, 0)
+            : 0;
+
     internal string GetScreenQuoteDetails(MarketItemEntry item)
     {
         var details = new List<string>();

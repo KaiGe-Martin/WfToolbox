@@ -48,7 +48,24 @@ public class AccountMasteryService
     public DateTime? LastSyncedLocalTime { get; private set; }
     public int TotalMasteredCount { get; private set; }
     public int TotalCatalogCount => _catalog.Count;
+    public IReadOnlyList<MasteryCatalogItem> Catalog => _catalog;
+    public long EstimatedMasteryXp { get; private set; }
+    public bool HasMasteryXpEstimate { get; private set; }
+    public long CurrentRankThresholdXp => GetRankThresholdXp(PlayerMasteryRank);
+    public long NextRankThresholdXp => GetRankThresholdXp(PlayerMasteryRank + 1);
+    public long RemainingXpToNextRank => Math.Max(0, NextRankThresholdXp - EstimatedMasteryXp);
+    public double RankProgressPercent
+    {
+        get
+        {
+            long span = Math.Max(1, NextRankThresholdXp - CurrentRankThresholdXp);
+            long gained = Math.Max(0, EstimatedMasteryXp - CurrentRankThresholdXp);
+            return Math.Clamp(Math.Round(gained * 100.0 / span, 1), 0, 100);
+        }
+    }
     internal StandingSnapshot? Standing { get; private set; }
+    private long _lastIntrinsicMasteryXp;
+    private long _lastMissionMasteryXp;
 
     public event Action? Updated;
 
@@ -272,6 +289,8 @@ public class AccountMasteryService
             PlayerMasteryRank = pli;
 
         Standing = StandingSnapshot.Read(r0, readUtc ?? DateTime.UtcNow);
+        _lastIntrinsicMasteryXp = CalculateIntrinsicsMasteryXp(r0);
+        _lastMissionMasteryXp = CalculateMissionsMasteryXp(r0);
         _xpByUniqueName.Clear();
         foreach (var entry in xpArr.EnumerateArray())
         {
@@ -298,6 +317,11 @@ public class AccountMasteryService
         if (invRoot.TryGetProperty("PlayerLevel", out var pl) && pl.TryGetInt32(out var pli))
             PlayerMasteryRank = pli;
 
+        long invIntrinsics = CalculateIntrinsicsMasteryXp(invRoot);
+        if (invIntrinsics > 0) _lastIntrinsicMasteryXp = invIntrinsics;
+        long invMissions = CalculateMissionsMasteryXp(invRoot);
+        if (invMissions > 0) _lastMissionMasteryXp = invMissions;
+
         _xpByUniqueName.Clear();
         foreach (var entry in xpArr.EnumerateArray())
         {
@@ -322,12 +346,79 @@ public class AccountMasteryService
     public MasteryCatalogItem? FindCatalogByEnglishName(string nameEn) =>
         _catalog.FirstOrDefault(c => c.NameEn.Equals(nameEn, StringComparison.OrdinalIgnoreCase));
 
+    public MasteryCatalogItem? FindCatalogByUniqueName(string uniqueName) =>
+        string.IsNullOrWhiteSpace(uniqueName)
+            ? null
+            : _catalog.FirstOrDefault(c => c.UniqueName.Equals(uniqueName, StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>
+    /// Warframe 官方段位总经验阈值：
+    /// MR 0–30 = 2500 * MR^2；传奇 1+ = 2,250,000 + (MR - 30) * 147,500
+    /// </summary>
+    public static long GetRankThresholdXp(int rank)
+    {
+        if (rank <= 0) return 0;
+        if (rank <= 30) return 2500L * rank * rank;
+        return 2_250_000L + (rank - 30L) * 147_500L;
+    }
+
+    public static string FormatMasteryRankLabel(int rank) =>
+        rank > 30 ? $"传奇 {rank - 30} (L{rank - 30})" : $"MR.{rank}";
+
+    internal static long CalculateIntrinsicsMasteryXp(JsonElement root)
+    {
+        if (!root.TryGetProperty("PlayerSkills", out var ps) || ps.ValueKind != JsonValueKind.Object)
+            return 0;
+        long totalRanks = 0;
+        foreach (var prop in ps.EnumerateObject())
+        {
+            if (prop.Name.StartsWith("LPS_", StringComparison.OrdinalIgnoreCase) &&
+                prop.Value.TryGetInt32(out int v) && v > 0)
+            {
+                totalRanks += v;
+            }
+        }
+        return totalRanks * 1500L;
+    }
+
+    internal static long CalculateMissionsMasteryXp(JsonElement root)
+    {
+        if (!root.TryGetProperty("Missions", out var arr) || arr.ValueKind != JsonValueKind.Array)
+            return 0;
+        long total = 0;
+        foreach (var el in arr.EnumerateArray())
+        {
+            var tag = el.TryGetProperty("Tag", out var tp) ? tp.GetString() : null;
+            if (string.IsNullOrEmpty(tag)) continue;
+            int completes = el.TryGetProperty("Completes", out var cp) && cp.TryGetInt32(out int c) ? c : 0;
+            int tier = el.TryGetProperty("Tier", out var tip) && tip.TryGetInt32(out int t) ? t : 0;
+            if (completes <= 0 && tier <= 0) continue;
+
+            if (tag.Contains("Junction", StringComparison.OrdinalIgnoreCase))
+            {
+                if (completes > 0) total += 1000;
+                if (tier >= 1) total += 1000;
+            }
+            else if (tag.StartsWith("SolNode", StringComparison.OrdinalIgnoreCase) ||
+                     tag.StartsWith("ClanNode", StringComparison.OrdinalIgnoreCase) ||
+                     tag.StartsWith("SettlementNode", StringComparison.OrdinalIgnoreCase))
+            {
+                if (completes > 0) total += 63;
+                if (tier >= 1) total += 63;
+            }
+        }
+        return total;
+    }
+
     private void RebuildMasteredCache()
     {
         _masteredEnNames.Clear();
         int mastered = 0;
+        var catByUnique = new Dictionary<string, MasteryCatalogItem>(StringComparer.OrdinalIgnoreCase);
         foreach (var item in _catalog)
         {
+            if (!string.IsNullOrEmpty(item.UniqueName))
+                catByUnique[item.UniqueName] = item;
             long xp = _xpByUniqueName.GetValueOrDefault(item.UniqueName, 0);
             int rank = CalculateRank(xp, item.IsSuitXpCurve, item.MaxRank);
             if (rank >= item.MaxRank)
@@ -338,6 +429,40 @@ public class AccountMasteryService
             }
         }
         TotalMasteredCount = mastered;
+
+        if (_xpByUniqueName.Count > 0 || PlayerMasteryRank > 0)
+        {
+            long eqMastery = 0;
+            foreach (var (uniqueName, xp) in _xpByUniqueName)
+            {
+                if (xp <= 0) continue;
+                if (catByUnique.TryGetValue(uniqueName, out var cat))
+                {
+                    int rank = CalculateRank(xp, cat.IsSuitXpCurve, cat.MaxRank);
+                    eqMastery += rank * (cat.IsSuitXpCurve ? 200L : 100L);
+                }
+                else
+                {
+                    bool isSuit = (uniqueName.Contains("/Powersuits/", StringComparison.OrdinalIgnoreCase) ||
+                                   uniqueName.Contains("/Sentinels/", StringComparison.OrdinalIgnoreCase) ||
+                                   uniqueName.Contains("/Pets/", StringComparison.OrdinalIgnoreCase) ||
+                                   uniqueName.Contains("/Hoverboard/", StringComparison.OrdinalIgnoreCase) ||
+                                   uniqueName.Contains("/Mech/", StringComparison.OrdinalIgnoreCase)) &&
+                                  !uniqueName.Contains("/Weapons/", StringComparison.OrdinalIgnoreCase);
+                    int rank = CalculateRank(xp, isSuit, 30);
+                    eqMastery += rank * (isSuit ? 200L : 100L);
+                }
+            }
+            long rawTotal = eqMastery + _lastIntrinsicMasteryXp + _lastMissionMasteryXp;
+            long minForRank = GetRankThresholdXp(PlayerMasteryRank);
+            EstimatedMasteryXp = Math.Max(rawTotal, minForRank);
+            HasMasteryXpEstimate = true;
+        }
+        else
+        {
+            EstimatedMasteryXp = 0;
+            HasMasteryXpEstimate = false;
+        }
     }
 
     /// <summary>
