@@ -452,14 +452,22 @@ public class EeLogWatcherService : IDisposable
         }
 
         const string clientReward = "VoidProjections: Client got reward info from ";
+        const string hostReward = "VoidProjections: Host got reward info from ";
         int rewardPlayer = line.IndexOf(clientReward, StringComparison.Ordinal);
+        int rewardPrefixLen = clientReward.Length;
+        if (rewardPlayer < 0)
+        {
+            rewardPlayer = line.IndexOf(hostReward, StringComparison.Ordinal);
+            rewardPrefixLen = hostReward.Length;
+        }
         if (rewardPlayer >= 0)
         {
-            _relicRewardPlayers.Add(line[(rewardPlayer + clientReward.Length)..].Trim());
+            _relicRewardPlayers.Add(line[(rewardPlayer + rewardPrefixLen)..].Trim());
             return;
         }
 
-        if (line.EndsWith("VoidProjections: Client has reward info for all players now", StringComparison.Ordinal))
+        if (line.Contains("VoidProjections: Client has reward info for all players now", StringComparison.Ordinal) ||
+            line.Contains("VoidProjections: Host has reward info for all players now", StringComparison.Ordinal))
         {
             RelicRewardCount = _relicRewardPlayers.Count is >= 1 and <= 4 ? _relicRewardPlayers.Count : 0;
             return;
@@ -467,8 +475,9 @@ public class EeLogWatcherService : IDisposable
 
         if (line.Contains("ProjectionRewardChoice.lua:", StringComparison.Ordinal))
         {
-            if (line.EndsWith("Got rewards", StringComparison.Ordinal) ||
-                line.EndsWith("Pause countdown done", StringComparison.Ordinal))
+            // 仅在真正收到全队奖励（Got rewards）时触发选奖浮窗；
+            // Pause countdown done 发生在向全队同步奖励之前（可能提前 2~4 秒），绝不能提前触发导致 OCR 空屏超时。
+            if (line.EndsWith("Got rewards", StringComparison.Ordinal))
             {
                 if (!IsRelicRewardOpen)
                 {

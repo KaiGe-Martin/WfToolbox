@@ -146,6 +146,7 @@ public partial class MainWindow
             var dialog = new UpdateWindow(package, standalone) { Owner = this };
             if (dialog.ShowDialog() != true)
             {
+                if (IsVisible && WindowState != WindowState.Minimized) Activate();
                 if (dialog.Skip)
                 {
                     _settings.SkippedUpdate = package.Version;

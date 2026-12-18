@@ -672,32 +672,52 @@
                                     </Button>
                                     <TextBlock x:Name="MasteryOverallPercentText" Grid.Column="3" Text="0%" FontSize="13.5" FontWeight="Bold" Foreground="{StaticResource AccentCyan}" VerticalAlignment="Center"/>
                                 </Grid>
-                                <!-- 单一蓝色段位经验进度条：实心当前经验 + 虚线已收藏规划经验 + 悬停闪烁虚线预览 -->
+                                <!-- 单一段位经验进度条：实心蓝色当前经验 + 浅紫斜纹已收藏规划经验 + 亮紫闪烁斜纹悬停预览 -->
                                 <Border x:Name="MasteryXpTrack" Height="8" CornerRadius="4" Background="#1AFFFFFF" ClipToBounds="True" SizeChanged="MasteryXpTrack_SizeChanged">
                                     <StackPanel Orientation="Horizontal">
                                         <Border x:Name="MasteryXpSolidFill" Height="8" Width="0" Background="{StaticResource AccentCyan}"/>
-                                        <Border x:Name="MasteryXpFavFill" Height="8" Width="0" Visibility="Collapsed">
+                                        <Border x:Name="MasteryXpFavFill" Height="8" Width="0" CornerRadius="0,4,4,0" Visibility="Collapsed">
                                             <Border.Background>
-                                                <DrawingBrush TileMode="Tile" Viewport="0,0,10,8" ViewportUnits="Absolute">
+                                                <DrawingBrush TileMode="Tile" Viewport="0,0,8,8" ViewportUnits="Absolute" Viewbox="0,0,8,8" ViewboxUnits="Absolute" Stretch="None">
                                                     <DrawingBrush.Drawing>
-                                                        <GeometryDrawing Brush="#C860CDFF">
-                                                            <GeometryDrawing.Geometry>
-                                                                <RectangleGeometry Rect="0,0,6,8"/>
-                                                            </GeometryDrawing.Geometry>
-                                                        </GeometryDrawing>
+                                                        <DrawingGroup>
+                                                            <GeometryDrawing Brush="#4DA855F7">
+                                                                <GeometryDrawing.Geometry>
+                                                                    <RectangleGeometry Rect="0,0,8,8"/>
+                                                                </GeometryDrawing.Geometry>
+                                                            </GeometryDrawing>
+                                                            <GeometryDrawing>
+                                                                <GeometryDrawing.Pen>
+                                                                    <Pen Brush="#FFC4B5FD" Thickness="2.6"/>
+                                                                </GeometryDrawing.Pen>
+                                                                <GeometryDrawing.Geometry>
+                                                                    <PathGeometry Figures="M -2,10 L 10,-2 M -2,2 L 2,-2 M 6,10 L 10,6"/>
+                                                                </GeometryDrawing.Geometry>
+                                                            </GeometryDrawing>
+                                                        </DrawingGroup>
                                                     </DrawingBrush.Drawing>
                                                 </DrawingBrush>
                                             </Border.Background>
                                         </Border>
-                                        <Border x:Name="MasteryXpHoverFill" Height="8" Width="0" Visibility="Collapsed">
+                                        <Border x:Name="MasteryXpHoverFill" Height="8" Width="0" CornerRadius="0,4,4,0" Visibility="Collapsed">
                                             <Border.Background>
-                                                <DrawingBrush TileMode="Tile" Viewport="0,0,10,8" ViewportUnits="Absolute">
+                                                <DrawingBrush TileMode="Tile" Viewport="0,0,8,8" ViewportUnits="Absolute" Viewbox="0,0,8,8" ViewboxUnits="Absolute" Stretch="None">
                                                     <DrawingBrush.Drawing>
-                                                        <GeometryDrawing Brush="#FF9CE6FF">
-                                                            <GeometryDrawing.Geometry>
-                                                                <RectangleGeometry Rect="0,0,6,8"/>
-                                                            </GeometryDrawing.Geometry>
-                                                        </GeometryDrawing>
+                                                        <DrawingGroup>
+                                                            <GeometryDrawing Brush="#66C084FC">
+                                                                <GeometryDrawing.Geometry>
+                                                                    <RectangleGeometry Rect="0,0,8,8"/>
+                                                                </GeometryDrawing.Geometry>
+                                                            </GeometryDrawing>
+                                                            <GeometryDrawing>
+                                                                <GeometryDrawing.Pen>
+                                                                    <Pen Brush="#FFE9D5FF" Thickness="2.6"/>
+                                                                </GeometryDrawing.Pen>
+                                                                <GeometryDrawing.Geometry>
+                                                                    <PathGeometry Figures="M -2,10 L 10,-2 M -2,2 L 2,-2 M 6,10 L 10,6"/>
+                                                                </GeometryDrawing.Geometry>
+                                                            </GeometryDrawing>
+                                                        </DrawingGroup>
                                                     </DrawingBrush.Drawing>
                                                 </DrawingBrush>
                                             </Border.Background>
