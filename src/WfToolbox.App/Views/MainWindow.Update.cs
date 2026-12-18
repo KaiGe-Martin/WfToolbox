@@ -19,26 +19,23 @@ public partial class MainWindow
 
     private async Task<string> FetchUpdateManifestAsync()
     {
-        if (_settings.EnableAnonymousStats)
+        if (string.IsNullOrWhiteSpace(_settings.AnonymousInstallId))
         {
-            if (string.IsNullOrWhiteSpace(_settings.AnonymousInstallId))
-            {
-                _settings.AnonymousInstallId = Guid.NewGuid().ToString("N");
-                Models.AppPaths.SaveSettings(_settings);
-            }
-            try
-            {
-                using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(8));
-                var ver = UpdatePackage.Current.ToString(3);
-                var proxyUrl = $"{UpdateProxyBase}?v={Uri.EscapeDataString(ver)}&id={Uri.EscapeDataString(_settings.AnonymousInstallId)}";
-                var proxyManifest = await UpdateHttp.GetStringAsync(proxyUrl, cts.Token);
-                _ = UpdatePackage.Read(proxyManifest);
-                return proxyManifest;
-            }
-            catch
-            {
-                // 代理通道超时或异常时无缝回退至 GitHub 官方源，不影响更新检查
-            }
+            _settings.AnonymousInstallId = Guid.NewGuid().ToString("N");
+            Models.AppPaths.SaveSettings(_settings);
+        }
+        try
+        {
+            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(8));
+            var ver = UpdatePackage.Current.ToString(3);
+            var proxyUrl = $"{UpdateProxyBase}?v={Uri.EscapeDataString(ver)}&id={Uri.EscapeDataString(_settings.AnonymousInstallId)}";
+            var proxyManifest = await UpdateHttp.GetStringAsync(proxyUrl, cts.Token);
+            _ = UpdatePackage.Read(proxyManifest);
+            return proxyManifest;
+        }
+        catch
+        {
+            // 代理通道超时或异常时无缝回退至 GitHub 官方源，不影响更新检查
         }
         return await UpdateHttp.GetStringAsync(UpdatePackage.Releases + "/latest/download/update.json");
     }

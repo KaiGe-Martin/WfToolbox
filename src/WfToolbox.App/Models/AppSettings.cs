@@ -113,7 +113,7 @@ public class AppSettings
     public int MainWindowScalePercent { get; set; } = 100;
     public string SkippedUpdate { get; set; } = "";
     public string AnonymousInstallId { get; set; } = "";
-    public bool EnableAnonymousStats { get; set; } = true;
+    public bool HideSponsorButton { get; set; } = false;
     public int RightDrawerTab { get; set; }
     public List<Services.MarketWatchItem> MarketWatches { get; set; } = new();
     public bool MiniBarForegroundOnly { get; set; }

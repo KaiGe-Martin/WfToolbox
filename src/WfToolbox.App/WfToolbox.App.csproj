@@ -11,8 +11,8 @@
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
     <AssemblyName>WfToolbox</AssemblyName>
     <RootNamespace>WfToolbox.App</RootNamespace>
-    <Version>1.0.5</Version>
-    <InformationalVersion>1.0.5</InformationalVersion>
+    <Version>1.0.6</Version>
+    <InformationalVersion>1.0.6</InformationalVersion>
   </PropertyGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="WfToolbox.Tests" />
@@ -24,6 +24,7 @@
     <Content Include="../../assets/data/*.json" Link="assets/data/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <EmbeddedResource Include="Assets/build-mods.json" LogicalName="WfToolbox.BuildMods.json" />
     <Resource Include="Assets/WT.ico"/>
+    <Resource Include="Assets/Sponsor/*.png"/>
     <Resource Include="Assets/MasteryRanks/*.png"/>
     <EmbeddedResource Include="Assets/profile-glyphs.json" LogicalName="WfToolbox.ProfileGlyphs.json"/>
     <Resource Include="Assets/Polarities/*.png" />

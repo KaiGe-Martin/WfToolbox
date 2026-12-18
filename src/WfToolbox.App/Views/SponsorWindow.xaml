@@ -1,0 +1,103 @@
+<Window x:Class="WfToolbox.App.Views.SponsorWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="赞助 WfToolbox" Width="640" SizeToContent="Height"
+        WindowStyle="None" ResizeMode="NoResize" AllowsTransparency="True" Background="Transparent"
+        Foreground="{StaticResource TextPrimary}" WindowStartupLocation="CenterOwner" ShowInTaskbar="False">
+    <Border Background="{StaticResource BgCard}" CornerRadius="14" BorderBrush="{StaticResource FluentCardStroke}" BorderThickness="1" Margin="10">
+        <Border.Effect>
+            <DropShadowEffect Color="#000000" BlurRadius="22" ShadowDepth="6" Opacity="0.6"/>
+        </Border.Effect>
+        <Grid>
+            <StackPanel>
+                <!-- 自定义深色标题栏 -->
+                <Border Background="#121A26" CornerRadius="14,14,0,0" BorderBrush="#1E2C40" BorderThickness="0,0,0,1"
+                        Padding="20,12" MouseLeftButtonDown="Header_MouseLeftButtonDown">
+                    <DockPanel>
+                        <Button DockPanel.Dock="Right" Content="✕" Width="28" Height="28" Padding="0" FontSize="12"
+                                Style="{StaticResource PillBtn}" Click="Close_Click" ToolTip="关闭"/>
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <Border Width="8" Height="8" CornerRadius="4" Background="{StaticResource AccentGold}" Margin="0,0,9,0"/>
+                            <TextBlock Text="赞助 WfToolbox" FontSize="14.5" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}"/>
+                        </StackPanel>
+                    </DockPanel>
+                </Border>
+
+                <!-- 主内容区 -->
+                <StackPanel Margin="26,22,26,20">
+                    <!-- 顶部介绍与徽标 -->
+                    <DockPanel Margin="0,0,0,22">
+                        <Border DockPanel.Dock="Right" Width="76" Height="76" CornerRadius="16"
+                                Background="#151F30" BorderBrush="#2D60CDFF" BorderThickness="1.2" VerticalAlignment="Center" Margin="16,0,0,0">
+                            <Image Source="/WfToolbox;component/Assets/WT.ico" Width="50" Height="50" RenderOptions.BitmapScalingMode="HighQuality"/>
+                        </Border>
+                        <StackPanel VerticalAlignment="Center">
+                            <TextBlock Text="WFTOOLBOX · 免费开源 · 自愿支持" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource AccentCyan}" Margin="0,0,0,6"/>
+                            <TextBlock Text="让 WfToolbox，持续进化下去。" FontSize="24" FontWeight="Bold" Foreground="{StaticResource TextPrimary}" LineHeight="32"/>
+                            <TextBlock Text="感谢你的支持。赞助完全自愿，不影响任何软件功能或使用权限。" FontSize="12.5" Foreground="{StaticResource TextSecondary}" Margin="0,8,0,0"/>
+                        </StackPanel>
+                    </DockPanel>
+
+                    <!-- 双收款码卡片 -->
+                    <UniformGrid Columns="2" Margin="0,0,0,20">
+                        <!-- 01 微信赞赏 -->
+                        <Border Background="#131C2B" BorderBrush="#25344E" BorderThickness="1" CornerRadius="12" Padding="18,16" Margin="0,0,8,0">
+                            <StackPanel HorizontalAlignment="Center">
+                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Left" Margin="0,0,0,12">
+                                    <TextBlock Text="01" FontSize="12" FontWeight="Bold" Foreground="{StaticResource AccentGold}" VerticalAlignment="Center" Margin="0,1,6,0"/>
+                                    <TextBlock Text="微信赞赏" FontSize="15.5" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" VerticalAlignment="Center"/>
+                                </StackPanel>
+                                <Border Background="White" CornerRadius="10" Padding="8" Width="188" Height="188" Cursor="Hand"
+                                        ToolTip="点击放大查看" MouseLeftButtonUp="ZoomWeChat_Click">
+                                    <Image Source="/WfToolbox;component/Assets/Sponsor/wechat_qr.png" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality"/>
+                                </Border>
+                                <TextBlock Text="打开微信，扫一扫" FontSize="12" Foreground="{StaticResource TextSecondary}" HorizontalAlignment="Center" Margin="0,10,0,8"/>
+                                <Button Content="放大查看" Style="{StaticResource PillBtn}" Padding="16,4" FontSize="12" HorizontalAlignment="Center" Click="ZoomWeChat_Click"/>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- 02 支付宝 -->
+                        <Border Background="#131C2B" BorderBrush="#25344E" BorderThickness="1" CornerRadius="12" Padding="18,16" Margin="8,0,0,0">
+                            <StackPanel HorizontalAlignment="Center">
+                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Left" Margin="0,0,0,12">
+                                    <TextBlock Text="02" FontSize="12" FontWeight="Bold" Foreground="{StaticResource AccentCyan}" VerticalAlignment="Center" Margin="0,1,6,0"/>
+                                    <TextBlock Text="支付宝" FontSize="15.5" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" VerticalAlignment="Center"/>
+                                </StackPanel>
+                                <Border Background="White" CornerRadius="10" Padding="10" Width="188" Height="188" Cursor="Hand"
+                                        ToolTip="点击放大查看" MouseLeftButtonUp="ZoomAlipay_Click">
+                                    <Image Source="/WfToolbox;component/Assets/Sponsor/alipay_qr.png" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality"/>
+                                </Border>
+                                <TextBlock Text="打开支付宝，扫一扫" FontSize="12" Foreground="{StaticResource TextSecondary}" HorizontalAlignment="Center" Margin="0,10,0,8"/>
+                                <Button Content="放大查看" Style="{StaticResource PillBtn}" Padding="16,4" FontSize="12" HorizontalAlignment="Center" Click="ZoomAlipay_Click"/>
+                            </StackPanel>
+                        </Border>
+                    </UniformGrid>
+
+                    <!-- 底部操作栏 -->
+                    <Border BorderBrush="#1E2C40" BorderThickness="0,1,0,0" Padding="0,14,0,0">
+                        <DockPanel>
+                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                                <Button Content="隐藏赞助按钮" Style="{StaticResource ActionBtn}" Margin="0,0,8,0" Click="HideSponsorBtn_Click"/>
+                                <Button Content="关闭" Style="{StaticResource PrimaryBtn}" MinWidth="76" Click="Close_Click"/>
+                            </StackPanel>
+                            <TextBlock Text="隐藏后可在「主设置」中重新显示赞助按钮。" FontSize="11.5" Foreground="{StaticResource TextMuted}" VerticalAlignment="Center"/>
+                        </DockPanel>
+                    </Border>
+                </StackPanel>
+            </StackPanel>
+
+            <!-- 点击放大查看浮层 -->
+            <Border x:Name="ZoomOverlay" Visibility="Collapsed" Background="#E60A101B" CornerRadius="14"
+                    MouseLeftButtonUp="CloseZoom_Click" Cursor="Hand">
+                <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
+                    <TextBlock x:Name="ZoomTitleText" Text="" FontSize="16" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}"
+                               HorizontalAlignment="Center" Margin="0,0,0,14"/>
+                    <Border Background="White" CornerRadius="14" Padding="14" Width="320" Height="320">
+                        <Image x:Name="ZoomQrImage" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality"/>
+                    </Border>
+                    <TextBlock Text="点击任意位置返回" FontSize="12" Foreground="{StaticResource TextSecondary}" HorizontalAlignment="Center" Margin="0,14,0,0"/>
+                </StackPanel>
+            </Border>
+        </Grid>
+    </Border>
+</Window>
