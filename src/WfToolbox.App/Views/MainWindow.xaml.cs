@@ -253,6 +253,7 @@ public partial class MainWindow : Window
         InitializeMainWindowScale();
         MiniBarForeground.IsChecked = _settings.MiniBarForegroundOnly;
         MiniBarSwitch.IsChecked = _settings.MiniBarEnabled;
+        ChkAnonymousStats.IsChecked = _settings.EnableAnonymousStats;
         ChkRelicAutoOverlay.IsChecked = _settings.EnableRelicAutoOverlay;
         RivenScaleSlider.Value = Math.Clamp(_settings.RivenOverlayScalePercent, 60, 150);
         ChkRivenAutoOverlay.IsChecked = _settings.RivenScanMode;
@@ -663,6 +664,13 @@ public partial class MainWindow : Window
         _settings.MiniBarEnabled = MiniBarSwitch.IsChecked == true;
         AppPaths.SaveSettings(_settings);
         WorldPinsChanged?.Invoke();
+    }
+
+    private void AnonymousStats_Changed(object sender, RoutedEventArgs e)
+    {
+        if (_suppressSettingEvents) return;
+        _settings.EnableAnonymousStats = ChkAnonymousStats.IsChecked == true;
+        AppPaths.SaveSettings(_settings);
     }
 
     private DateTime _nextAccountRefresh;
