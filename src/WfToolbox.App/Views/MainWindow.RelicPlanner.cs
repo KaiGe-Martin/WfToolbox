@@ -31,6 +31,30 @@ public partial class MainWindow
         OrderManager.OpenSellers(item);
     }
 
+    public void JumpToMyRelics(string partQuery)
+    {
+        if (string.IsNullOrWhiteSpace(partQuery)) return;
+        SwitchToTab(13);
+        _plannerEra = "全部纪元";
+        _plannerVaulted = false;
+        _plannerUnvaulted = false;
+        PlannerVaulted.Style = (Style)FindResource("SegPillBtn");
+        PlannerUnvaulted.Style = (Style)FindResource("SegPillBtn");
+
+        var q = partQuery.Trim();
+        var stock = _inventory.Relics.ToDictionary(r => r.Name, StringComparer.OrdinalIgnoreCase);
+        bool ownsAny = _inventory.HasSnapshot && _market.Relics.Any(r =>
+            stock.TryGetValue(r.FullNameEn, out var s) && s.Total > 0 &&
+            r.Rewards.Any(w => w.PartZh.Contains(q, StringComparison.OrdinalIgnoreCase) ||
+                               w.PartEn.Contains(q, StringComparison.OrdinalIgnoreCase)));
+        _plannerOwnership = ownsAny ? "已持有" : "全部";
+        _plannerPage = 0;
+        PlannerQuery.Text = q;
+        StopFilter(PlannerQuery);
+        RefreshPlanner();
+        PlannerScroll.ScrollToTop();
+    }
+
     private void PlannerQuery_Changed(object sender,TextChangedEventArgs e)
     {
         if (PlannerCards!=null) DelayFilter(PlannerQuery,()=>{ _plannerPage=0; RefreshPlanner(); });

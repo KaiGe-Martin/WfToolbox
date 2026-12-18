@@ -14,7 +14,7 @@
                     Padding="18,12" MouseLeftButtonDown="Header_MouseLeftButtonDown">
                 <DockPanel>
                     <Button DockPanel.Dock="Right" Content="✕" Width="26" Height="26" Padding="0" FontSize="12"
-                            Style="{StaticResource PillBtn}" IsCancel="True" ToolTip="关闭"/>
+                            Style="{StaticResource PillBtn}" IsCancel="True" Click="Cancel_Click" ToolTip="关闭"/>
                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                         <Border Width="8" Height="8" CornerRadius="4" Background="{StaticResource AccentCyan}" Margin="0,0,9,0"/>
                         <TextBlock Text="登录 Warframe Market" FontSize="14.5" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}"/>
@@ -30,13 +30,20 @@
                 <PasswordBox x:Name="Secret" Style="{StaticResource ClearablePasswordInput}" Height="36" Margin="0,0,0,12"/>
 
                 <CheckBox x:Name="RememberLogin" IsChecked="True" Content="记住登录状态（仅本机 DPAPI 加密，启动自动登录）"
-                          Foreground="{StaticResource TextSecondary}" FontSize="12" Margin="0,0,0,10"/>
+                          Foreground="{StaticResource TextSecondary}" FontSize="12" Margin="0,0,0,6"/>
+
+                <TextBlock FontSize="11.5" Foreground="{StaticResource TextMuted}" Margin="2,0,0,10">
+                    <Run Text="初次使用？请前往"/>
+                    <Hyperlink NavigateUri="https://warframe.market/" RequestNavigate="RegisterLink_RequestNavigate"
+                               Foreground="{StaticResource AccentCyan}">官网</Hyperlink>
+                    <Run Text="注册账号"/>
+                </TextBlock>
 
                 <TextBlock x:Name="Feedback" TextWrapping="Wrap" Foreground="{StaticResource AccentGold}" FontSize="12" Margin="0,0,0,6"/>
 
                 <DockPanel Margin="0,6,0,0">
                     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
-                        <Button Content="取消" IsCancel="True" Style="{StaticResource ActionBtn}" Margin="0,0,8,0"/>
+                        <Button Content="取消" IsCancel="True" Click="Cancel_Click" Style="{StaticResource ActionBtn}" Margin="0,0,8,0"/>
                         <Button x:Name="Submit" Content="登录" IsDefault="True" Style="{StaticResource PrimaryBtn}" MinWidth="84" Click="Login_Click"/>
                     </StackPanel>
                     <TextBlock/>

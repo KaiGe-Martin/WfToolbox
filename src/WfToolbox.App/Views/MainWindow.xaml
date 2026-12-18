@@ -619,6 +619,7 @@
                         <StackPanel x:Name="NavigationItems" AllowDrop="True">
                             <TextBlock Text="收藏与进度" FontSize="10.5" FontWeight="SemiBold" Foreground="{StaticResource TextMuted}" Margin="8,2,0,4"/>
                             <Button x:Name="NavMasteryBtn" Content="&#xE734;   精通助手" Style="{StaticResource NavItemBtn}" Margin="0,0,0,2" Click="NavBtn_Click" Tag="0"/>
+                            <Button x:Name="NavCraftPlannerBtn" Content="&#xE9D2;   规划" Style="{StaticResource NavItemBtn}" Margin="0,0,0,2" Click="NavBtn_Click" Tag="15"/>
 
                             <TextBlock Text="我的仓库" FontSize="10.5" FontWeight="SemiBold" Foreground="{StaticResource TextMuted}" Margin="8,10,0,4"/>
                             <Button x:Name="NavInventoryBtn" Content="&#xE7B8;   我的库存" Style="{StaticResource NavItemActiveBtn}" Margin="0,0,0,2" Click="NavBtn_Click" Tag="1"/>
@@ -649,15 +650,49 @@
                         <Border DockPanel.Dock="Top" Style="{StaticResource CardBox}" Padding="14,10" Margin="0,0,0,10">
                             <StackPanel>
                                 <Grid Margin="0,0,0,6">
-                                    <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" MaxWidth="{Binding ActualWidth, ElementName=MasteryOverallBar}"/><ColumnDefinition Width="Auto"/><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" MaxWidth="{Binding ActualWidth, ElementName=MasteryXpTrack}"/><ColumnDefinition Width="Auto"/><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                                     <TextBlock x:Name="MasterySummaryBadge" Text="读取账号精通数据中…" FontSize="13.5" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" VerticalAlignment="Center"/>
                                     <Button x:Name="MasteryQuickSync" Grid.Column="1" Width="21" Height="20" Padding="0" Margin="5,0,0,0" Style="{StaticResource PillBtn}" ToolTip="同步精通档案" AutomationProperties.Name="同步精通档案" Click="SyncGidBtn_Click">
                                         <Path Data="M 12,5 A 5,5 0 1 0 12,9 M 12,1 L 12,5 L 8,5" Width="13" Height="13" Stretch="Uniform" Stroke="{StaticResource AccentCyan}" StrokeThickness="1.5" StrokeLineJoin="Round"/>
                                     </Button>
                                     <TextBlock x:Name="MasteryOverallPercentText" Grid.Column="3" Text="0%" FontSize="13.5" FontWeight="Bold" Foreground="{StaticResource AccentCyan}" VerticalAlignment="Center"/>
                                 </Grid>
-                                <ProgressBar x:Name="MasteryOverallBar" Height="7" Minimum="0" Maximum="100" Value="0"
-                                             Background="#1AFFFFFF" Foreground="{StaticResource AccentCyan}" BorderThickness="0"/>
+                                <!-- 单一蓝色段位经验进度条：实心当前经验 + 虚线已收藏规划经验 + 悬停闪烁虚线预览 -->
+                                <Border x:Name="MasteryXpTrack" Height="8" CornerRadius="4" Background="#1AFFFFFF" ClipToBounds="True" SizeChanged="MasteryXpTrack_SizeChanged">
+                                    <StackPanel Orientation="Horizontal">
+                                        <Border x:Name="MasteryXpSolidFill" Height="8" Width="0" Background="{StaticResource AccentCyan}"/>
+                                        <Border x:Name="MasteryXpFavFill" Height="8" Width="0" Visibility="Collapsed">
+                                            <Border.Background>
+                                                <DrawingBrush TileMode="Tile" Viewport="0,0,10,8" ViewportUnits="Absolute">
+                                                    <DrawingBrush.Drawing>
+                                                        <GeometryDrawing Brush="#C860CDFF">
+                                                            <GeometryDrawing.Geometry>
+                                                                <RectangleGeometry Rect="0,0,6,8"/>
+                                                            </GeometryDrawing.Geometry>
+                                                        </GeometryDrawing>
+                                                    </DrawingBrush.Drawing>
+                                                </DrawingBrush>
+                                            </Border.Background>
+                                        </Border>
+                                        <Border x:Name="MasteryXpHoverFill" Height="8" Width="0" Visibility="Collapsed">
+                                            <Border.Background>
+                                                <DrawingBrush TileMode="Tile" Viewport="0,0,10,8" ViewportUnits="Absolute">
+                                                    <DrawingBrush.Drawing>
+                                                        <GeometryDrawing Brush="#FF9CE6FF">
+                                                            <GeometryDrawing.Geometry>
+                                                                <RectangleGeometry Rect="0,0,6,8"/>
+                                                            </GeometryDrawing.Geometry>
+                                                        </GeometryDrawing>
+                                                    </DrawingBrush.Drawing>
+                                                </DrawingBrush>
+                                            </Border.Background>
+                                        </Border>
+                                    </StackPanel>
+                                </Border>
+                                <DockPanel x:Name="MasteryXpDetailRow" Margin="0,6,0,0" Visibility="Collapsed">
+                                    <TextBlock x:Name="MasteryRankEquivText" DockPanel.Dock="Right" FontSize="11.5" Foreground="{StaticResource AccentGold}" VerticalAlignment="Center" Margin="10,0,0,0"/>
+                                    <TextBlock x:Name="MasteryRankXpText" FontSize="11.5" Foreground="{StaticResource TextSecondary}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                                </DockPanel>
                             </StackPanel>
                         </Border>
 
@@ -701,12 +736,25 @@
                             </StackPanel>
                             <WrapPanel VerticalAlignment="Center">
                                 <Button x:Name="MasteryModeUnmasteredBtn" Content="⬜ 未精通" Style="{StaticResource SegPillActiveBtn}" Margin="0,0,5,0" Tag="未精通" Click="MasteryModeBtn_Click"/>
-                                <Button x:Name="MasteryModeOwnedPartsBtn" Content="🔥 仓库已有部件" Style="{StaticResource SegPillBtn}" Margin="0,0,5,0" Tag="已有部件" Click="MasteryModeBtn_Click"/>
+                                <Button x:Name="MasteryModeOwnedPartsBtn" Content="🔥 已有部件" Style="{StaticResource SegPillBtn}" Margin="0,0,5,0" Tag="已有部件" Click="MasteryModeBtn_Click"/>
                                 <Button x:Name="MasteryModeLevelingBtn" Content="📈 升级中" Style="{StaticResource SegPillBtn}" Margin="0,0,5,0" Tag="升级中" Click="MasteryModeBtn_Click"/>
                                 <Button x:Name="MasteryModeDoneBtn" Content="✅ 已精通" Style="{StaticResource SegPillBtn}" Margin="0,0,5,0" Tag="已精通" Click="MasteryModeBtn_Click"/>
+                                <Button x:Name="MasteryModePlatinumBtn" Content="💎 按白金" Style="{StaticResource SegPillBtn}" Margin="0,0,5,0" Tag="按白金" Click="MasteryModeBtn_Click"
+                                        ToolTip="筛选可通过白金购买补齐的未精通装备，仅计算缺失部件价格并从低到高排序"/>
                                 <Button x:Name="MasteryModeAllBtn" Content="全部" Style="{StaticResource SegPillBtn}" Tag="全部" Click="MasteryModeBtn_Click"/>
                             </WrapPanel>
                         </DockPanel>
+
+                        <!-- 按白金模式价格快照状态条 -->
+                        <Border x:Name="MasteryPlatinumBar" DockPanel.Dock="Top" Visibility="Collapsed"
+                                Background="#151E2E" BorderBrush="#2BF7C948" BorderThickness="1" CornerRadius="7" Padding="10,6" Margin="0,0,0,8">
+                            <DockPanel>
+                                <Button x:Name="BtnRefreshMasteryPlatinum" DockPanel.Dock="Right" Content="刷新白金估价"
+                                        Style="{StaticResource PillBtn}" Padding="10,4" FontSize="11.5" Click="RefreshMasteryPlatinumBtn_Click"/>
+                                <TextBlock x:Name="MasteryPlatinumStatusText" Text="基于本地 WFM 价格快照按缺失部件总价从低到高排序"
+                                           FontSize="11.5" Foreground="{StaticResource TextSecondary}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                            </DockPanel>
+                        </Border>
 
                         <!-- 三列铸造式精通装备卡片矩阵（虚拟化网格面板 · 秒开全量 900+ 装备卡片无卡顿） -->
                         <Grid>
@@ -730,12 +778,30 @@
                                     <DataTemplate>
                                         <Border Style="{StaticResource InvGridCard}" VerticalAlignment="Top" Cursor="Hand" Tag="{Binding}" MouseLeftButtonUp="MasteryCardBorder_Click">
                                             <StackPanel>
-                                                <!-- 顶行：装备名 + 右上角经验与等级 -->
+                                                <!-- 顶行：左上角收藏星标 + 装备名 + 右上角经验与等级 -->
                                                 <DockPanel Margin="0,0,0,9">
+                                                    <Button DockPanel.Dock="Left" Width="22" Height="22" Margin="-2,0,4,0" Padding="0"
+                                                            Background="Transparent" BorderThickness="0" Cursor="Hand"
+                                                            Tag="{Binding}" ToolTip="{Binding FavoriteTip}" Click="MasteryFavoriteBtn_Click"
+                                                            MouseEnter="MasteryFavoriteBtn_MouseEnter" MouseLeave="MasteryFavoriteBtn_MouseLeave">
+                                                        <Button.Template>
+                                                            <ControlTemplate TargetType="Button">
+                                                                <Border x:Name="StarBg" Background="Transparent" CornerRadius="5">
+                                                                    <TextBlock Text="{Binding FavoriteGlyph}" Foreground="{Binding FavoriteBrush}"
+                                                                               FontSize="15" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,-1,0,0"/>
+                                                                </Border>
+                                                                <ControlTemplate.Triggers>
+                                                                    <Trigger Property="IsMouseOver" Value="True">
+                                                                        <Setter TargetName="StarBg" Property="Background" Value="#24F7C948"/>
+                                                                    </Trigger>
+                                                                </ControlTemplate.Triggers>
+                                                            </ControlTemplate>
+                                                        </Button.Template>
+                                                    </Button>
                                                     <Border DockPanel.Dock="Right" Background="#1CFFFFFF" CornerRadius="4" Padding="6,1" VerticalAlignment="Center">
                                                         <TextBlock Text="{Binding XpBadge}" FontSize="10.5" FontWeight="SemiBold" Foreground="{Binding XpColorBrush}"/>
                                                     </Border>
-                                                    <TextBlock Text="{Binding NameZh}" FontSize="15.5" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" TextTrimming="CharacterEllipsis" ToolTip="{Binding FullTitleTip}"/>
+                                                    <TextBlock Text="{Binding NameZh}" FontSize="15.5" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" TextTrimming="CharacterEllipsis" ToolTip="{Binding FullTitleTip}" VerticalAlignment="Center"/>
                                                 </DockPanel>
 
                                                 <Grid Margin="0,0,0,6" Height="74">
@@ -757,11 +823,15 @@
 
                                                 <Border Height="1" Background="#16FFFFFF" Margin="0,0,0,6"/>
 
-                                                <!-- 底行：精通月桂冠图标 + 成品状态 + 等级 + 出入库图标 -->
+                                                <!-- 底行：精通月桂冠图标 + 成品状态 + 等级 + 白金补齐徽章 + 出入库图标 -->
                                                 <DockPanel VerticalAlignment="Center">
                                                     <Image DockPanel.Dock="Left" Source="{Binding MasteryIcon}" Width="20" Height="20" ToolTip="{Binding MasteryTip}" Margin="0,0,6,0"/>
                                                     <Image DockPanel.Dock="Left" Source="{StaticResource IconOwnedBadge}" Width="18" Height="18" Visibility="{Binding OwnedBuiltVisibility}" ToolTip="仓库已拥有该成品装备" Margin="0,0,6,0"/>
                                                     <Image DockPanel.Dock="Right" Source="{Binding VaultIcon}" Width="20" Height="20" Visibility="{Binding VaultIconVisibility}" ToolTip="{Binding VaultTip}"/>
+                                                    <Border DockPanel.Dock="Right" Visibility="{Binding PlatinumBadgeVisibility}" Background="#22F7C948" BorderBrush="#55F7C948"
+                                                            BorderThickness="1" CornerRadius="4" Padding="5,1" Margin="0,0,5,0" VerticalAlignment="Center" ToolTip="{Binding PlatinumBadgeTip}">
+                                                        <TextBlock Text="{Binding PlatinumBadgeText}" FontSize="10.5" FontWeight="SemiBold" Foreground="{Binding PlatinumBadgeBrush}"/>
+                                                    </Border>
                                                     <TextBlock Text="{Binding CategoryAndRankText}" FontSize="11" Foreground="{StaticResource TextSecondary}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
                                                 </DockPanel>
                                             </StackPanel>
@@ -1193,6 +1263,8 @@
                     <ScrollViewer x:Name="Page14" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
                         <ItemsControl x:Name="ExchangeTasks" ItemTemplate="{StaticResource TaskSectionTemplate}"/>
                     </ScrollViewer>
+                    <!-- ==================== PAGE 15: 规划（铸造收藏与材料清单） ==================== -->
+                    <views:CraftingPlannerView x:Name="Page15" Visibility="Collapsed"/>
                     <!-- ==================== PAGE 7: ⚙️ 主设置 ==================== -->
                     <DockPanel x:Name="Page7" Visibility="Collapsed">
                         <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,12">

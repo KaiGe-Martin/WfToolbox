@@ -205,6 +205,10 @@ public partial class MainWindow
         foreach (var key in defaults.Keys)
             if (_settings.NavigationGroups.TryGetValue(key,out var saved))
                 foreach(var id in saved.Where(buttons.ContainsKey)) if(assigned.Add(id)) byGroup[key].Add(id);
+        if (!assigned.Contains(nameof(NavCraftPlannerBtn)))
+            foreach (var ids in byGroup.Values)
+                if (ids.IndexOf(nameof(NavMasteryBtn)) is var pos && pos >= 0)
+                { ids.Insert(pos + 1, nameof(NavCraftPlannerBtn)); assigned.Add(nameof(NavCraftPlannerBtn)); break; }
         if (!assigned.Contains(nameof(NavPlannerBtn)))
             foreach (var ids in byGroup.Values)
                 if (ids.IndexOf(nameof(NavInventoryBtn)) is var pos && pos>=0)
