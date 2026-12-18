@@ -474,16 +474,44 @@
     </Style>
 
     <Style x:Key="ClearablePasswordInput" TargetType="PasswordBox">
+        <Setter Property="Background" Value="#0E1520"/>
+        <Setter Property="Foreground" Value="{StaticResource TextPrimary}"/>
+        <Setter Property="CaretBrush" Value="{StaticResource AccentCyan}"/>
+        <Setter Property="SelectionBrush" Value="#5538BDF8"/>
+        <Setter Property="BorderBrush" Value="#26364D"/>
+        <Setter Property="BorderThickness" Value="1"/>
+        <Setter Property="Padding" Value="10,6"/>
+        <Setter Property="FontSize" Value="13"/>
+        <Setter Property="VerticalContentAlignment" Value="Center"/>
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="PasswordBox">
-                    <Border Background="{TemplateBinding Background}" CornerRadius="5">
-                        <DockPanel>
-                            <Button DockPanel.Dock="Right" Style="{StaticResource InputClearButton}"
-                                    Command="{x:Static views:InputCommands.Clear}" CommandTarget="{Binding RelativeSource={RelativeSource TemplatedParent}}"/>
-                            <ScrollViewer x:Name="PART_ContentHost" Margin="{TemplateBinding Padding}"/>
-                        </DockPanel>
-                    </Border>
+                    <Grid>
+                        <Border x:Name="Bd" Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="6">
+                            <DockPanel>
+                                <Button DockPanel.Dock="Right" Style="{StaticResource InputClearButton}"
+                                        Command="{x:Static views:InputCommands.Clear}" CommandTarget="{Binding RelativeSource={RelativeSource TemplatedParent}}"/>
+                                <ScrollViewer x:Name="PART_ContentHost" Margin="0"/>
+                            </DockPanel>
+                        </Border>
+                        <Border x:Name="FocusBar" Height="1.5" VerticalAlignment="Bottom" Margin="2,0,2,0"
+                                CornerRadius="1" Background="#3038BDF8"/>
+                    </Grid>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Bd" Property="Background" Value="#121B29"/>
+                            <Setter TargetName="Bd" Property="BorderBrush" Value="#364C6D"/>
+                        </Trigger>
+                        <Trigger Property="IsKeyboardFocusWithin" Value="True">
+                            <Setter TargetName="Bd" Property="Background" Value="#101826"/>
+                            <Setter TargetName="Bd" Property="BorderBrush" Value="#6638BDF8"/>
+                            <Setter TargetName="FocusBar" Property="Height" Value="2"/>
+                            <Setter TargetName="FocusBar" Property="Background" Value="{StaticResource AccentCyan}"/>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
                 </ControlTemplate>
             </Setter.Value>
         </Setter>

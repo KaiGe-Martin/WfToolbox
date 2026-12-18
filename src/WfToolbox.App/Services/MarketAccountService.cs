@@ -16,12 +16,81 @@ public sealed class MarketAccountService(HttpClient http)
 {
     private static readonly JsonSerializerOptions Options = new(JsonSerializerDefaults.Web);
     private string? _token;
+    private MarketSessionStore? _sessionStore;
     public bool Connected => _token != null;
+    internal string? CurrentToken => _token;
+
+    internal void AttachSessionStore(MarketSessionStore store) => _sessionStore = store;
 
     internal Task ConnectPresenceAsync(MarketPresence presence) =>
         presence.ConnectAsync(_token ?? throw new InvalidOperationException("请先登录 Warframe Market。"));
 
     public void Disconnect() => _token = null;
+
+    internal void ClearSavedSession() => _sessionStore?.Clear();
+
+    public async Task<string> RestoreTokenAsync(string token)
+    {
+        Disconnect();
+        if (string.IsNullOrWhiteSpace(token))
+            throw new InvalidOperationException("缺少可用登录令牌。");
+        _token = token;
+        try
+        {
+            var me = await SendAsync(HttpMethod.Get, "me", allowReauth: false);
+            return me.GetProperty("ingameName").GetString() ?? throw new JsonException();
+        }
+        catch
+        {
+            Disconnect();
+            throw;
+        }
+    }
+
+    internal async Task<string?> TryAutoSignInAsync()
+    {
+        var saved = _sessionStore?.Load();
+        if (saved == null) return null;
+
+        if (!string.IsNullOrWhiteSpace(saved.Token))
+        {
+            try
+            {
+                return await RestoreTokenAsync(saved.Token);
+            }
+            catch
+            {
+                // 令牌已失效或被服务端撤销，继续尝试使用本地加密凭据自动重登
+            }
+        }
+
+        if (saved.RememberCredentials &&
+            !string.IsNullOrWhiteSpace(saved.Email) &&
+            !string.IsNullOrWhiteSpace(saved.Password))
+        {
+            try
+            {
+                var name = await SignInAsync(saved.Email, saved.Password);
+                _sessionStore?.Save(new SavedMarketSession(_token, saved.Email, saved.Password, true));
+                return name;
+            }
+            catch (InvalidOperationException ex) when (ex.Message.Contains("登录信息无效", StringComparison.Ordinal))
+            {
+                // 账号密码已在官网变更，清除失效凭据避免重复尝试
+                _sessionStore?.Clear();
+            }
+        }
+
+        return null;
+    }
+
+    internal void PersistSession(string? email, string? password, bool rememberCredentials)
+    {
+        if (_sessionStore == null || string.IsNullOrWhiteSpace(_token)) return;
+        _sessionStore.Save(rememberCredentials
+            ? new SavedMarketSession(_token, email, password, true)
+            : new SavedMarketSession(_token, null, null, false));
+    }
 
     public async Task<string> SignInAsync(string email, string password)
     {
@@ -40,7 +109,7 @@ public sealed class MarketAccountService(HttpClient http)
         _token = auth.Parameter;
         try
         {
-            var me = await SendAsync(HttpMethod.Get, "me");
+            var me = await SendAsync(HttpMethod.Get, "me", allowReauth: false);
             return me.GetProperty("ingameName").GetString() ?? throw new JsonException();
         }
         catch
@@ -114,7 +183,7 @@ public sealed class MarketAccountService(HttpClient http)
     public Task<JsonElement> DeleteOrderAsync(string id) =>
         SendAsync(HttpMethod.Delete, "order/" + Uri.EscapeDataString(id));
 
-    private async Task<JsonElement> SendAsync(HttpMethod method, string path, object? body = null, bool personal = true)
+    private async Task<JsonElement> SendAsync(HttpMethod method, string path, object? body = null, bool personal = true, bool allowReauth = true)
     {
         using var request = new HttpRequestMessage(method, "https://api.warframe.market/v2/" + path);
         if (personal)
@@ -126,11 +195,35 @@ public sealed class MarketAccountService(HttpClient http)
         using var response = await http.SendAsync(request);
         if (!response.IsSuccessStatusCode)
         {
-            if (personal && response.StatusCode == HttpStatusCode.Unauthorized) Disconnect();
+            if (personal && response.StatusCode == HttpStatusCode.Unauthorized)
+            {
+                if (allowReauth && await TrySilentReauthAsync())
+                    return await SendAsync(method, path, body, personal, allowReauth: false);
+                Disconnect();
+            }
             throw Failure(response.StatusCode);
         }
         using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
         return json.RootElement.GetProperty("data").Clone();
+    }
+
+    private async Task<bool> TrySilentReauthAsync()
+    {
+        var saved = _sessionStore?.Load();
+        if (saved is not { RememberCredentials: true } ||
+            string.IsNullOrWhiteSpace(saved.Email) ||
+            string.IsNullOrWhiteSpace(saved.Password))
+            return false;
+        try
+        {
+            await SignInAsync(saved.Email, saved.Password);
+            _sessionStore?.Save(new SavedMarketSession(_token, saved.Email, saved.Password, true));
+            return true;
+        }
+        catch
+        {
+            return false;
+        }
     }
 
     private static Exception Failure(HttpStatusCode status) => new InvalidOperationException(status switch
