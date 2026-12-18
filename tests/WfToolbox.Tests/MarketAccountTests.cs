@@ -79,4 +79,52 @@ public class MarketAccountTests
         await Assert.ThrowsAsync<InvalidOperationException>(() => account.ChangePriceAsync(order.Id, 2));
         Assert.Equal(count, stub.Calls.Count);
     }
+
+    [Fact]
+    public async Task SessionStoreEncryptsLocallyAndAutoRestoresOrSilentlyReauthenticatesOnExpiry()
+    {
+        var tempFile = Path.Combine(Path.GetTempPath(), $"wfm-session-{Guid.NewGuid():N}.dat");
+        try
+        {
+            var store = new MarketSessionStore(tempFile);
+            var stub = new MarketStub();
+            using var http = new HttpClient(stub);
+            var account = new MarketAccountService(http);
+            account.AttachSessionStore(store);
+
+            Assert.Equal("Test Tenno", await account.SignInAsync("tenno@example.invalid", "secret-pass"));
+            account.PersistSession("tenno@example.invalid", "secret-pass", rememberCredentials: true);
+
+            // Stored file must be encrypted (not plaintext)
+            var rawBytes = File.ReadAllText(tempFile);
+            Assert.DoesNotContain("secret-pass", rawBytes);
+            Assert.DoesNotContain("tenno@example.invalid", rawBytes);
+
+            // Layer 1: New service restores directly via saved JWT without calling /v1/auth/signin
+            var callsBefore = stub.Calls.Count;
+            var restored = new MarketAccountService(http);
+            restored.AttachSessionStore(store);
+            Assert.Equal("Test Tenno", await restored.TryAutoSignInAsync());
+            Assert.True(restored.Connected);
+            Assert.DoesNotContain(stub.Calls.Skip(callsBefore), c => c.Path == "/v1/auth/signin");
+
+            // Layer 2: Expired token triggers silent re-login using DPAPI-saved credentials
+            store.Save(new SavedMarketSession("stale-token", "tenno@example.invalid", "secret-pass", true));
+            var reauthCalls = stub.Calls.Count;
+            var expiredHandler = new MarketStub();
+            using var http2 = new HttpClient(expiredHandler);
+            var reauthAccount = new MarketAccountService(http2);
+            reauthAccount.AttachSessionStore(store);
+            Assert.Equal("Test Tenno", await reauthAccount.TryAutoSignInAsync());
+            Assert.True(reauthAccount.Connected);
+
+            // Clearing session removes file completely
+            reauthAccount.ClearSavedSession();
+            Assert.False(File.Exists(tempFile));
+        }
+        finally
+        {
+            if (File.Exists(tempFile)) File.Delete(tempFile);
+        }
+    }
 }

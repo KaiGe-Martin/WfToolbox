@@ -19,10 +19,22 @@ public partial class MarketOrdersView : System.Windows.Controls.UserControl
     private bool synchronized;
     private readonly Dictionary<string, TextBox> numbers = new();
     private ComboBox? variants;
-    private record Row(PersonalOrder Order, string Name, string Description, ComponentSlotVm Visual)
+    private static readonly System.Windows.Media.Brush VisibleOrderBrush = CreateFrozenBrush(74, 222, 128);
+    private static readonly System.Windows.Media.Brush HiddenOrderBrush = CreateFrozenBrush(248, 113, 113);
+
+    private static System.Windows.Media.SolidColorBrush CreateFrozenBrush(byte r, byte g, byte b)
+    {
+        var brush = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(r, g, b));
+        brush.Freeze();
+        return brush;
+    }
+
+    private record Row(PersonalOrder Order, string Name, string EnglishName, string QuantityBadge, string SpecBadge, ComponentSlotVm Visual)
     {
         public string TradeAction => Order.Type == "sell" ? "已售出" : "已购买";
-        public string VisibilityLabel => Order.Visible ? "可见" : "已隐藏";
+        public string VisibilityLabel => Order.Visible ? "已可见" : "已隐藏";
+        public System.Windows.Media.Brush VisibilityBrush => Order.Visible ? VisibleOrderBrush : HiddenOrderBrush;
+        public Visibility SpecVisibility => string.IsNullOrWhiteSpace(SpecBadge) ? Visibility.Collapsed : Visibility.Visible;
         public string Price => $"单价 {Order.Platinum} 白金";
         public string IncreaseLabel => $"+{Math.Max(1,Order.PerTrade ?? 1)}";
     }
@@ -99,7 +111,10 @@ public partial class MarketOrdersView : System.Windows.Controls.UserControl
 
     private void ShowOwnOrders()
     {
-        var rows = _ownRows.Where(r => r.Order.Type == (_tab == "myBuy" ? "buy" : "sell")).ToList();
+        var rows = _ownRows
+            .Where(r => r.Order.Type == (_tab == "myBuy" ? "buy" : "sell"))
+            .OrderByDescending(r => r.Order.Visible)
+            .ToList();
         Orders.ItemsSource = rows;
         Orders.Visibility = rows.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
         int visible = rows.Count(r => r.Order.Visible);
@@ -126,6 +141,27 @@ public partial class MarketOrdersView : System.Windows.Controls.UserControl
     {
         _market = market;
         _visuals = visuals;
+        account.AttachSessionStore(new MarketSessionStore());
+        _ = TryAutoSignInAsync();
+    }
+
+    private async Task TryAutoSignInAsync()
+    {
+        if (Connected) return;
+        try
+        {
+            var name = await account.TryAutoSignInAsync();
+            if (string.IsNullOrEmpty(name)) return;
+            AccountName = name;
+            _ = ConnectPresenceAsync();
+            StatusMessage = "已自动恢复登录，正在读取挂单…";
+            SessionUpdated?.Invoke();
+            await RunAsync(RefreshAsync);
+        }
+        catch
+        {
+            // 启动自动登录失败时不打扰用户，保留手动登录入口
+        }
     }
 
     private void Search_Changed(object sender, TextChangedEventArgs e)
@@ -252,11 +288,13 @@ public partial class MarketOrdersView : System.Windows.Controls.UserControl
             var item = itemsById.GetValueOrDefault(o.ItemId);
             var local = _market?.FindBySlug(item?.Slug ?? "");
             var spec = new MarketWatchItem(o.ItemId, item?.Slug ?? "", "", o.Rank, o.Subtype, o.Charges, o.AmberStars, o.CyanStars);
-            string detail = $"×{o.Quantity}" + spec.Label + (o.PerTrade > 1 ? $" · 每笔 {o.PerTrade}" : "");
+            string specText = spec.Label.Trim().TrimStart('·').Trim();
+            if (o.PerTrade > 1)
+                specText = string.IsNullOrEmpty(specText) ? $"每笔 {o.PerTrade}" : $"{specText} · 每笔 {o.PerTrade}";
             string english = local?.NameEn ?? item?.Slug ?? o.ItemId;
             var visual = new ComponentSlotVm();
             visual.IconSource = _visuals?.GetImmediateOrCachedImage(item?.Slug, english, icon => visual.IconSource = icon);
-            return new Row(o, local?.NameZh ?? english, $"{english} · {detail}", visual);
+            return new Row(o, local?.NameZh ?? english, english, $"×{o.Quantity}", specText, visual);
         }).ToList();
         synchronized = true;
         ShowOwnOrders();
@@ -294,9 +332,10 @@ public partial class MarketOrdersView : System.Windows.Controls.UserControl
         finally { IsEnabled = true; UpdateControls(); }
     }
 
-    public Task SignInAsync(string email, string password) => RunAsync(async () =>
+    public Task SignInAsync(string email, string password, bool rememberCredentials = true) => RunAsync(async () =>
     {
         AccountName = await account.SignInAsync(email, password);
+        account.PersistSession(email, password, rememberCredentials);
         _ = ConnectPresenceAsync();
         StatusMessage = "已登录，正在读取挂单…";
         SessionUpdated?.Invoke();
@@ -307,7 +346,8 @@ public partial class MarketOrdersView : System.Windows.Controls.UserControl
     {
         synchronized = false;
         account.Disconnect();
-        StatusMessage = "已断开本地会话。";
+        account.ClearSavedSession();
+        StatusMessage = "已退出登录并清除本地会话。";
         UpdateControls();
     }
 

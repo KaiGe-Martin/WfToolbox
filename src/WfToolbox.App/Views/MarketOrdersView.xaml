@@ -185,14 +185,22 @@
                                             </StackPanel>
                                             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
                                                 <Button Content="{Binding IncreaseLabel}" Tag="{Binding}" Click="OwnOrder_Click" CommandParameter="increase" Style="{StaticResource PillBtn}" ToolTip="增加一笔的数量"/>
-                                                <Button Content="{Binding VisibilityLabel}" Tag="{Binding}" Click="OwnOrder_Click" CommandParameter="visibility" Style="{StaticResource PillBtn}" Margin="4,0"/>
+                                                <Button Content="{Binding VisibilityLabel}" Foreground="{Binding VisibilityBrush}" Tag="{Binding}" Click="OwnOrder_Click" CommandParameter="visibility" Style="{StaticResource PillBtn}" Margin="4,0"/>
                                                 <Button Content="删除" Tag="{Binding}" Click="OwnOrder_Click" CommandParameter="delete" Style="{StaticResource PillBtn}" Foreground="{StaticResource AccentRed}"/>
                                             </StackPanel>
                                         </StackPanel>
                                         <Image DockPanel.Dock="Left" Source="{Binding Visual.IconSource}" Width="40" Height="40" Margin="0,0,9,0" VerticalAlignment="Center"/>
                                         <StackPanel VerticalAlignment="Center" Margin="0,0,7,0">
-                                            <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" ToolTip="{Binding Name}"/>
-                                            <TextBlock Text="{Binding Description}" Foreground="{StaticResource TextSecondary}" TextWrapping="Wrap" FontSize="11"/>
+                                            <WrapPanel VerticalAlignment="Center">
+                                                <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" ToolTip="{Binding Name}" VerticalAlignment="Center"/>
+                                                <Border Background="#1F38BDF8" BorderBrush="#4838BDF8" BorderThickness="1" CornerRadius="4" Padding="5,0.5" Margin="6,0,0,0" VerticalAlignment="Center">
+                                                    <TextBlock Text="{Binding QuantityBadge}" FontSize="10.5" FontWeight="SemiBold" Foreground="#7DD3FC"/>
+                                                </Border>
+                                                <Border Visibility="{Binding SpecVisibility}" Background="#24A855F7" BorderBrush="#4EC084FC" BorderThickness="1" CornerRadius="4" Padding="5,0.5" Margin="5,0,0,0" VerticalAlignment="Center">
+                                                    <TextBlock Text="{Binding SpecBadge}" FontSize="10.5" FontWeight="SemiBold" Foreground="#E9D5FF"/>
+                                                </Border>
+                                            </WrapPanel>
+                                            <TextBlock Text="{Binding EnglishName}" Foreground="{StaticResource TextSecondary}" TextWrapping="Wrap" FontSize="11" Margin="0,2,0,1"/>
                                             <TextBlock Text="{Binding Price}" Foreground="{StaticResource AccentGold}" FontWeight="SemiBold"/>
                                         </StackPanel>
                                     </DockPanel>
