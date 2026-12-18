@@ -292,6 +292,12 @@ public class MarketService
                             it.NameEn.Contains(t, StringComparison.OrdinalIgnoreCase)))
             return 60;
 
+        var qCompact = string.Concat(q.Where(c => !char.IsWhiteSpace(c)));
+        if (qCompact.Length >= 2 &&
+            (string.Concat(it.NameZh.Where(c => !char.IsWhiteSpace(c))).Contains(qCompact, StringComparison.OrdinalIgnoreCase) ||
+             string.Concat(it.NameEn.Where(c => !char.IsWhiteSpace(c))).Contains(qCompact, StringComparison.OrdinalIgnoreCase)))
+            return 55;
+
         return 0;
     }
 

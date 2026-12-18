@@ -45,13 +45,30 @@ internal static class SecondaryWindow
         {
             if (e.Key==Key.Escape && !e.Handled) { e.Handled=true;window.Close(); }
         }
+        bool restoreFocus=false;
+        void OnClosing(object? sender,System.ComponentModel.CancelEventArgs e)
+        {
+            if (e.Cancel) return;
+            restoreFocus=(window.IsActive || owner.IsActive)
+                && owner.IsVisible
+                && owner.WindowState!=WindowState.Minimized;
+            if (restoreFocus) owner.Activate();
+        }
         owner.PreviewMouseDown+=Outside;
         owner.IsVisibleChanged+=OwnerVisibility;
         window.KeyDown+=Escape;
+        window.Closing+=OnClosing;
         window.Closed+=(_,_)=>{
             owner.PreviewMouseDown-=Outside;
             owner.IsVisibleChanged-=OwnerVisibility;
             window.KeyDown-=Escape;
+            window.Closing-=OnClosing;
+            if (restoreFocus && owner.IsVisible && owner.WindowState!=WindowState.Minimized && !owner.IsActive)
+            {
+                owner.Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Input,new Action(()=>{
+                    if (owner.IsVisible && owner.WindowState!=WindowState.Minimized) owner.Activate();
+                }));
+            }
             result.TrySetResult((bool)window.GetValue(Accepted));
         };
         window.Show();

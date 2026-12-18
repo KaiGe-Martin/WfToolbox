@@ -11,6 +11,7 @@ namespace WfToolbox.App.Views;
 public partial class MainWindow
 {
     private Size _unscaledMainMinimum;
+    private bool _restoringWindowBounds;
 
     private void InitializeMainWindowScale()
     {
@@ -22,6 +23,70 @@ public partial class MainWindow
         _unscaledMainMinimum = new Size(MinWidth, MinHeight);
         MainWindowScaleSlider.Value = NormalizeMainWindowScale(_settings.MainWindowScalePercent);
         ApplyMainWindowScale((int)MainWindowScaleSlider.Value);
+        RestoreSavedMainWindowBounds();
+
+        SizeChanged += (_, _) => CaptureMainWindowBounds(save: false);
+        StateChanged += (_, _) => CaptureMainWindowBounds(save: false);
+        Closing += (_, _) => CaptureMainWindowBounds(save: true);
+        Closed += (_, _) => CaptureMainWindowBounds(save: true);
+    }
+
+    private void RestoreSavedMainWindowBounds()
+    {
+        _restoringWindowBounds = true;
+        try
+        {
+            var workArea = MainWindowWorkArea();
+            if (_settings.MainWindowWidth is > 100 and var savedW &&
+                _settings.MainWindowHeight is > 100 and var savedH)
+            {
+                double w = Math.Clamp(savedW, MinWidth, workArea.Width);
+                double h = Math.Clamp(savedH, MinHeight, workArea.Height);
+                Width = w;
+                Height = h;
+                // 恢复用户自定义窗口尺寸后释放固定内容宽高，让主工作区自然铺满新尺寸
+                MainContentGrid.Width = double.NaN;
+                MainContentGrid.Height = double.NaN;
+                MainContentViewport.HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled;
+                MainContentViewport.VerticalScrollBarVisibility = ScrollBarVisibility.Disabled;
+            }
+            if (_settings.MainWindowMaximized)
+            {
+                Loaded += (_, _) => WindowState = WindowState.Maximized;
+            }
+        }
+        finally
+        {
+            _restoringWindowBounds = false;
+        }
+    }
+
+    private void CaptureMainWindowBounds(bool save)
+    {
+        if (_settings == null || _suppressSettingEvents || _restoringWindowBounds || !IsLoaded) return;
+        if (WindowState == WindowState.Minimized) return;
+
+        bool maximized = WindowState == WindowState.Maximized;
+        double w = maximized ? RestoreBounds.Width : ActualWidth;
+        double h = maximized ? RestoreBounds.Height : ActualHeight;
+        bool changed = false;
+        if (double.IsFinite(w) && w >= MinWidth && Math.Abs((_settings.MainWindowWidth ?? 0) - w) >= 1)
+        {
+            _settings.MainWindowWidth = Math.Round(w);
+            changed = true;
+        }
+        if (double.IsFinite(h) && h >= MinHeight && Math.Abs((_settings.MainWindowHeight ?? 0) - h) >= 1)
+        {
+            _settings.MainWindowHeight = Math.Round(h);
+            changed = true;
+        }
+        if (_settings.MainWindowMaximized != maximized)
+        {
+            _settings.MainWindowMaximized = maximized;
+            changed = true;
+        }
+        if (save && changed)
+            AppPaths.SaveSettings(_settings);
     }
 
     private static int NormalizeMainWindowScale(double value) =>
@@ -40,6 +105,11 @@ public partial class MainWindow
         if (_settings == null || _suppressSettingEvents) return;
         int percent = NormalizeMainWindowScale(MainWindowScaleSlider.Value);
         ApplyMainWindowScale(percent);
+        if (WindowState == WindowState.Normal && double.IsFinite(Width) && double.IsFinite(Height))
+        {
+            _settings.MainWindowWidth = Math.Round(Width);
+            _settings.MainWindowHeight = Math.Round(Height);
+        }
         if (_settings.MainWindowScalePercent == percent) return;
         _settings.MainWindowScalePercent = percent;
         AppPaths.SaveSettings(_settings);

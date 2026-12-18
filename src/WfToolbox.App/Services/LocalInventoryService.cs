@@ -153,6 +153,7 @@ public sealed class LocalInventoryService : IDisposable
     private readonly Func<string, bool> _launchSyncClient;
     private readonly Func<bool> _syncClientRunning;
     private readonly List<PrimeEquipSpec> _primeSpecs = new();
+    private readonly Dictionary<string, EquipmentRecipeDef> _recipes = new(StringComparer.OrdinalIgnoreCase);
     private readonly object _syncLock = new();
 
     private CachedInventoryState? _state;
@@ -211,6 +212,7 @@ public sealed class LocalInventoryService : IDisposable
         _cacheFilePath = customCacheFile ?? Path.Combine(AppPaths.ConfigDir, "full-inventory-cache.dat");
 
         LoadPrimeEquipmentSpecs();
+        LoadCraftingRecipes();
         LoadEncryptedCache();
 
         _mastery.Updated += () =>
@@ -1164,7 +1166,81 @@ public sealed class LocalInventoryService : IDisposable
             return (false, false, null, wfSlots);
         }
 
-        // 4. 其他常规武器/装备：单蓝图槽
+        // 4. 常规多部件武器/曲翼/机甲/守护（如合成燃气炮、黑鸦、极速电磁步枪、巨浪等，来自官方 crafting_recipes_zh.json）
+        if (!string.IsNullOrEmpty(equip.UniqueName) && _recipes.TryGetValue(equip.UniqueName, out var recipe))
+        {
+            var nonResIngs = recipe.Ingredients.Where(i => !i.IsResource && i.Count > 0).ToList();
+            if (nonResIngs.Count > 0)
+            {
+                var recipeSlots = new List<EquipmentPartSlotInfo>();
+                if (!string.IsNullOrWhiteSpace(recipe.BpItemType))
+                {
+                    var bpMkt = !string.IsNullOrWhiteSpace(recipe.BpMarketSlug) ? _market.FindBySlug(recipe.BpMarketSlug!) : _market.FindByGameRef(recipe.BpItemType);
+                    int bpTradable = bpMkt != null ? GetTradableCountForItem(bpMkt) : 0;
+                    int recipeBpOwned = Math.Max(bpTradable, GetRawItemCount(recipe.BpItemType) + GetFoundryItemCount(recipe.BpItemType) + GetLocalDeltaBySlug(bpMkt?.Slug));
+                    recipeSlots.Add(new EquipmentPartSlotInfo
+                    {
+                        PartSlug = bpMkt?.Slug ?? recipe.BpMarketSlug,
+                        PartNameZh = string.IsNullOrWhiteSpace(recipe.BpNameZh) ? $"{equip.NameZh} 蓝图" : recipe.BpNameZh,
+                        PartNameEn = string.IsNullOrWhiteSpace(recipe.BpNameEn) ? $"{equip.NameEn} Blueprint" : recipe.BpNameEn,
+                        ShortNameZh = "蓝图",
+                        OwnedTradable = bpTradable,
+                        OwnedTotalForCraft = recipeBpOwned,
+                        RequiredCount = 1,
+                        Ducats = bpMkt?.Ducats ?? 0
+                    });
+                }
+
+                foreach (var ing in nonResIngs)
+                {
+                    string checkRef = ing.IsComponent && !string.IsNullOrWhiteSpace(ing.BpItemType) ? ing.BpItemType! : ing.ItemType;
+                    var partMkt = !string.IsNullOrWhiteSpace(ing.MarketSlug) ? _market.FindBySlug(ing.MarketSlug!) : _market.FindByGameRef(checkRef);
+                    int tradable = partMkt != null ? GetTradableCountForItem(partMkt) : 0;
+                    int ownedTotal = GetRawItemCount(ing.ItemType)
+                                     + GetBuiltWeaponCount(ing.ItemType)
+                                     + GetFoundryItemCount(ing.ItemType)
+                                     + GetLocalDeltaBySlug(partMkt?.Slug ?? ing.MarketSlug);
+                    if (ing.IsComponent && !string.IsNullOrWhiteSpace(ing.BpItemType))
+                    {
+                        ownedTotal += GetRawItemCount(ing.BpItemType)
+                                      + GetCraftedComponentCountByBp(ing.BpItemType)
+                                      + GetFoundryItemCount(ing.BpItemType);
+                    }
+                    ownedTotal = Math.Max(tradable, ownedTotal);
+
+                    recipeSlots.Add(new EquipmentPartSlotInfo
+                    {
+                        PartSlug = partMkt?.Slug ?? ing.MarketSlug,
+                        PartNameZh = ing.NameZh,
+                        PartNameEn = ing.NameEn,
+                        ShortNameZh = ShortenPartLabel(ing.NameZh, equip.NameZh, equip.NameEn),
+                        OwnedTradable = tradable,
+                        OwnedTotalForCraft = ownedTotal,
+                        RequiredCount = ing.Count,
+                        Ducats = partMkt?.Ducats ?? 0
+                    });
+                }
+
+                var cellIng = recipe.Ingredients.FirstOrDefault(i => i.ItemType.Equals("/Lotus/Types/Items/MiscItems/OrokinCell", StringComparison.OrdinalIgnoreCase));
+                if (cellIng != null)
+                {
+                    recipeSlots.Add(new EquipmentPartSlotInfo
+                    {
+                        PartNameZh = "奥罗金电池",
+                        PartNameEn = "Orokin Cell",
+                        ShortNameZh = "电池",
+                        OwnedTotalForCraft = OrokinCells,
+                        RequiredCount = Math.Max(1, cellIng.Count),
+                        IsResource = true
+                    });
+                }
+
+                var directSet = _market.FindByEnglishName(equip.NameEn + " Set");
+                return (false, false, directSet?.Slug, recipeSlots);
+            }
+        }
+
+        // 5. 其他常规武器/装备：单蓝图槽
         string weaponLeaf = Path.GetFileName(equip.UniqueName);
         int bpOwned = _rawByLeaf.GetValueOrDefault(weaponLeaf + "Blueprint");
         return (false, false, null, new List<EquipmentPartSlotInfo>
@@ -1313,6 +1389,21 @@ public sealed class LocalInventoryService : IDisposable
 
     private static long ReadInt64(JsonElement obj, string prop) =>
         obj.TryGetProperty(prop, out var p) && p.TryGetInt64(out var v) ? v : 0;
+
+    private void LoadCraftingRecipes()
+    {
+        var path = Path.Combine(AppPaths.DataDir, "crafting_recipes_zh.json");
+        if (!File.Exists(path)) return;
+        try
+        {
+            var opts = new JsonSerializerOptions { PropertyNameCaseInsensitive = true };
+            var loaded = JsonSerializer.Deserialize<Dictionary<string, EquipmentRecipeDef>>(File.ReadAllText(path), opts);
+            if (loaded == null) return;
+            foreach (var (k, v) in loaded)
+                _recipes[k] = v;
+        }
+        catch { }
+    }
 
     private void LoadPrimeEquipmentSpecs()
     {

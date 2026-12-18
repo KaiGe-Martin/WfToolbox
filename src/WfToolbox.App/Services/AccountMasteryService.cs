@@ -504,8 +504,11 @@ public class AccountMasteryService
         if (!string.IsNullOrWhiteSpace(searchQuery))
         {
             var q = searchQuery.Trim();
+            var qCompact = string.Concat(q.Where(c => !char.IsWhiteSpace(c)));
             src = src.Where(x => x.NameZh.Contains(q, StringComparison.OrdinalIgnoreCase) ||
-                                 x.NameEn.Contains(q, StringComparison.OrdinalIgnoreCase));
+                                 x.NameEn.Contains(q, StringComparison.OrdinalIgnoreCase) ||
+                                 string.Concat(x.NameZh.Where(c => !char.IsWhiteSpace(c))).Contains(qCompact, StringComparison.OrdinalIgnoreCase) ||
+                                 string.Concat(x.NameEn.Where(c => !char.IsWhiteSpace(c))).Contains(qCompact, StringComparison.OrdinalIgnoreCase));
         }
 
         var list = src.Select(item =>

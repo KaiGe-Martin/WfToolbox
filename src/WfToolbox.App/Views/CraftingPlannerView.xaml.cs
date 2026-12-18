@@ -246,10 +246,11 @@ public partial class CraftingPlannerView : System.Windows.Controls.UserControl
         string q = (MaterialSearchBox.Text ?? "").Trim();
         if (!string.IsNullOrEmpty(q))
         {
+            string qCompact = string.Concat(q.Where(c => !char.IsWhiteSpace(c)));
+            bool Hit(string s) => s.Contains(q, StringComparison.OrdinalIgnoreCase) ||
+                                  string.Concat(s.Where(c => !char.IsWhiteSpace(c))).Contains(qCompact, StringComparison.OrdinalIgnoreCase);
             filtered = filtered.Where(m =>
-                m.NameZh.Contains(q, StringComparison.OrdinalIgnoreCase) ||
-                m.NameEn.Contains(q, StringComparison.OrdinalIgnoreCase) ||
-                m.GoalNamesZh.Any(g => g.Contains(q, StringComparison.OrdinalIgnoreCase)));
+                Hit(m.NameZh) || Hit(m.NameEn) || m.GoalNamesZh.Any(Hit));
         }
 
         string sortMode = MaterialSortCombo.SelectedItem as string ?? "按名称";
@@ -403,9 +404,12 @@ public partial class CraftingPlannerView : System.Windows.Controls.UserControl
         IEnumerable<MasteryCatalogItem> src = _mastery.Catalog;
         if (!string.IsNullOrEmpty(q))
         {
+            string qCompact = string.Concat(q.Where(c => !char.IsWhiteSpace(c)));
             src = src.Where(c =>
                 c.NameZh.Contains(q, StringComparison.OrdinalIgnoreCase) ||
-                c.NameEn.Contains(q, StringComparison.OrdinalIgnoreCase));
+                c.NameEn.Contains(q, StringComparison.OrdinalIgnoreCase) ||
+                string.Concat(c.NameZh.Where(ch => !char.IsWhiteSpace(ch))).Contains(qCompact, StringComparison.OrdinalIgnoreCase) ||
+                string.Concat(c.NameEn.Where(ch => !char.IsWhiteSpace(ch))).Contains(qCompact, StringComparison.OrdinalIgnoreCase));
         }
         else
         {

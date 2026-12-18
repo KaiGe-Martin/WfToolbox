@@ -114,4 +114,125 @@ public class MasteryPlannerTests
         Assert.Equal(2, argon.GoalNamesZh.Count);
         Assert.False(argon.IsComplete);
     }
+
+    [Fact]
+    public void MultiPartNonPrimeWeapon_ShowsAllComponentSlotsInMastery()
+    {
+        var settings = AppSettings.CreateDefault();
+        var market = new MarketService();
+        var mastery = new AccountMasteryService(settings);
+        var inv = new LocalInventoryService(settings, market, mastery,
+            Path.Combine(Path.GetTempPath(), $"inv_{Guid.NewGuid():N}.dat"));
+
+        var cyngas = mastery.FindCatalogByEnglishName("Cyngas");
+        Assert.NotNull(cyngas);
+        var profile = inv.BuildFullComponentProfile(cyngas!);
+        // 合成燃气炮应包含：蓝图 + 枪管 + 枪机 + 枪托（4 个部件槽）
+        Assert.True(profile.Slots.Count(s => !s.IsResource) >= 4);
+        Assert.Contains(profile.Slots, s => s.PartSlug == "cyngas_barrel");
+        Assert.Contains(profile.Slots, s => s.PartSlug == "cyngas_receiver");
+        Assert.Contains(profile.Slots, s => s.PartSlug == "cyngas_stock");
+    }
+
+    [Fact]
+    public void TauPrimeSearch_MatchesWithOrWithoutSpace()
+    {
+        var settings = AppSettings.CreateDefault();
+        var mastery = new AccountMasteryService(settings);
+        var market = new MarketService();
+
+        Assert.Contains(mastery.QueryProgress("全部", "锐铁 prime", "全部"), x => x.Item.NameEn == "Rauta Prime");
+        Assert.Contains(mastery.QueryProgress("全部", "锐铁prime", "全部"), x => x.Item.NameEn == "Rauta Prime");
+        Assert.Contains(market.SearchItems("锐铁prime"), x => x.Slug == "rauta_prime_set");
+
+        var kullervo = mastery.FindCatalogByEnglishName("Kullervo Prime");
+        Assert.NotNull(kullervo);
+        Assert.True(kullervo!.IsSuitXpCurve);
+        Assert.Equal(30, kullervo.MaxRank);
+    }
+
+    [Fact]
+    public void HostOmniaFissure_TriggersOnlyOnGotRewardsWith4PlayerCount()
+    {
+        using var watcher = new EeLogWatcherService("unused");
+        watcher.ProcessLine("6334.000 Sys [Info]: Created /Lotus/Interface/ProjectionRewardChoice.swf");
+        watcher.ProcessLine("6334.964 Script [Info]: ProjectionRewardChoice.lua: Pause countdown done");
+        // Pause countdown done 发生在奖励到达前，绝不可提前触发
+        Assert.False(watcher.IsRelicRewardOpen);
+
+        watcher.ProcessLine("6335.319 Sys [Info]: VoidProjections: Host got reward info from p1");
+        watcher.ProcessLine("6335.337 Sys [Info]: VoidProjections: Host got reward info from p2");
+        watcher.ProcessLine("6336.189 Sys [Info]: VoidProjections: Host got reward info from p3");
+        watcher.ProcessLine("6338.104 Sys [Info]: VoidProjections: Host got reward info from p4");
+        watcher.ProcessLine("6338.104 Sys [Info]: VoidProjections: Host has reward info for all players now!");
+        Assert.Equal(4, watcher.RelicRewardCount);
+
+        watcher.ProcessLine("6338.104 Script [Info]: ProjectionRewardChoice.lua: Got rewards");
+        Assert.True(watcher.IsRelicRewardOpen);
+    }
+
+    [Fact]
+    public void MasteryCatalog_ExcludesNonMasteryModularSubPartsAndFixesCategories()
+    {
+        var mastery = new AccountMasteryService(AppSettings.CreateDefault());
+        var catalog = mastery.QueryProgress("全部", "", "全部").Select(x => x.Item).ToList();
+
+        // 绝不包含非精通模块化子部件（支架/曲柄/恐鸟核心陀螺仪脚架/猎犬核心稳定器脚架/Zaw握柄配重/组合枪握把填弹器/滑板非板面）
+        Assert.DoesNotContain(catalog, c => c.UniqueName.Contains("OperatorAmplifiers", StringComparison.OrdinalIgnoreCase)
+            && (c.UniqueName.Contains("/Chassis/", StringComparison.OrdinalIgnoreCase) || c.UniqueName.Contains("/Grip/", StringComparison.OrdinalIgnoreCase)));
+        Assert.DoesNotContain(catalog, c => c.UniqueName.Contains("MoaPetParts", StringComparison.OrdinalIgnoreCase)
+            && !c.UniqueName.Contains("MoaPetHead", StringComparison.OrdinalIgnoreCase));
+        Assert.DoesNotContain(catalog, c => c.UniqueName.Contains("ZanukaPetParts", StringComparison.OrdinalIgnoreCase)
+            && !c.UniqueName.Contains("ZanukaPetPartHead", StringComparison.OrdinalIgnoreCase));
+        Assert.DoesNotContain(catalog, c => c.UniqueName.Contains("HoverboardParts", StringComparison.OrdinalIgnoreCase)
+            && !c.UniqueName.EndsWith("Deck", StringComparison.OrdinalIgnoreCase));
+
+        // 真实精通模块分类与经验曲线校验
+        var prism = catalog.FirstOrDefault(c => c.NameZh == "克拉莫阿棱镜");
+        Assert.NotNull(prism);
+        Assert.Equal("增幅器与滑板", prism!.Category);
+
+        var sirocco = catalog.FirstOrDefault(c => c.NameZh == "赤风");
+        Assert.NotNull(sirocco);
+        Assert.Equal("增幅器与滑板", sirocco!.Category);
+
+        var moa = catalog.FirstOrDefault(c => c.NameZh == "帕拉恐鸟");
+        Assert.NotNull(moa);
+        Assert.Equal("同伴与守护", moa!.Category);
+        Assert.True(moa.IsSuitXpCurve);
+
+        var hound = catalog.FirstOrDefault(c => c.NameZh == "拜拉猎犬");
+        Assert.NotNull(hound);
+        Assert.Equal("同伴与守护", hound!.Category);
+        Assert.True(hound.IsSuitXpCurve);
+
+        var zaw = catalog.FirstOrDefault(c => c.NameZh == "多克拉姆");
+        Assert.NotNull(zaw);
+        Assert.Equal("近战武器", zaw!.Category);
+
+        Assert.Contains(catalog, c => c.NameZh == "巴托腾" && c.Category == "同伴与守护");
+        Assert.Contains(catalog, c => c.NameZh == "莱斯腾" && c.Category == "同伴与守护");
+        Assert.Contains(catalog, c => c.NameZh == "阿卡腾" && c.Category == "同伴与守护");
+    }
+
+    [Fact]
+    public void CraftingRecipes_ClanTechResourcesAreNamedAndMarkedAsResources()
+    {
+        var json = File.ReadAllText(Path.Combine(AppPaths.DataDir, "crafting_recipes_zh.json"));
+        Assert.DoesNotContain("部件 蓝图", json);
+
+        var settings = AppSettings.CreateDefault();
+        var mastery = new AccountMasteryService(settings);
+        var inv = new LocalInventoryService(
+            settings,
+            new MarketService(),
+            mastery,
+            Path.Combine(Path.GetTempPath(), $"inv_{Guid.NewGuid():N}.dat"));
+
+        var pupacyst = mastery.FindCatalogByEnglishName("Pupacyst");
+        Assert.NotNull(pupacyst);
+        var profile = inv.BuildFullComponentProfile(pupacyst!);
+        // 毒囊骨茧的突变原聚合物是氏族材料而非武器部件，不应作为武器组件槽显示
+        Assert.DoesNotContain(profile.Slots, s => s.PartNameZh.Contains("部件", StringComparison.Ordinal));
+    }
 }

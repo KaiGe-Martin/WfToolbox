@@ -124,7 +124,9 @@ public partial class MainWindow
             catalog.Where(r=> new[] { r.FullNameEn, r.FullNameZh, r.Code }
                 .Any(name=>NormalizePlannerRelicName(name).Equals(exactQuery,StringComparison.OrdinalIgnoreCase)))
                 .Select(r=>r.FullNameEn).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        bool Match(string s)=>s.Contains(q,StringComparison.OrdinalIgnoreCase);
+        var qCompact = string.Concat(q.Where(c => !char.IsWhiteSpace(c)));
+        bool Match(string s) => s.Contains(q, StringComparison.OrdinalIgnoreCase) ||
+                                (qCompact.Length > 0 && string.Concat(s.Where(c => !char.IsWhiteSpace(c))).Contains(qCompact, StringComparison.OrdinalIgnoreCase));
         bool Owned(RelicInfoEntry r)=>stock.TryGetValue(r.FullNameEn,out var s) && s.Total>0;
         var found=catalog.Where(r=>(_plannerEra=="全部纪元" || r.EraZh==_plannerEra) &&
             (_plannerOwnership=="全部" || (_inventory.HasSnapshot && Owned(r)==(_plannerOwnership=="已持有"))) &&

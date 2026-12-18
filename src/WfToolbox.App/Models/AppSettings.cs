@@ -111,6 +111,9 @@ public class AppSettings
     public bool WhisperAlertOnlyInBackground { get; set; } = true;
 
     public int MainWindowScalePercent { get; set; } = 100;
+    public double? MainWindowWidth { get; set; }
+    public double? MainWindowHeight { get; set; }
+    public bool MainWindowMaximized { get; set; }
     public string SkippedUpdate { get; set; } = "";
     public string AnonymousInstallId { get; set; } = "";
     public bool HideSponsorButton { get; set; } = false;

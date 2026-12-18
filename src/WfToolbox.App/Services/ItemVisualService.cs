@@ -162,9 +162,15 @@ public sealed class ItemVisualService
             return "IconRelic";
         if (s.Contains("Neuroptics", StringComparison.OrdinalIgnoreCase) || s.Contains("头部神经光元", StringComparison.OrdinalIgnoreCase) || s.Contains("Cerebrum", StringComparison.OrdinalIgnoreCase))
             return "IconPartNeuroptics";
-        if (s.Contains("Chassis", StringComparison.OrdinalIgnoreCase) || s.Contains("机体", StringComparison.OrdinalIgnoreCase) || s.Contains("Carapace", StringComparison.OrdinalIgnoreCase))
+        if (s.Contains("Chassis", StringComparison.OrdinalIgnoreCase) || s.Contains("机体", StringComparison.OrdinalIgnoreCase) ||
+            s.Contains("Carapace", StringComparison.OrdinalIgnoreCase) || s.Contains("Harness", StringComparison.OrdinalIgnoreCase) ||
+            s.Contains("机身", StringComparison.OrdinalIgnoreCase) || s.Contains("外甲", StringComparison.OrdinalIgnoreCase) ||
+            s.Contains("Casing", StringComparison.OrdinalIgnoreCase) || s.Contains("外壳", StringComparison.OrdinalIgnoreCase))
             return "IconPartChassis";
-        if (s.Contains("Systems", StringComparison.OrdinalIgnoreCase) || s.Contains("系统", StringComparison.OrdinalIgnoreCase))
+        if (s.Contains("Systems", StringComparison.OrdinalIgnoreCase) || s.Contains("系统", StringComparison.OrdinalIgnoreCase) ||
+            s.Contains("Engine", StringComparison.OrdinalIgnoreCase) || s.Contains("引擎", StringComparison.OrdinalIgnoreCase) ||
+            s.Contains("Wings", StringComparison.OrdinalIgnoreCase) || s.Contains("翅膀", StringComparison.OrdinalIgnoreCase) ||
+            s.Contains("Core", StringComparison.OrdinalIgnoreCase) || s.Contains("核心", StringComparison.OrdinalIgnoreCase))
             return "IconPartSystems";
         if (s.EndsWith("Blueprint", StringComparison.OrdinalIgnoreCase) || s.EndsWith("蓝图", StringComparison.OrdinalIgnoreCase))
             return "IconPartBlueprint";
@@ -174,8 +180,16 @@ public sealed class ItemVisualService
             return "IconModCard";
         if (s.Contains("Barrel", StringComparison.OrdinalIgnoreCase) || s.Contains("Receiver", StringComparison.OrdinalIgnoreCase) ||
             s.Contains("Stock", StringComparison.OrdinalIgnoreCase) || s.Contains("Blade", StringComparison.OrdinalIgnoreCase) ||
+            s.Contains("Limb", StringComparison.OrdinalIgnoreCase) || s.Contains("Handle", StringComparison.OrdinalIgnoreCase) ||
+            s.Contains("Hilt", StringComparison.OrdinalIgnoreCase) || s.Contains("Grip", StringComparison.OrdinalIgnoreCase) ||
+            s.Contains("String", StringComparison.OrdinalIgnoreCase) || s.Contains("Link", StringComparison.OrdinalIgnoreCase) ||
+            s.Contains("Guard", StringComparison.OrdinalIgnoreCase) || s.Contains("Gauntlet", StringComparison.OrdinalIgnoreCase) ||
+            s.Contains("Disc", StringComparison.OrdinalIgnoreCase) || s.Contains("Pod", StringComparison.OrdinalIgnoreCase) ||
+            s.Contains("Head", StringComparison.OrdinalIgnoreCase) || s.Contains("Motor", StringComparison.OrdinalIgnoreCase) ||
             s.Contains("枪", StringComparison.OrdinalIgnoreCase) || s.Contains("刀刃", StringComparison.OrdinalIgnoreCase) ||
-            s.Contains("握柄", StringComparison.OrdinalIgnoreCase) || s.Contains("连接器", StringComparison.OrdinalIgnoreCase))
+            s.Contains("握柄", StringComparison.OrdinalIgnoreCase) || s.Contains("握把", StringComparison.OrdinalIgnoreCase) ||
+            s.Contains("连接器", StringComparison.OrdinalIgnoreCase) || s.Contains("弓臂", StringComparison.OrdinalIgnoreCase) ||
+            s.Contains("弓弦", StringComparison.OrdinalIgnoreCase) || s.Contains("武器舱", StringComparison.OrdinalIgnoreCase))
             return "IconPartWeapon";
 
         return "IconEquipmentDefault";
