@@ -619,7 +619,13 @@
                                     <TextBlock Text="主设置" Margin="5,0,0,0" VerticalAlignment="Center"/>
                                 </StackPanel>
                             </Button>
-                            <Button Grid.Column="1" Content="🗕" Style="{StaticResource ActionBtn}" Padding="9,6" Margin="6,0,0,0" ToolTip="收起主窗口至顶部迷你悬浮条" Click="MinimizeToBar_Click"/>
+                            <Button x:Name="BtnSponsor" Grid.Column="1" Style="{StaticResource ActionBtn}" Padding="10,6" Margin="6,0,0,0"
+                                    ToolTip="自愿赞助支持 WfToolbox 持续开发（可隐藏）" Click="OpenSponsor_Click">
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                    <TextBlock Text="♥" Foreground="{StaticResource AccentGold}" FontSize="12.5" Margin="0,0,4,0" VerticalAlignment="Center"/>
+                                    <TextBlock Text="赞助" Foreground="{StaticResource TextPrimary}" FontSize="12" VerticalAlignment="Center"/>
+                                </StackPanel>
+                            </Button>
                         </Grid>
                     </StackPanel>
 
@@ -1280,15 +1286,11 @@
                             <TextBlock Text="主设置" FontSize="22" FontWeight="SemiBold" Margin="0,0,18,0"/>
                             <CheckBox x:Name="MiniBarSwitch" Content="迷你悬浮条" VerticalAlignment="Center" Checked="MiniBarSwitch_Changed" Unchecked="MiniBarSwitch_Changed"/>
                             <CheckBox x:Name="MiniBarForeground" Content="仅游戏或工具箱在前台时显示" Margin="10,0,0,0" VerticalAlignment="Center" Checked="MiniBarSwitch_Changed" Unchecked="MiniBarSwitch_Changed"/>
+                            <CheckBox x:Name="ChkShowSponsorBtn" Content="显示赞助按钮" Margin="14,0,0,0" VerticalAlignment="Center" Checked="ShowSponsorBtn_Changed" Unchecked="ShowSponsorBtn_Changed"/>
                         </StackPanel>
                         <Border DockPanel.Dock="Top" Style="{StaticResource CardBox}" Padding="12,8" Margin="0,0,0,10">
                             <DockPanel>
-                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-                                <CheckBox x:Name="ChkAnonymousStats" Content="匿名统计活跃" VerticalAlignment="Center" Margin="0,0,12,0"
-                                          Checked="AnonymousStats_Changed" Unchecked="AnonymousStats_Changed"
-                                          ToolTip="检查更新时仅发送随机匿名 ID 与版本号用于统计活跃人数与版本占比，不收集任何账号、GID 或 IP 信息；关闭后直连 GitHub 检查更新"/>
-                                <Button x:Name="CheckUpdateButton" Style="{StaticResource ActionBtn}" Click="CheckUpdate_Click" Content="检查更新"/>
-                            </StackPanel>
+                            <Button x:Name="CheckUpdateButton" DockPanel.Dock="Right" Style="{StaticResource ActionBtn}" Click="CheckUpdate_Click" Content="检查更新"/>
                             <StackPanel Orientation="Horizontal">
                                 <TextBlock Text="界面缩放" FontWeight="SemiBold" VerticalAlignment="Center"/>
                                 <Slider x:Name="MainWindowScaleSlider" Width="142" Margin="12,0" VerticalAlignment="Center"

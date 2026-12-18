@@ -253,7 +253,8 @@ public partial class MainWindow : Window
         InitializeMainWindowScale();
         MiniBarForeground.IsChecked = _settings.MiniBarForegroundOnly;
         MiniBarSwitch.IsChecked = _settings.MiniBarEnabled;
-        ChkAnonymousStats.IsChecked = _settings.EnableAnonymousStats;
+        ChkShowSponsorBtn.IsChecked = !_settings.HideSponsorButton;
+        BtnSponsor.Visibility = _settings.HideSponsorButton ? Visibility.Collapsed : Visibility.Visible;
         ChkRelicAutoOverlay.IsChecked = _settings.EnableRelicAutoOverlay;
         RivenScaleSlider.Value = Math.Clamp(_settings.RivenOverlayScalePercent, 60, 150);
         ChkRivenAutoOverlay.IsChecked = _settings.RivenScanMode;
@@ -666,11 +667,29 @@ public partial class MainWindow : Window
         WorldPinsChanged?.Invoke();
     }
 
-    private void AnonymousStats_Changed(object sender, RoutedEventArgs e)
+    private void ShowSponsorBtn_Changed(object sender, RoutedEventArgs e)
     {
         if (_suppressSettingEvents) return;
-        _settings.EnableAnonymousStats = ChkAnonymousStats.IsChecked == true;
+        _settings.HideSponsorButton = ChkShowSponsorBtn.IsChecked != true;
+        BtnSponsor.Visibility = _settings.HideSponsorButton ? Visibility.Collapsed : Visibility.Visible;
         AppPaths.SaveSettings(_settings);
+    }
+
+    private void OpenSponsor_Click(object sender, RoutedEventArgs e)
+    {
+        var dlg = new SponsorWindow(() =>
+        {
+            _suppressSettingEvents = true;
+            _settings.HideSponsorButton = true;
+            ChkShowSponsorBtn.IsChecked = false;
+            BtnSponsor.Visibility = Visibility.Collapsed;
+            _suppressSettingEvents = false;
+            AppPaths.SaveSettings(_settings);
+        })
+        {
+            Owner = this
+        };
+        _ = dlg.ShowSecondary();
     }
 
     private DateTime _nextAccountRefresh;
