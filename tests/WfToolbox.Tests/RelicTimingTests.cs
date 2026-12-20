@@ -163,9 +163,10 @@ public class RelicTimingTests
             new(forma, null, false, false, null),
             new(new MarketItemEntry { Slug = "part" }, new MarketPriceResult { LowestPlatinum = 25 }, false, false, null)
         ]);
-        Assert.Equal(expected, cards[0].PartNameZh);
-        Assert.Equal("不可交易", cards[0].PlatinumText);
-        Assert.False(cards[0].ShowPartStatus);
+        Assert.Equal(expected, forma.NameZh);
+        Assert.Equal(2, cards.Count);
+        Assert.Equal(System.Windows.Visibility.Hidden, cards[0].CardVisibility);
+        Assert.Equal(System.Windows.Visibility.Visible, cards[1].CardVisibility);
         Assert.Contains("最高白金", cards[1].RecommendBadge);
         Assert.Null(RelicOverlayService.MatchForma("Aura Forma Blueprint"));
         Assert.Null(RelicOverlayService.MatchForma("Forma"));

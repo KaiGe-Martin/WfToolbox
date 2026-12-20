@@ -184,7 +184,7 @@ public class RelicOverlayService
                         if (!IsForma(item) && !quotes.ContainsKey(item.Slug)) quotes[item.Slug] = GetRewardPriceAsync(item);
                 }
                 int ready = quotes.Values.Count(q => q.IsCompleted);
-                if ((changed || completed != ready) && (shown || best.Items.Any(item => item != null)))
+                if ((changed || completed != ready) && (shown || best.Items.Any(item => item != null && !IsForma(item))))
                 {
                     completed = ready;
                     bool recommend = best.Complete(expected);
@@ -392,22 +392,12 @@ public class RelicOverlayService
         var cards = new List<RelicOverlayCardVm>();
         foreach (var reward in results)
         {
-            if (reward == null)
+            if (reward == null || (!gridQuote && IsForma(reward.Item)))
             {
                 cards.Add(new RelicOverlayCardVm { CardVisibility = Visibility.Hidden });
                 continue;
             }
             var (it, pr, vaulted, mastered, invHint, pricePending) = reward;
-            if (!gridQuote && IsForma(it))
-            {
-                cards.Add(new RelicOverlayCardVm
-                {
-                    PartNameZh = it.NameZh, ShowPartStatus = false, RecommendBadge = "制作材料",
-                    PlatinumText = "不可交易", PlatinumIconVisibility = Visibility.Collapsed,
-                    DucatsText = "—", OwnedStockText = "—", NoQuoteText = "可在铸造厂制作 Forma"
-                });
-                continue;
-            }
             int plat = pr?.LowestPlatinum ?? 0;
             bool isBestPlat = allPriced && plat == maxPlat && plat >= 10;
             bool isBestDucat = allPriced && maxPlat < 10 && it.Ducats == maxDucats && maxDucats > 0;
