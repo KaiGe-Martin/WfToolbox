@@ -397,8 +397,9 @@ public sealed class MissionRunJournal
         }
     }
 
-    private DateTime TimeOf(string line)
+    internal DateTime TimeOf(string line)
     {
+        if (_epoch == default) return default;
         int i = line.IndexOf(' ');
         return i > 0 && double.TryParse(line.AsSpan(0,i), NumberStyles.Float, CultureInfo.InvariantCulture, out var seconds)
             ? _epoch.AddSeconds(seconds) : default;

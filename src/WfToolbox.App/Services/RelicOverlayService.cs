@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Drawing;
+using System.IO;
 using System.Runtime.InteropServices;
 using System.Windows;
 using WfToolbox.App.Models;
@@ -35,8 +36,7 @@ public class RelicOverlayService
     private readonly RelicRewardOverlayWindow _overlayWindow;
     private readonly ConcurrentDictionary<string, (MarketPriceResult Price, DateTime CachedUtc)> _priceCache = new(StringComparer.OrdinalIgnoreCase);
 
-    private bool _wasRewardOpen;
-    private int _scanSession;
+    private volatile RelicRound? _round;
     private int _prepared;
 
     public RelicOverlayService(
@@ -56,7 +56,7 @@ public class RelicOverlayService
         _inventory = inventory;
         _overlayWindow = overlayWindow;
 
-        _logWatcher.StateUpdated += OnLogStateUpdated;
+        _logWatcher.RelicChanged += OnRoundChanged;
         _logWatcher.DetectionRaised += ev =>
         {
             if (_settings.EnableRelicAutoOverlay && (ev.Kind is "FissureStarted" or "RelicRewardPreparing") &&
@@ -71,90 +71,157 @@ public class RelicOverlayService
         };
     }
 
-    private void OnLogStateUpdated()
+    private void OnRoundChanged(RelicRound? next)
     {
-        bool nowOpen = _logWatcher.IsRelicRewardOpen;
-        if (nowOpen == _wasRewardOpen) return;
-        _wasRewardOpen = nowOpen;
-        int session = Interlocked.Increment(ref _scanSession);
-
-        if (nowOpen && _settings.EnableRelicAutoOverlay)
+        var previous = _round;
+        _round = next;
+        if (previous?.Id != next?.Id)
         {
-            int count = _logWatcher.RelicRewardCount;
-            _ = Task.Run(() => ScanRewardsAsync(session, count));
-        }
-        else if (!nowOpen)
-        {
-            _ = _overlayWindow.Dispatcher.InvokeAsync(() =>
+            if (previous != null)
             {
-                if (session == Volatile.Read(ref _scanSession)) _overlayWindow.HideOverlay();
+                if (_settings.EnableRelicAutoOverlay) TraceRound(previous.Id, "closed");
+                _ = _overlayWindow.Dispatcher.InvokeAsync(() => _overlayWindow.HideOverlay());
+            }
+            if (next != null && _settings.EnableRelicAutoOverlay)
+                _ = Task.Run(() => ScanRewardsAsync(next.Id));
+        }
+        if (next != null && _settings.EnableRelicAutoOverlay)
+            TraceRound(next.Id, $"{next.Signal} estimatedLag={next.AgeMs}ms wait={Math.Max(0, next.ScanAt - Environment.TickCount64)}ms");
+    }
+
+    private static readonly object TimingLock = new();
+
+    private static void TraceRound(int id, string detail)
+    {
+        try
+        {
+            lock (TimingLock)
+            {
+                var file = new FileInfo(Path.Combine(AppPaths.ConfigDir, "relic-scan-timing.log"));
+                if (file.Exists && file.Length > 256 * 1024) file.Delete();
+                File.AppendAllText(file.FullName, $"{DateTime.Now:yyyy-MM-dd HH:mm:ss.fff} #{id} {detail}{Environment.NewLine}");
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Debug.WriteLine(ex.Message); }
+    }
+
+    private bool IsCurrent(int id) => _round is { } round && id == round.Id &&
+        _settings.EnableRelicAutoOverlay && Environment.TickCount64 < round.EndAt;
+
+    private async Task ScanRewardsAsync(int session)
+    {
+        bool shown = false;
+        int fullScans = 0, slotScans = 0, windowsPasses = 0;
+        try
+        {
+            var best = new RewardSlots();
+            var matches = new Dictionary<string, MarketItemEntry?>();
+            var quotes = new Dictionary<string, Task<MarketPriceResult?>>(StringComparer.OrdinalIgnoreCase);
+            long scanStart = 0;
+            int attempts = 0, completed = 0, probes = 0;
+            bool confirmed = false;
+            while (_round is { } round && IsCurrent(session))
+            {
+                long now = Environment.TickCount64;
+                if (now < round.ScanAt) { await Task.Delay(80); continue; }
+                if (!TryGetGameClient(out var rect))
+                {
+                    TraceRound(session, "game not foreground");
+                    return;
+                }
+                if (scanStart == 0 || (round.Confirmed && !confirmed && !shown && now - scanStart >= 6000))
+                    scanStart = now;
+                confirmed = round.Confirmed;
+                int expected = confirmed ? _logWatcher.RelicRewardCount : 0;
+                double pitch = GetSlotPitch(rect);
+                bool changed = false;
+                bool complete = best.Complete(expected);
+                long elapsed = now - scanStart;
+                if (!complete && elapsed < 6000)
+                {
+                    var band = GetRewardNameBand(rect, pitch, wider: attempts >= 2);
+                    int missing = best.SingleMissing(expected);
+                    if (missing >= 0) band = SlotBounds(band, pitch, best.Items.Length, missing);
+                    using var capture = LocalOcrService.CaptureScreenRegion(band);
+                    if (probes++ == 0) TraceRound(session, "first capture");
+                    // 淡入阶段先看名称带有没有文字边缘。每四帧强制识别一次，兼容低对比主题。
+                    if (!confirmed && !shown && probes % 4 != 0 && !HasTextEdges(capture))
+                    {
+                        await Task.Delay(100);
+                        continue;
+                    }
+                    attempts++;
+                    var lines = ScreenTextOcr.ReadWithBounds(capture);
+                    int layout = missing >= 0 ? 1 : expected;
+                    if (missing >= 0) slotScans++; else fullScans++;
+                    var slots = MatchRewardSlots(lines, band.Width, pitch, layout, matches);
+                    if (!IsCurrent(session)) return;
+                    if (best.Items.Length == slots.Length && expected > 0)
+                        for (int i = 0; i < slots.Length; i++) slots[i] ??= best.Items[i];
+                    // 连续两次可供双帧确认，留第二组给慢淡入或迟到的日志。
+                    if (windowsPasses < 4 && attempts >= 3 && (windowsPasses < 2 || elapsed >= 2000) &&
+                        (confirmed || shown || lines.Count > 0 || elapsed >= 1000) && slots.Any(item => item == null))
+                    {
+                        windowsPasses++;
+                        slots = await ReadWindowsRewardSlotsAsync(capture, pitch, layout, slots, session);
+                    }
+                    if (missing >= 0)
+                    {
+                        var frame = (MarketItemEntry?[])best.Items.Clone();
+                        frame[missing] = slots[0];
+                        slots = frame;
+                    }
+                    if (!IsCurrent(session) || !WhisperAlertService.IsWarframeInForeground()) return;
+                    changed = best.Add(slots, expected);
+                    if (changed || attempts == 1 || (attempts <= 3 && slots.Any(item => item != null)))
+                        TraceRound(session, $"ocr #{attempts} +{Environment.TickCount64 - scanStart}ms expected={expected} slots={string.Join("|", slots.Select(item => item?.Slug ?? "-"))}");
+                }
+                else if (!shown && confirmed) break;
+
+                if (changed)
+                {
+                    foreach (var item in best.Items.OfType<MarketItemEntry>())
+                        if (!IsForma(item) && !quotes.ContainsKey(item.Slug)) quotes[item.Slug] = GetRewardPriceAsync(item);
+                }
+                int ready = quotes.Values.Count(q => q.IsCompleted);
+                if ((changed || completed != ready) && (shown || best.Items.Any(item => item != null)))
+                {
+                    completed = ready;
+                    bool recommend = best.Complete(expected);
+                    await PublishCardsAsync(session, rect, pitch, best.Items, quotes, !shown, recommend);
+                    shown = true;
+                }
+                await Task.Delay(!complete && elapsed is >= 2000 and < 6000 ? 350 : 150);
+            }
+            TraceRound(session, shown ? "finished" : "no match");
+        }
+        catch (Exception ex) { TraceRound(session, $"scan error {ex.GetType().Name}"); }
+        finally
+        {
+            if (fullScans > 0) TraceRound(session, $"full={fullScans} single={slotScans} windowsPasses={windowsPasses}");
+            if (shown) await _overlayWindow.Dispatcher.InvokeAsync(() =>
+            {
+                if (_round?.Id == session) _overlayWindow.HideOverlay();
             });
         }
     }
 
-    private bool IsCurrent(int session) => session == Volatile.Read(ref _scanSession)
-        && _settings.EnableRelicAutoOverlay;
-
-    private async Task ScanRewardsAsync(int session, int expectedCount)
+    internal static bool HasTextEdges(Bitmap band)
     {
-        try
+        int edges = 0;
+        int dx = Math.Max(1, band.Width / 320);
+        for (int y = 1; y < band.Height; y += Math.Max(1, band.Height / 24))
         {
-            if (!TryGetGameClient(out var rect)) return;
-
-            double pitch = GetSlotPitch(rect);
-            var band = GetRewardNameBand(rect, pitch);
-            MarketItemEntry?[] best = [];
-            var quotes = new Dictionary<string, Task<MarketPriceResult?>>(StringComparer.OrdinalIgnoreCase);
-
-            for (int attempt = 0; attempt < 6 && IsCurrent(session); attempt++)
+            var previous = band.GetPixel(0, y);
+            for (int x = dx; x < band.Width; x += dx)
             {
-                if (!WhisperAlertService.IsWarframeInForeground())
-                {
-                    await Task.Delay(200);
-                    continue;
-                }
-                int liveCount = _logWatcher.RelicRewardCount;
-                if (liveCount is >= 2 and <= 4) expectedCount = liveCount;
-
-                var captureBand = attempt >= 2 ? GetRewardNameBand(rect, pitch, wider: true) : band;
-                using var capture = LocalOcrService.CaptureScreenRegion(captureBand);
-                var slots = MatchRewardSlots(ScreenTextOcr.ReadWithBounds(capture), captureBand.Width, pitch, expectedCount);
-                int targetSlots = expectedCount > 0 ? expectedCount : slots.Length;
-                if ((attempt == 2 || attempt == 5) && slots.Count(item => item != null) < targetSlots)
-                {
-                    var fallback = await ReadWindowsRewardSlotsAsync(capture, pitch, expectedCount, slots);
-                    if (fallback.Count(item => item != null) > slots.Count(item => item != null))
-                        slots = fallback;
-                }
-                if (!IsCurrent(session)) return;
-
-                int found = slots.Count(item => item != null);
-                if (found > best.Count(item => item != null))
-                {
-                    bool first = best.Length == 0;
-                    best = slots;
-                    foreach (var item in best.OfType<MarketItemEntry>().DistinctBy(item => item.Slug))
-                    {
-                        if (!quotes.ContainsKey(item.Slug))
-                            quotes[item.Slug] = GetRewardPriceAsync(item);
-                    }
-                    await PublishCardsAsync(session, rect, pitch, best, quotes, first, allowRecommendations: found == best.Length);
-                }
-                if (found == slots.Length && (expectedCount == 0 || slots.Length == expectedCount)) break;
-                if (attempt < 5) await Task.Delay(attempt < 2 ? 150 : 250);
-            }
-
-            if (best.Length == 0 || !IsCurrent(session)) return;
-            while (IsCurrent(session))
-            {
-                var pending = quotes.Values.Where(quote => !quote.IsCompleted).ToArray();
-                await PublishCardsAsync(session, rect, pitch, best, quotes, first: false,
-                    allowRecommendations: expectedCount == 0 || best.All(item => item != null));
-                if (pending.Length == 0) break;
-                await Task.WhenAny(pending);
+                var pixel = band.GetPixel(x, y);
+                if (Math.Abs(pixel.R - previous.R) + Math.Abs(pixel.G - previous.G) +
+                    Math.Abs(pixel.B - previous.B) > 120 && ++edges >= 6) return true;
+                previous = pixel;
             }
         }
-        catch (Exception ex) { Debug.WriteLine($"Relic reward capture failed: {ex.Message}"); }
+        return false;
     }
 
     public void ShowPreviewDemo(Rectangle rect) =>
@@ -189,9 +256,11 @@ public class RelicOverlayService
         return new Rectangle(rect.Left + (rect.Width - width) / 2, rect.Top + top, width, bottom - top);
     }
 
-    private MarketItemEntry?[] MatchRewardSlots(IReadOnlyList<OcrLineItem> lines, int width, double pitch, int expectedCount)
+    private MarketItemEntry?[] MatchRewardSlots(IReadOnlyList<OcrLineItem> lines, int width, double pitch,
+        int expectedCount, Dictionary<string, MarketItemEntry?>? matches = null)
     {
-        if (expectedCount is >= 2 and <= 4) return MatchLayout(expectedCount).Items;
+        matches ??= new();
+        if (expectedCount is >= 1 and <= 4) return MatchLayout(expectedCount).Items;
 
         var candidates = new[] { MatchLayout(2), MatchLayout(3), MatchLayout(4) };
         var best = candidates
@@ -210,7 +279,11 @@ public class RelicOverlayService
                 double center = width / 2.0 + (i - (count - 1) / 2.0) * pitch;
                 var labels = lines.Where(line => Math.Abs(TextCenter(line) - center) < pitch * 0.39)
                     .OrderBy(line => line.Bounds.Top).ThenBy(line => line.Bounds.Left).ToArray();
-                items[i] = MatchRewardLines(labels.Select(label => label.Text));
+                if (labels.Length == 0) continue;
+                var key = string.Join(Environment.NewLine, labels.Select(label => label.Text));
+                if (!matches.TryGetValue(key, out var match))
+                    matches[key] = match = MatchRewardLines(labels.Select(label => label.Text));
+                items[i] = match;
                 if (items[i] != null)
                     error += labels.Min(label => Math.Abs(TextCenter(label) - center));
             }
@@ -219,26 +292,35 @@ public class RelicOverlayService
         static double TextCenter(OcrLineItem line) => line.Bounds.Left + line.Bounds.Width / 2.0;
     }
 
+    internal static Rectangle SlotBounds(Rectangle band, double pitch, int count, int index)
+    {
+        double center = band.Width / 2.0 + (index - (count - 1) / 2.0) * pitch;
+        int inset = Math.Max(1, (int)Math.Round(pitch * 0.02));
+        int left = (int)Math.Round(center - pitch / 2) + inset;
+        int right = (int)Math.Round(center + pitch / 2) - inset;
+        return new Rectangle(band.Left + left, band.Top, right - left, band.Height);
+    }
+
     private async Task<MarketItemEntry?[]> ReadWindowsRewardSlotsAsync(
-        Bitmap capture, double pitch, int expectedCount, MarketItemEntry?[] recognized)
+        Bitmap capture, double pitch, int expectedCount, MarketItemEntry?[] recognized, int session)
     {
         int count = recognized.Length;
         if (expectedCount == 0 && recognized.All(item => item == null))
         {
             var raw = await _ocr.RecognizeBitmapAsync(capture);
             recognized = MatchRewardSlots(raw, capture.Width, pitch, expectedCount);
+            if (recognized.All(item => item == null)) return recognized;
             count = recognized.Length;
         }
 
         var result = (MarketItemEntry?[])recognized.Clone();
         for (int i = 0; i < count; i++)
         {
+            if (!IsCurrent(session)) break;
             if (result[i] != null) continue;
-            double center = capture.Width / 2.0 + (i - (count - 1) / 2.0) * pitch;
-            int inset = Math.Max(1, (int)Math.Round(pitch * 0.02));
-            int left = (int)Math.Round(center - pitch / 2) + inset;
-            int right = (int)Math.Round(center + pitch / 2) - inset;
-            using var crop = capture.Clone(Rectangle.FromLTRB(left, 0, right, capture.Height), capture.PixelFormat);
+            var bounds = new Rectangle(0, 0, capture.Width, capture.Height);
+            if (capture.Width > pitch) bounds = SlotBounds(bounds, pitch, count, i);
+            using var crop = capture.Clone(bounds, capture.PixelFormat);
             var lines = await _ocr.RecognizeBitmapAsync(crop);
             result[i] = MatchRewardLines(lines.Select(line => line.Text));
         }
@@ -248,9 +330,22 @@ public class RelicOverlayService
     private MarketItemEntry? MatchRewardLines(IEnumerable<string> lines)
     {
         var names = lines.ToArray();
-        return _market.MatchFromOcrText(string.Join(" ", names))
+        var text = string.Join(" ", names);
+        return MatchForma(text) ?? _market.MatchFromOcrText(text)
             ?? names.Select(_market.MatchFromOcrText).FirstOrDefault(item => item != null);
     }
+
+    internal static MarketItemEntry? MatchForma(string text) => MarketService.NormalizeForCompare(text) switch
+    {
+        "forma蓝图" or "formablueprint" =>
+            new() { Slug = "forma_blueprint", NameZh = "Forma 蓝图", NameEn = "Forma Blueprint" },
+        "2xformablueprint" or "2formablueprint" or "formablueprint2" or "formablueprintx2" or
+        "2xforma蓝图" or "2forma蓝图" or "forma蓝图2" or "forma蓝图x2" =>
+            new() { Slug = "forma_blueprint_x2", NameZh = "Forma 蓝图 ×2", NameEn = "2X Forma Blueprint" },
+        _ => null
+    };
+
+    private static bool IsForma(MarketItemEntry item) => item.Slug is "forma_blueprint" or "forma_blueprint_x2";
 
     private async Task<MarketPriceResult?> GetRewardPriceAsync(MarketItemEntry item)
     {
@@ -269,6 +364,7 @@ public class RelicOverlayService
         var rewards = slots.Select(item =>
         {
             if (item == null) return null;
+            if (IsForma(item)) return new RewardQuote(item, null, false, false, null);
             var price = quotes[item.Slug];
             return new RewardQuote(item, price.IsCompletedSuccessfully ? price.Result : null, _market.IsPartVaulted(item),
                 _mastery.IsEquipmentMasteredForPart(item.NameEn), _inventory.HasSnapshot ? _inventory.GetOverlayHint(item) : null,
@@ -278,15 +374,19 @@ public class RelicOverlayService
 
         await _overlayWindow.Dispatcher.InvokeAsync(() =>
         {
-            if (!IsCurrent(session)) return;
-            if (first) _overlayWindow.ShowCards(cards, rect.Left + rect.Width / 2.0, rect.Top + rect.Height * 0.512, pitch);
+            if (!IsCurrent(session) || !WhisperAlertService.IsWarframeInForeground()) return;
+            if (first)
+            {
+                _overlayWindow.ShowCards(cards, rect.Left + rect.Width / 2.0, rect.Top + rect.Height * 0.512, pitch, autoHideSeconds: 15);
+                TraceRound(session, "shown");
+            }
             else _overlayWindow.UpdateCards(cards, rect.Left + rect.Width / 2.0, rect.Top + rect.Height * 0.512, pitch);
         });
     }
 
     internal static List<RelicOverlayCardVm> BuildOverlayCards(IReadOnlyList<RewardQuote?> results, bool allowRecommendations = true, bool gridQuote = false)
     {
-        bool allPriced = !gridQuote && allowRecommendations && results.All(r => r == null || r.Price != null);
+        bool allPriced = !gridQuote && allowRecommendations && results.All(r => r == null || IsForma(r.Item) || r.Price != null);
         int maxPlat = results.Max(r => r?.Price?.LowestPlatinum ?? 0);
         int maxDucats = results.Max(r => r?.Item.Ducats ?? 0);
         var cards = new List<RelicOverlayCardVm>();
@@ -298,6 +398,16 @@ public class RelicOverlayService
                 continue;
             }
             var (it, pr, vaulted, mastered, invHint, pricePending) = reward;
+            if (!gridQuote && IsForma(it))
+            {
+                cards.Add(new RelicOverlayCardVm
+                {
+                    PartNameZh = it.NameZh, ShowPartStatus = false, RecommendBadge = "制作材料",
+                    PlatinumText = "不可交易", PlatinumIconVisibility = Visibility.Collapsed,
+                    DucatsText = "—", OwnedStockText = "—", NoQuoteText = "可在铸造厂制作 Forma"
+                });
+                continue;
+            }
             int plat = pr?.LowestPlatinum ?? 0;
             bool isBestPlat = allPriced && plat == maxPlat && plat >= 10;
             bool isBestDucat = allPriced && maxPlat < 10 && it.Ducats == maxDucats && maxDucats > 0;

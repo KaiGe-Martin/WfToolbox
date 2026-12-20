@@ -153,9 +153,13 @@ public class EeLogWatcherService : IDisposable
         _tailTimer = new System.Threading.Timer(_ => ReadIncremental(false), null, 350, 350);
     }
 
-    private void ReadIncremental(bool initialReplay)
+    private readonly RelicTiming _relicTiming = new();
+    internal event Action<RelicRound?>? RelicChanged;
+
+    internal void ReadIncremental(bool initialReplay)
     {
         if (!File.Exists(_logPath) || Interlocked.Exchange(ref _reading, 1) != 0) return;
+        var previousRound = _relicTiming.Current;
         try
         {
             using var fs = new FileStream(_logPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
@@ -207,11 +211,21 @@ public class EeLogWatcherService : IDisposable
         {
             // 忽略文件切换瞬间的共享异常
         }
-        finally { _restoring = false; Volatile.Write(ref _reading, 0); }
+        finally
+        {
+            _restoring = false;
+            try
+            {
+                if (!initialReplay && previousRound != _relicTiming.Current)
+                    RelicChanged?.Invoke(_relicTiming.Current);
+            }
+            finally { Volatile.Write(ref _reading, 0); }
+        }
     }
 
     private void ResetStateForRestart()
     {
+        _relicTiming.Reset();
         TaskJournal?.ResetSession();
         ResetLocalAvatar();
         PlayerName = "";
@@ -235,6 +249,14 @@ public class EeLogWatcherService : IDisposable
     {
         if (string.IsNullOrWhiteSpace(line)) return;
         TaskJournal?.Observe(line, PlayerName, isReplay);
+        if (!isReplay && (line.Contains("VoidProjections:", StringComparison.Ordinal) ||
+            line.Contains("ProjectionRewardChoice.", StringComparison.Ordinal) ||
+            line.Contains("ProjectionsCountdown.lua: Initialize timer", StringComparison.Ordinal)))
+        {
+            var time = TaskJournal?.TimeOf(line) ?? default;
+            int age = time == default ? 0 : (int)Math.Clamp((DateTime.UtcNow - time).TotalMilliseconds, 0, 60000);
+            _relicTiming.Observe(line, Environment.TickCount64, age);
+        }
         if (line.Contains("DiegeticArtifactCards.lua: DBG: HudVis 1", StringComparison.Ordinal) ||
             line.Contains("Sys [Info]: Created /Lotus/Interface/DiegeticArtifactCards.swf", StringComparison.Ordinal) ||
             line.Contains("Sys [Info]: Created /Lotus/Interface/OmegaRerollSelection.swf", StringComparison.Ordinal))
@@ -366,6 +388,7 @@ public class EeLogWatcherService : IDisposable
             var level = mConn.Groups[1].Value;
             CurrentLevelPath = level;
             var prevScene = CurrentScene;
+            _relicTiming.Reset();
             var hadRelicReward = IsRelicRewardOpen;
             IsRelicRewardOpen = false;
 
@@ -486,7 +509,8 @@ public class EeLogWatcherService : IDisposable
                 }
                 return;
             }
-            if (line.EndsWith("Selection countdown done", StringComparison.Ordinal) ||
+            if (line.EndsWith("Reward choice force closed", StringComparison.Ordinal) ||
+                line.EndsWith("Selection countdown done", StringComparison.Ordinal) ||
                 line.EndsWith("Relic reward screen shut down", StringComparison.Ordinal))
             {
                 IsRelicRewardOpen = false;
@@ -562,6 +586,7 @@ public class EeLogWatcherService : IDisposable
         if (line.Contains("MatchingService::EndSession", StringComparison.Ordinal) ||
             line.Contains("EndOfMatch.lua: ReturnedToShip", StringComparison.Ordinal))
         {
+            _relicTiming.Reset();
             IsRelicRewardOpen = false;
             IsRivenRerollScreenOpen = _pendingRivenCycleDialog = false;
             _isModStationOpen = false;
@@ -574,6 +599,7 @@ public class EeLogWatcherService : IDisposable
         {
             CurrentScene = GameScene.Offline;
             CurrentMissionName = "";
+            _relicTiming.Reset();
             CurrentMissionType = "";
             IsRelicRewardOpen = false;
             IsRivenRerollScreenOpen = _pendingRivenCycleDialog = false;
