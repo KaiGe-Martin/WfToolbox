@@ -123,6 +123,10 @@ public class AppSettings
     public bool MiniBarEnabled { get; set; } = true;
     public HashSet<string> MiniBarWorlds { get; set; } = new() { "夜灵平野", "双衍王境" };
     public double LoopReminderMinutes { get; set; } = 20;
+    public double? HuntLeft { get; set; }
+    public double? HuntTop { get; set; }
+    public double? DecryptLeft { get; set; }
+    public double? DecryptTop { get; set; }
     public double? MiniBarCenterX { get; set; }
     public double MiniBarLeft { get; set; } = -1;
     public double MiniBarTop { get; set; } = 14;

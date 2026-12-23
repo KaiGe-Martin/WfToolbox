@@ -224,8 +224,28 @@ public partial class MainWindow : Window
             RefreshStandingViews();
             if (Page15.IsVisible) Page15.RefreshPlanner();
         });
+        _logWatcher.Coda.Changed += change => Dispatcher.InvokeAsync(() => GetLichView().ApplyCoda(change));
+        _logWatcher.Coda.EquipmentChanged += () => Dispatcher.InvokeAsync(() =>
+            (LichPage.Content as LichView)?.UpdateBoosts(_logWatcher.Coda));
+        _logWatcher.Duels.Changed += ev => Dispatcher.InvokeAsync(() => GetLichView().ApplyDuel(ev));
+        _logWatcher.LichScreenOpened += mode => Dispatcher.InvokeAsync(() => GetLichView().OpenFromGame(mode));
+        _logWatcher.LichScreenClosed += () => Dispatcher.InvokeAsync(() => (LichPage.Content as LichView)?.CloseFromGame());
+        _logWatcher.AntivirusChanged += () => Dispatcher.InvokeAsync(() =>
+            (LichPage.Content as LichView)?.UpdateAntivirus(_logWatcher.EquippedAntivirus));
+        _logWatcher.Thralls.RegionChanged += region => Dispatcher.InvokeAsync(() =>
+            (LichPage.Content as LichView)?.UpdateLichRegion(region));
+        _logWatcher.RequiemsChanged += () => Dispatcher.InvokeAsync(() =>
+            (LichPage.Content as LichView)?.UpdateRequiems(_logWatcher.EquippedRequiems));
+        _logWatcher.LichIntro += mode => Dispatcher.InvokeAsync(() =>
+        {
+            var view = GetLichView();
+            if (mode == 0) view.SetKuvaWeapon(_logWatcher.Hunt.CreatedWeapon, _logWatcher.Hunt.CreatedElement);
+            view.OfferDecryption(mode);
+        });
+        _logWatcher.Hunt.Changed += ev => Dispatcher.InvokeAsync(() => GetLichView().OnHunt(ev, _logWatcher.LastConfirmedWarframe?.NameEn));
         _inventory.Updated += () => Dispatcher.InvokeAsync(() =>
         {
+            (LichPage.Content as LichView)?.RefreshInventory();
             InvalidateTaskPages(); // 库存仍提供卡尔每周任务进度。
             RefreshStandingViews();
             if (Page15.IsVisible) Page15.RefreshPlanner();
@@ -291,6 +311,18 @@ public partial class MainWindow : Window
 
     private int _activeTabIndex = -1;
 
+    private LichView GetLichView()
+    {
+        if (LichPage.Content is LichView existing) return existing;
+        var view = new LichView { HuntSettings = _settings };
+        view.BindInventory(_mastery.Catalog, _inventory);
+        view.RestoreRequiemLog(_logWatcher);
+        view.UpdateAntivirus(_logWatcher.EquippedAntivirus);
+        view.UpdateBoosts(_logWatcher.Coda);
+        LichPage.Content = view;
+        return view;
+    }
+
     public void SwitchToTab(int idx)
     {
         if (idx == 10) idx = 11;
@@ -299,11 +331,11 @@ public partial class MainWindow : Window
         if (_activeTabIndex >= 0 && !_isNavigatingHistory)
             PushBackHistory(CaptureCurrentNavEntry());
 
-        UIElement?[] pages = { Page0, Page1, Page2, Page3, Page4, null, Page6, Page7, Page8, Page9, null, Page11, Page12, Page13, Page14, Page15 };
+        UIElement?[] pages = { Page0, Page1, Page2, Page3, Page4, null, Page6, Page7, Page8, Page9, null, Page11, Page12, Page13, Page14, Page15, LichPage };
         System.Windows.Controls.Button?[] btns =
         {
             NavMasteryBtn, NavInventoryBtn, NavDropBtn, NavMarketBtn,
-            NavRivenBtn, null, NavWorldBtn, NavSettingsBtn, NavRelicsBtn, NavBuildsBtn, null, NavTasksBtn, null, NavPlannerBtn, NavExchangesBtn, NavCraftPlannerBtn
+            NavRivenBtn, null, NavWorldBtn, NavSettingsBtn, NavRelicsBtn, NavBuildsBtn, null, NavTasksBtn, null, NavPlannerBtn, NavExchangesBtn, NavCraftPlannerBtn, NavLichBtn
         };
 
         var activeBtnStyle = (Style)FindResource("NavItemActiveBtn");
@@ -332,6 +364,7 @@ public partial class MainWindow : Window
 
         MarketAccountButton.Visibility = OrderManager.Connected ? Visibility.Collapsed : Visibility.Visible;
         if (idx is 0 or 1 or 8 or 13) QueueInventoryPageRefresh();
+        if (idx == 16) GetLichView();
         if (idx == 15) Page15.RefreshPlanner();
         if (idx is 11 or 12 or 14) RefreshTaskPages();
         if (idx == 2 && !_codexPageInitialized)
@@ -1114,7 +1147,7 @@ public partial class MainWindow : Window
             if (await guide.ShowSecondary())
             {
                 SwitchToTab(7);
-                SettingsTabs.SelectedItem=MasterySettingsTab;
+                SettingsTabs.SelectedItem=AccountTab;
                 GidInputBox.Focus();
                 GidInputBox.SelectAll();
             }

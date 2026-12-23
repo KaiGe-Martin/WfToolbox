@@ -159,7 +159,7 @@ public partial class App : System.Windows.Application
         _miniBarTimer.Start();
 
         bool restarting = updating && e.Args[0] is "--updated" or "--rollback";
-        if (!restarting) _mainWindow.ContentRendered += _mainWindow.CheckUpdateAfterRender;
+        _mainWindow.ScheduleUpdateChecks(restarting);
         _mainWindow.Show();
         UpdateMiniBar();
         if (restarting) _ = UpdateInstaller.Finish(e.Args[1], parentId);

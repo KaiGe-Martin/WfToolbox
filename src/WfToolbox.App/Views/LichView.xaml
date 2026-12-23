@@ -1,0 +1,116 @@
+<UserControl x:Class="WfToolbox.App.Views.LichView" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             Foreground="{StaticResource TextPrimary}" FontSize="13" FontFamily="Microsoft YaHei UI">
+    <UserControl.Resources>
+        <Style x:Key="OwnedWeaponButton" TargetType="Button" BasedOn="{StaticResource ActionBtn}">
+            <Setter Property="Background" Value="#10372F"/>
+            <Setter Property="BorderBrush" Value="#27896D"/>
+        </Style>
+        <DataTemplate x:Key="SlotSymbol">
+            <Grid ToolTip="{Binding Name}" AutomationProperties.Name="{Binding Name}">
+                <TextBlock Text="{Binding Placeholder}" VerticalAlignment="Center"/>
+                <Border Width="38" Height="38" Background="{StaticResource TextPrimary}" OpacityMask="{Binding Mask}"
+                        RenderOptions.BitmapScalingMode="HighQuality" x:Name="Icon"/>
+            </Grid>
+            <DataTemplate.Triggers>
+                <DataTrigger Binding="{Binding Mask}" Value="{x:Null}">
+                    <Setter TargetName="Icon" Property="Visibility" Value="Collapsed"/>
+                </DataTrigger>
+            </DataTemplate.Triggers>
+        </DataTemplate>
+    </UserControl.Resources>
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <StackPanel Margin="14">
+            <DockPanel Margin="0,0,0,14">
+                <Button x:Name="OverlayToggle" DockPanel.Dock="Right" Content="打开浮窗" Style="{StaticResource PrimaryBtn}" Click="ShowOverlay"/>
+                <TextBlock Text="玄骸解密" FontWeight="Bold" FontSize="20" Foreground="{StaticResource AccentCyan}" VerticalAlignment="Center"/>
+                <TextBlock x:Name="SyncLabel" Text="手动记录" Foreground="{StaticResource TextSecondary}" Margin="12,0" VerticalAlignment="Center"/>
+            </DockPanel>
+            <UniformGrid Rows="1" Margin="0,0,0,12" x:Name="Modes">
+                <Button Content="赤毒玄骸" Click="Switch" Margin="0,0,4,0"/>
+                <Button Content="帕尔沃斯的姐妹" Click="Switch" Margin="2,0"/>
+                <Button Content="1999 · 终幕" Click="Switch" Margin="4,0,0,0"/>
+            </UniformGrid>
+            <Border Style="{StaticResource CardBox}" Margin="0,0,0,10">
+                <StackPanel>
+                    <WrapPanel x:Name="ActiveHeader" Margin="4,0,4,8" VerticalAlignment="Center">
+                        <TextBlock Text="当前解密中" Foreground="{StaticResource AccentCyan}" FontWeight="Bold" FontSize="16"/>
+                        <TextBlock x:Name="ActiveWeapon" Margin="14,0" FontWeight="Bold" FontSize="16"/>
+                        <TextBlock x:Name="ActiveBonus" Foreground="{StaticResource AccentGold}" FontSize="15" FontWeight="SemiBold"/>
+                    </WrapPanel>
+                    <Expander x:Name="Collection" Foreground="{StaticResource TextPrimary}" FontWeight="SemiBold">
+                        <StackPanel>
+                            <TextBlock Text="绿色底表示已拥有，右侧为社区推荐属性" Foreground="{StaticResource TextSecondary}" Margin="4,8"/>
+                            <UniformGrid x:Name="Weapons" Columns="3"/>
+                        </StackPanel>
+                    </Expander>
+                    <StackPanel x:Name="Planning">
+                    <TextBlock x:Name="TargetLabel" Margin="4,5,0,0" TextWrapping="Wrap" Foreground="{StaticResource AccentGold}"/>
+                    <TextBlock x:Name="ElementGuide" Margin="4,4,0,0" TextWrapping="Wrap" Foreground="{StaticResource TextSecondary}"/>
+                    <StackPanel x:Name="HuntPanel" Margin="4,10,0,0">
+                        <WrapPanel>
+                            <CheckBox x:Name="Hunting" Content="开启目标狩猎" VerticalAlignment="Center" Click="HuntChanged" Margin="0,4,14,4"/>
+                        </WrapPanel>
+                        <DockPanel Margin="0,6,0,0">
+                            <Button DockPanel.Dock="Right" Style="{StaticResource PillBtn}" Content="重置计数" Click="ClearHunt" Margin="6,0,0,0"/>
+                            <TextBlock x:Name="HuntNote" TextWrapping="Wrap" Foreground="{StaticResource TextSecondary}" VerticalAlignment="Center"/>
+                        </DockPanel>
+                    </StackPanel>
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+            <Border Style="{StaticResource CardBox}" BorderBrush="#6642C8FD">
+                <StackPanel>
+                    <DockPanel>
+                        <TextBlock x:Name="Status" DockPanel.Dock="Right" Foreground="{StaticResource AccentGold}" FontWeight="SemiBold"/>
+                        <TextBlock Text="下一步" Foreground="{StaticResource AccentCyan}" FontWeight="Bold"/>
+                    </DockPanel>
+                    <TextBlock x:Name="LiveStatus" Margin="0,8,0,0" Foreground="{StaticResource AccentGreen}" TextWrapping="Wrap"/>
+                    <TextBlock x:Name="Advice" Margin="0,8,0,0" FontSize="15" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                </StackPanel>
+            </Border>
+            <Border Style="{StaticResource CardBox}" Margin="0,10,0,0">
+                <StackPanel>
+                    <TextBlock x:Name="Heading" FontWeight="Bold" FontSize="15"/>
+                    <TextBlock x:Name="Hint" TextWrapping="Wrap" Foreground="{StaticResource TextSecondary}" Margin="0,5,0,9"/>
+                    <TextBlock x:Name="Equipped" TextWrapping="Wrap" Foreground="{StaticResource AccentCyan}" FontWeight="SemiBold" Margin="3,0,0,8"/>
+                    <TextBlock x:Name="AutoSummary" TextWrapping="Wrap" FontSize="15" Margin="0,6,0,4"/>
+                    <Expander x:Name="Correction" Header="手动校准" Foreground="{StaticResource TextSecondary}">
+                    <StackPanel>
+                    <UniformGrid x:Name="Cards" Columns="4"/>
+                    <StackPanel x:Name="Requiem">
+                        <DockPanel Margin="0,16,0,8">
+                            <CheckBox x:Name="Wild" DockPanel.Dock="Right" Content="有可用 Oull" Click="UpdateWild"/>
+                            <TextBlock Text="本次刺杀顺序" FontWeight="Bold" FontSize="15"/>
+                        </DockPanel>
+                        <UniformGrid Rows="1" x:Name="Slots"/>
+                        <TextBlock Text="选择首个失败的位置，之前的槽位会记为正确。" Margin="0,12,0,6" Foreground="{StaticResource TextSecondary}" TextWrapping="Wrap"/>
+                        <UniformGrid Rows="1" x:Name="Results">
+                            <Button Content="第 1 槽失败" Click="Record" Style="{StaticResource ActionBtn}" Margin="2"/>
+                            <Button Content="第 2 槽失败" Click="Record" Style="{StaticResource ActionBtn}" Margin="2"/>
+                            <Button Content="第 3 槽失败" Click="Record" Style="{StaticResource ActionBtn}" Margin="2"/>
+                            <Button Content="全部通过" Click="Record" Style="{StaticResource PrimaryBtn}" Margin="2"/>
+                        </UniformGrid>
+                    </StackPanel>
+                    </StackPanel>
+                    </Expander>
+                    <StackPanel x:Name="Coda" Margin="0,14,0,0">
+                        <TextBlock Text="恶意软件消杀进度 · 拖动校准" FontWeight="Bold"/>
+                        <Slider x:Name="Progress" Maximum="100" IsSnapToTickEnabled="True" TickFrequency="1" ValueChanged="Adjust" Margin="0,12,0,0"/>
+                    </StackPanel>
+                    <TextBlock x:Name="Error" TextWrapping="Wrap" Foreground="{StaticResource AccentRed}"/>
+                </StackPanel>
+            </Border>
+            <Border Style="{StaticResource CardBox}" Margin="0,10,0,0">
+                <StackPanel>
+                    <DockPanel>
+                        <Button Content="新一轮" DockPanel.Dock="Right" Style="{StaticResource PillBtn}" Click="Reset"/>
+                        <Button x:Name="Undo" Content="撤销上次" DockPanel.Dock="Right" Style="{StaticResource PillBtn}" Click="RemoveLast" Margin="0,0,8,0"/>
+                        <TextBlock Text="本轮记录" FontWeight="Bold" VerticalAlignment="Center"/>
+                    </DockPanel>
+
+                    <TextBlock x:Name="History" Margin="0,8,0,0" TextWrapping="Wrap" Foreground="{StaticResource TextSecondary}"/>
+                </StackPanel>
+            </Border>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

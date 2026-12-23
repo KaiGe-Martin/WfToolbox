@@ -11,6 +11,38 @@ namespace WfToolbox.Tests;
 public class WeeklyTaskTests
 {
     [Fact]
+    public void SidebarHidesCompletedAlertsForCurrentPlayerAndKeepsActiveEvents()
+    {
+        var now = DateTime.UtcNow;
+        var settings = AppSettings.CreateDefault();
+        using var world = new WorldStateService(settings);
+        var mars = new TaskLine("Olympus", Node: "SolNode30", Mode: "alert", Key: "a",
+            Start: now.AddDays(-3), End: now.AddDays(5));
+        var tau = mars with { Title = "熔城", Node = "TauNode124", Key = "b" };
+        var section = new TaskSection(WorldStateService.AlertsAndEventsSection, [mars, tau]);
+        world.Weekly.Add(section);
+        var path = Path.GetTempFileName();
+        try
+        {
+            var run = new LoggedRun("Tenno", now.AddDays(-2), now.AddDays(-2).AddMinutes(5), mars.Node, "alert", "", "");
+            File.WriteAllText(path, JsonSerializer.Serialize(new { Runs = new[] { run }, Marks = Array.Empty<TaskMark>() }));
+            var journal = new MissionRunJournal(path);
+            string[] Visible(string player) => MainWindow.BuildWorldSidebar(world, settings, now, journal, player)
+                .Groups.Where(g => g.Title == section.Name).SelectMany(g => g.Rows).Cast<WorldSidebarRow>()
+                .Select(r => r.Title).ToArray();
+            Assert.Equal(new[] { tau.Title }, Visible("Tenno"));
+            journal.Toggle(tau, "Tenno");
+            Assert.Empty(Visible("Tenno"));
+            Assert.Equal(2, Visible("Other").Length);
+            section.Rows.Add(new("热美亚裂缝", Mode: "event", End: now.AddDays(1)));
+            Assert.Equal(new[] { "热美亚裂缝" }, Visible("Tenno"));
+            section.Rows.Add(mars with { Key = "new", Start = now.AddHours(-1) });
+            Assert.Equal(2, Visible("Tenno").Length);
+        }
+        finally { File.Delete(path); }
+    }
+
+    [Fact]
     public void WorldSidebarPrioritizesActiveGroupsAndSkipsUnwatchedEntries()
     {
         var settings = AppSettings.CreateDefault();
@@ -366,6 +398,14 @@ public class WeeklyTaskTests
     {
         var anchor=new DateTime(2026,12,7,0,0,0,DateTimeKind.Utc);
         var first=WeeklyExchanges.ForWeek(anchor);
+        Assert.Equal(13, first.Rows.Count);
+        var tau = Assert.Single(first.Rows.OfType<WeeklyExchangeLine>(), row => row.Vendor == "娜塔喀萨");
+        Assert.EndsWith("/natahgasa/reminder", tau.Key);
+        Assert.DoesNotContain(WeeklyExchanges.ForWeek(anchor.AddDays(7)).Rows, row => row.Key == tau.Key);
+        Assert.Equal(14, WeeklyExchanges.NatahgasaRewards.Select(item => item.Icon).Distinct().Count());
+        var reminder = Assert.Single(first.Rows.OfType<WeeklyExchangeLine>(), r => r.Vendor == "言录使");
+        Assert.EndsWith("/acrithis/reminder", reminder.Key);
+        Assert.DoesNotContain(WeeklyExchanges.ForWeek(anchor.AddDays(7)).Rows, r => r.Key == reminder.Key);
         var featured = Assert.IsType<WeeklyExchangeLine>(first.Rows[0]);
         Assert.Equal("泰辛", featured.Vendor);
         Assert.Equal("中继站", featured.Location);

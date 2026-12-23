@@ -91,7 +91,7 @@ public class EeLogWatcherService : IDisposable
         return map;
     }
 
-    private static string ResolveNodeLabel(string nodeCode) =>
+    internal static string ResolveNodeLabel(string nodeCode) =>
         !string.IsNullOrWhiteSpace(nodeCode) && NodeDisplayNames.Value.TryGetValue(nodeCode, out var label)
             ? label
             : "";
@@ -225,6 +225,16 @@ public class EeLogWatcherService : IDisposable
 
     private void ResetStateForRestart()
     {
+        Coda.Reset();
+        Hunt.ResetSession();
+        Thralls.Reset();
+        Duels.Reset();
+        EquippedRequiems = [];
+        RequiemsChanged?.Invoke();
+        _lichStartAt = null;
+        EquippedAntivirus = [];
+        AntivirusChanged?.Invoke();
+        LichScreenClosed?.Invoke();
         _relicTiming.Reset();
         TaskJournal?.ResetSession();
         ResetLocalAvatar();
@@ -245,10 +255,115 @@ public class EeLogWatcherService : IDisposable
         NotifyState();
     }
 
+    internal CodaLog Coda { get; } = new();
+    internal KuvaHuntLog Hunt { get; } = new();
+    internal LichDuelLog Duels { get; } = new();
+    internal ThrallLog Thralls { get; } = new();
+    internal event Action<int>? LichIntro;
+    internal event Action<int>? LichScreenOpened;
+    internal event Action? LichScreenClosed;
+    internal event Action? AntivirusChanged;
+    internal int[] EquippedAntivirus { get; private set; } = [];
+    private bool _manualScreen;
+
+    internal event Action? RequiemsChanged;
+    internal string[] EquippedRequiems { get; private set; } = [];
+
+    private void ObserveRequiem(string line, bool replay)
+    {
+        const string prefix = "DiegeticUpgradeCards.lua: mod: ";
+        if (!line.Contains("/Mods/Immortal/Immortal", StringComparison.Ordinal)) return;
+        int start = line.IndexOf(prefix, StringComparison.Ordinal);
+        if (start < 0) return;
+        start += prefix.Length;
+        int end = line.IndexOf(" - installed: ", start, StringComparison.Ordinal);
+        if (end <= start) return;
+        var name = line[start..end];
+        if (name is not ("Lohk" or "Xata" or "Jahu" or "Vome" or "Ris" or "Fass" or "Netra" or "Khra" or "Oull")) return;
+        // 安装事件没有槽位编号，只保留卡名集合。
+        var remaining = EquippedRequiems.Where(x => x != name);
+        EquippedRequiems = line.Contains(" - installed: true ", StringComparison.Ordinal)
+            ? remaining.Append(name).TakeLast(3).ToArray() : remaining.ToArray();
+        if (!replay) RequiemsChanged?.Invoke();
+    }
+
+    private void ObserveAntivirus(string line, bool replay)
+    {
+        const string prefix = " (/Lotus/Upgrades/Mods/Immortal/Antivirus";
+        int pos = line.IndexOf(prefix, StringComparison.Ordinal);
+        if (pos < 0 || !line.EndsWith("Mod)", StringComparison.Ordinal)) return;
+        int id = line[(pos + prefix.Length)..^4] switch
+        {
+            "One" => 0, "Two" => 1, "Three" => 2, "Four" => 3,
+            "Five" => 4, "Six" => 5, "Seven" => 6, "Eight" => 7, _ => -1
+        };
+        if (id < 0) return;
+        var action = line.AsSpan(0, pos);
+        if (action.EndsWith("installed: true") && !EquippedAntivirus.Contains(id))
+            EquippedAntivirus = EquippedAntivirus.Append(id).TakeLast(3).ToArray();
+        else if (action.EndsWith("installed: false") && EquippedAntivirus.Contains(id))
+            EquippedAntivirus = EquippedAntivirus.Where(x => x != id).ToArray();
+        else return;
+        if (!replay) AntivirusChanged?.Invoke();
+    }
+
+    private double? _lichStartAt;
+    private bool _hasNemesisPopup;
+
+    private void ObserveLichIntro(string line, bool replay)
+    {
+        int space = line.IndexOf(' ');
+        if (space < 1 || !double.TryParse(line.AsSpan(0, space), System.Globalization.NumberStyles.Float,
+            System.Globalization.CultureInfo.InvariantCulture, out double time)) return;
+        if (line.EndsWith("NemesisTest.lua: DBG: HudVis 0", StringComparison.Ordinal))
+        {
+            _lichStartAt = null;
+            if (!replay) LichScreenClosed?.Invoke();
+            return;
+        }
+        bool manual = line.EndsWith("Created /Lotus/Interface/Test/NemesisTest.swf", StringComparison.Ordinal);
+        if (manual || line.EndsWith("NemesisShipTransmissions.lua: personal", StringComparison.Ordinal))
+        {
+            _manualScreen = manual;
+            _lichStartAt = time;
+            _hasNemesisPopup = false;
+            return;
+        }
+        if (_lichStartAt is not double start || time - start is < 0 or > 6) return;
+        if (line.EndsWith("Created /Lotus/Interface/NemesisPopup.swf", StringComparison.Ordinal))
+            _hasNemesisPopup = true;
+        const string marker = "SetupNemesis.lua: mission, faction, ally; false, ";
+        int pos = line.IndexOf(marker, StringComparison.Ordinal);
+        if ((!_manualScreen && !_hasNemesisPopup) || pos < 0) return;
+        _lichStartAt = null;
+        int mode = line[(pos + marker.Length)..] switch
+        {
+            "Grineer, false" => 0,
+            "Corpus, false" => 1,
+            "Techrot, false" => 2,
+            _ => -1
+        };
+        if (mode < 0) return;
+        if (!_manualScreen && mode == 2 && TaskJournal != null) Coda.Start(TaskJournal.TimeOf(line));
+        if (replay) return;
+        if (_manualScreen) LichScreenOpened?.Invoke(mode);
+        else LichIntro?.Invoke(mode);
+    }
+
     public void ProcessLine(string line, bool isReplay = false)
     {
         if (string.IsNullOrWhiteSpace(line)) return;
         TaskJournal?.Observe(line, PlayerName, isReplay);
+        Coda.Observe(line, PlayerName, TaskJournal, isReplay);
+        Hunt.Observe(line, isReplay);
+        Thralls.Observe(line, isReplay);
+        if (TaskJournal != null) Duels.Observe(line, PlayerName, TaskJournal, isReplay);
+        if (line.Contains("DiegeticUpgradeCards.lua: mod:", StringComparison.Ordinal))
+        {
+            ObserveAntivirus(line, isReplay);
+            ObserveRequiem(line, isReplay);
+        }
+        if (line.Contains("Nemesis", StringComparison.Ordinal)) ObserveLichIntro(line, isReplay);
         if (!isReplay && (line.Contains("VoidProjections:", StringComparison.Ordinal) ||
             line.Contains("ProjectionRewardChoice.", StringComparison.Ordinal) ||
             line.Contains("ProjectionsCountdown.lua: Initialize timer", StringComparison.Ordinal)))
@@ -429,7 +544,7 @@ public class EeLogWatcherService : IDisposable
         {
             var hudName = mHud.Groups[1].Value;
             var localHud = _catalog.ResolveFromCustomHud(hudName);
-            if (localHud != null && _localLoadout.ConfirmSpaceHud(hudName, localHud) is { } spaceSuit)
+            if (localHud != null && _localLoadout.ConfirmLocalHud(hudName, localHud, line) is { } spaceSuit)
             {
                 Raise(spaceSuit);
                 return;

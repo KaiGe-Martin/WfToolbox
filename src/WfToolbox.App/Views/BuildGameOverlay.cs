@@ -101,7 +101,7 @@ internal sealed class BuildGameOverlay : IDisposable
             Background = PanelBrush, BorderBrush = EdgeBrush, CornerRadius = new CornerRadius(7), Child = content };
     }
 
-    private static Window CreateWindow(System.Windows.UIElement content, bool passThrough)
+    internal static Window CreateWindow(System.Windows.UIElement content, bool passThrough)
     {
         var window = new Window { WindowStyle = WindowStyle.None, AllowsTransparency = true, Background = Brushes.Transparent,
             ResizeMode = ResizeMode.NoResize, ShowInTaskbar = false, ShowActivated = false, Topmost = true,

@@ -167,11 +167,14 @@ public sealed class MarketAccountService(HttpClient http)
     public Task<JsonElement> SetVisibleAsync(string id, bool visible) =>
         SendAsync(HttpMethod.Patch, "order/" + Uri.EscapeDataString(id), new { visible });
 
-    public Task<JsonElement> EditOrderAsync(string id, int price, int quantity)
+    public Task<JsonElement> EditOrderAsync(string id, int price, int quantity, int? perTrade = null)
     {
         if (price is < 1 or > 900000 || quantity is < 1 or > 9999)
             throw new ArgumentException("请核对价格和数量。");
-        return SendAsync(HttpMethod.Patch, "order/" + Uri.EscapeDataString(id), new { platinum = price, quantity });
+        if (perTrade is int size && (size is < 1 or > 6 || quantity % size != 0))
+            throw new ArgumentException("每笔数量应为 1–6，且能整除挂单总量。");
+        object body = perTrade.HasValue ? new { platinum = price, quantity, perTrade } : new { platinum = price, quantity };
+        return SendAsync(HttpMethod.Patch, "order/" + Uri.EscapeDataString(id), body);
     }
 
     public Task<JsonElement> SetQuantityAsync(string id, int quantity) =>

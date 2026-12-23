@@ -52,13 +52,16 @@ public partial class MainWindow
         await CheckUpdate(manual: true, silentBadgeOnly: false);
     }
 
-    internal void CheckUpdateAfterRender(object? sender, EventArgs e)
+    internal void ScheduleUpdateChecks(bool restarting)
     {
-        ContentRendered -= CheckUpdateAfterRender;
-        _ = Dispatcher.InvokeAsync(() => CheckUpdate(manual: false, silentBadgeOnly: false), DispatcherPriority.ApplicationIdle);
-
-        if (_updatePollTimer == null)
+        ContentRendered += AfterRender;
+        void AfterRender(object? sender, EventArgs e)
         {
+            ContentRendered -= AfterRender;
+            // 升级和回滚重启后同样上报当前版本，但不再自动弹出更新对话框。
+            _ = Dispatcher.InvokeAsync(() => CheckUpdate(manual: false, silentBadgeOnly: restarting), DispatcherPriority.ApplicationIdle);
+
+            if (_updatePollTimer != null) return;
             _updatePollTimer = new DispatcherTimer { Interval = TimeSpan.FromMinutes(30) };
             _updatePollTimer.Tick += async (_, _) => await CheckUpdate(manual: false, silentBadgeOnly: true);
             _updatePollTimer.Start();

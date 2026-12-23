@@ -47,7 +47,9 @@ public partial class MainWindow
         }
 
         var alertsAndEvents = world.Weekly.Where(section => section.Name == WorldStateService.AlertsAndEventsSection)
-            .SelectMany(section => section.Rows).Where(IsActive).Select(task => TaskRow(task)).ToArray();
+            .SelectMany(section => section.Rows).Where(IsActive)
+            .Where(task => task.Mode != "alert" || journal == null || player.Length == 0 || !journal.Status(task, player).Done)
+            .Select(task => TaskRow(task)).ToArray();
         AddGroup(WorldStateService.AlertsAndEventsSection, alertsAndEvents);
 
         if (world.Trader is { } trader)

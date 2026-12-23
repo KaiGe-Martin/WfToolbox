@@ -35,7 +35,7 @@ public partial class MarketOrdersView : System.Windows.Controls.UserControl
         public string VisibilityLabel => Order.Visible ? "已可见" : "已隐藏";
         public System.Windows.Media.Brush VisibilityBrush => Order.Visible ? VisibleOrderBrush : HiddenOrderBrush;
         public Visibility SpecVisibility => string.IsNullOrWhiteSpace(SpecBadge) ? Visibility.Collapsed : Visibility.Visible;
-        public string Price => $"单价 {Order.Platinum} 白金";
+        public string Price => Order.PerTrade > 1 ? $"每笔 {Order.Platinum} 白金" : $"单价 {Order.Platinum} 白金";
         public string IncreaseLabel => $"+{Math.Max(1,Order.PerTrade ?? 1)}";
     }
 
@@ -75,7 +75,7 @@ public partial class MarketOrdersView : System.Windows.Controls.UserControl
         {
             _buying = tab == "buy";
             CreateTitle.Text = _buying ? "创建求购" : "创建出售";
-            OrderTypeText.Text = _buying ? "发布求购" : "发布出售";
+            UpdateSummary();
             DisplayOffers(_quote);
         }
     }
@@ -133,6 +133,13 @@ public partial class MarketOrdersView : System.Windows.Controls.UserControl
     public MarketOrdersView()
     {
         InitializeComponent();
+        Batch.ItemsSource = Enumerable.Range(2, 5);
+        Batch.SelectedIndex = 0;
+        Bulk.Checked += (_, _) => ChangeBatch();
+        Bulk.Unchecked += (_, _) => ChangeBatch();
+        Batch.SelectionChanged += (_, _) => ChangeBatch();
+        Price.TextChanged += (_, _) => UpdateSummary();
+        Quantity.TextChanged += (_, _) => UpdateSummary();
         _searchTimer.Tick += (_, _) => RefreshMatches();
         Unloaded += (_, _) => _searchTimer.Stop();
     }
@@ -241,35 +248,77 @@ public partial class MarketOrdersView : System.Windows.Controls.UserControl
 
     private OrderItem? Chosen => selectedItem == null ? null : bySlug.GetValueOrDefault(selectedItem.Slug);
 
+    private int _batchSize = 1;
+
+    private void ChangeBatch()
+    {
+        bool bulk = Bulk.IsChecked == true && Bulk.Visibility == Visibility.Visible;
+        BatchBox.Visibility = UnitBox.Visibility = bulk ? Visibility.Visible : Visibility.Collapsed;
+        PriceCaption.Text = bulk ? "每笔价格（白金）" : "单价（白金）";
+        int previous = _batchSize;
+        _batchSize = bulk ? (int)Batch.SelectedItem : 1;
+        if (previous != _batchSize && int.TryParse(Price.Text, out int price))
+        {
+            long scaled = (long)price * _batchSize;
+            Price.Text = scaled % previous == 0 ? (scaled / previous).ToString() : "";
+            if (Price.Text.Length == 0)
+            {
+                CreateSummary.Text = "换算后不是整数白金，请重新填写价格";
+                return;
+            }
+        }
+        UpdateSummary();
+    }
+
+    private void UpdateSummary()
+    {
+        int.TryParse(Price.Text, out int price);
+        int.TryParse(Quantity.Text, out int count);
+        Unit.Text = price > 0 ? ((decimal)price / _batchSize).ToString("0.##") : "—";
+        CreateSummary.Text = count is < 1 or > 9999 ? "总数量须为 1–9999" :
+            count % _batchSize != 0 ? $"总数量须为 {_batchSize} 的倍数" :
+            price is < 1 or > 900000 ? (Price.Text.Length == 0 ? "" : "价格须为 1–900000 整数白金") :
+            $"共 {count / _batchSize} 笔   ·   预计{(_buying ? "支出" : "收入")}  {(long)price * (count / _batchSize):N0} 白金";
+    }
+
     private void ShowFields()
     {
         Fields.Children.Clear();
         numbers.Clear();
         variants = null;
+        Bulk.IsChecked = false;
+        Batch.SelectedIndex = 0;
+        Bulk.Visibility = Visibility.Collapsed;
         if (Chosen is not { } item) return;
+        if (item.BulkTradable && selectedItem is { } selected &&
+            (selected.IsRelic || selected.Tags.Contains("arcane_enhancement")))
+            Bulk.Visibility = Visibility.Visible;
 
-        void Label(string text) => Fields.Children.Add(new TextBlock { Text = text, Margin = new Thickness(6),
-            VerticalAlignment = VerticalAlignment.Center });
+        void Field(string label, FrameworkElement editor)
+        {
+            var group = new StackPanel { Margin = new Thickness(0, 0, 10, 8) };
+            group.Children.Add(new TextBlock { Text = label, Margin = new Thickness(0, 0, 0, 5) });
+            editor.Height = 34;
+            group.Children.Add(editor);
+            Fields.Children.Add(group);
+        }
         void Number(string key, string label, int? max, int initial)
         {
             if (max == null) return;
-            Label(label);
-            var input = new TextBox { Text = initial.ToString(), Width = 48, Style = (Style)FindResource("DarkInput") };
+            var input = new TextBox { Text = initial.ToString(), Width = 104, Style = (Style)FindResource("DarkInput") };
             numbers[key] = input;
-            Fields.Children.Add(input);
+            Field(label, input);
         }
 
         if (item.Subtypes is { Length: > 0 })
         {
-            Label("版本 / 档位");
             variants = new ComboBox { ItemsSource = item.Subtypes, Width = 120, SelectedIndex = 0 };
-            Fields.Children.Add(variants);
+            Field("版本 / 档位", variants);
         }
         Number("rank", "等级", item.MaxRank, 0);
         Number("charges", "剩余次数", item.MaxCharges, item.MaxCharges ?? 0);
         Number("amber", "琥珀星", item.MaxAmberStars, 0);
         Number("cyan", "青蓝星", item.MaxCyanStars, 0);
-        Number("perTrade", "每笔数量", item.BulkTradable ? 6 : null, 1);
     }
 
     private async Task RefreshAsync()
@@ -381,15 +430,15 @@ public partial class MarketOrdersView : System.Windows.Controls.UserControl
             var quantity = ReadNumber(Quantity);
             var type = _buying ? "buy" : "sell";
             var subtype = variants?.SelectedItem as string;
-            var details = string.Join(" · ", Fields.Children.OfType<FrameworkElement>().Select(c => c switch
-            {
-                TextBlock t => t.Text, TextBox t => t.Text, ComboBox cbox => cbox.SelectedItem as string, _ => ""
-            }));
-            var prompt = $"{(type == "sell" ? "出售" : "求购")} {selectedItem!.NameZh}，挂单价格 {price} 白金，数量 {quantity}。\n{details}";
+            if (price is < 1 or > 900000 || quantity is < 1 or > 9999 || quantity % _batchSize != 0)
+                throw new ArgumentException(CreateSummary.Text);
+            var details = string.Join(" · ", Fields.Children.OfType<StackPanel>().Select(field =>
+                ((TextBlock)field.Children[0]).Text + " " + (field.Children[1] is TextBox box ? box.Text : subtype)));
+            var prompt = $"{(type == "sell" ? "出售" : "求购")} {selectedItem!.NameZh}，每笔 {_batchSize} 件， 每笔 {price} 白金，总数量 {quantity}。\n{details}\n{CreateSummary.Text}";
             if (System.Windows.MessageBox.Show(Window.GetWindow(this), prompt, "确认公开挂单",
                 MessageBoxButton.OKCancel) != MessageBoxResult.OK) { StatusMessage = "已取消。"; return; }
             await WriteAsync(() => account.CreateAsync(item, type, price, quantity, subtype, Optional("rank"),
-                Optional("charges"), Optional("amber"), Optional("cyan"), Optional("perTrade")));
+                Optional("charges"), Optional("amber"), Optional("cyan"), item.BulkTradable ? _batchSize : 0));
         });
     }
 

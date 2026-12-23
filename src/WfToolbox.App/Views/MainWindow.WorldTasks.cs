@@ -173,7 +173,7 @@ public partial class MainWindow
         if (page.ActualWidth <= 0) return;
         // Reserve the scrollbar width so changes in card height cannot cause the columns to alternate.
         double width = Math.Max(1, page.ActualWidth - SystemParameters.VerticalScrollBarWidth);
-        int columns = Math.Clamp((int)(width/224),1,4);
+        int columns = Math.Clamp((int)(width/224),1,exchanges ? 3 : 4);
         bool isDirty = home ? (_homeTasksDirty || columns != _lastHomeCols)
             : exchanges ? (_exchangeTasksDirty || columns != _lastExchangeCols)
             : (_recommendedTasksDirty || columns != _lastRecommendedCols);
@@ -202,6 +202,9 @@ public partial class MainWindow
             }
             if (task.Mode == "exchange")
             {
+                if (task.Key.EndsWith("/reminder", StringComparison.Ordinal))
+                    return _settings.WeeklyExchanges.Contains(task.Key)
+                        ? ("✓ 已查看", true, true) : ("标记已查看", false, false);
                 if (loggedExchanges?.Contains(task.Key) == true) return ("✓ 日志已兑换", false, true);
                 return _settings.WeeklyExchanges.Contains(task.Key)
                     ? ("✓ 已兑换", true, true)
@@ -212,6 +215,7 @@ public partial class MainWindow
             if (task.Mode != "kahl" || status.Manual) return status;
             return kahl?.Done switch { true => ("库存已完成", false, true), false => ("待完成", false, false), _ => status };
         }
+        static bool IsNatahgasa(TaskLine task) => task.Key.EndsWith("/natahgasa/reminder", StringComparison.Ordinal);
         var list = home ? HomeTasks : exchanges ? ExchangeTasks : RecommendedTasks;
         double tileWidth = Math.Max(1,Math.Floor(width/columns)-7);
         List<TaskSection> sections;
@@ -284,7 +288,8 @@ public partial class MainWindow
                 CompletionColor=FindResource(completionDone ? "AccentGreen" : "TextSecondary"),
                 SectionClock=sectionClock, Action=action, ActionVisibility=Visible(action.Length>0),
                 Trader=trader, ShardIcon=shardIcon, ShardLabel=shardLabel, ShardVisibility=Visible(shardIcon!=null),
-                Rows=states.OrderByDescending(row => WatchReward(row.Task)).Select(row =>
+                Rows=(exchanges ? states.OrderBy(row => IsNatahgasa(row.Task) ? (row.Status.Done ? 3 : 0) : (row.Status.Done ? 2 : 1))
+                    : states.OrderByDescending(row => WatchReward(row.Task))).Select(row =>
                 {
                     var (task, status) = row;
                     bool arbitration = task.Mode == "arbitration";
@@ -292,6 +297,8 @@ public partial class MainWindow
                     bool showClock = arbitration || task.Mode is "event" or "fissure" or "alert";
                     bool watched=WatchReward(task), market=task.Mode=="market";
                     bool exchange=task.Mode=="exchange";
+                    bool wide = exchange && IsNatahgasa(task);
+                    double cardWidth = wide ? (sectionTileWidth + 5) * columns - 5 : sectionTileWidth;
                     bool completed = status.Done;
                     bool canMark = market || (exchange
                         ? !status.Done || status.Manual
@@ -304,13 +311,16 @@ public partial class MainWindow
                             CanMark=player.Length>0 && (!state.Done || state.Manual) && stage.Start<=now };
                     }).ToArray();
                     return new {Task=task, Steps=steps, StepsVisibility=Visible(steps!=null), TaskClock=showClock?task:null,Title=_worldState.ShowTaskTitle(task, _logWatcher.TaskJournal, player),task.Detail,task.Rewards, Tier=watched ? "★" : task.Tier, TierTip=watched ? "已关注" : null, task.Condition,
-                        TileWidth=sectionTileWidth, ContentWidth=Math.Max(1,sectionTileWidth-26),
+                        TileWidth=cardWidth, ContentWidth=Math.Max(1,cardWidth-26),
+                        WideExchange=wide, PossibleRewards=wide ? WeeklyExchanges.NatahgasaRewards : null,
+                        RewardColumns=Math.Max(1, Math.Min(5, (int)((cardWidth-24)/160))),
                         GradeVisibility=Visible(watched || task.Tier.Length>0),ConditionVisibility=Visible(task.Condition.Length>0),
-                        DetailVisibility=Visible(!arbitration && task.Detail.Length>0), Edge=completed?"#3E8C70":watched?"#C7A052":"#364457",
+                        DetailVisibility=Visible(!arbitration && task.Detail.Length>0), Edge=exchange ? (completed ? "#32564E" : "#A27C45") : completed?"#3E8C70":watched?"#C7A052":"#364457",
                         GradeColor=watched?"#80591D":task.Tier=="S"?"#8950B3":task.Tier=="A+"?"#26758B":"#386388",
                         Accent=FindResource(completed?"AccentGreen":watched || task.Priority?"AccentGold":"TextPrimary"),
                         Status=market?"查看报价":status.Manual && !exchange ? "已完成" : status.Text,
-                        StatusColor=FindResource(completed ? "AccentGreen" : "TextPrimary"),
+                        StatusColor=FindResource(completed ? "AccentGreen" : exchange ? "AccentGold" : "TextPrimary"),
+                        ExchangeDone=exchange && completed,
                         CanMark=canMark,
                         MarkVisibility=Visible(!informational && task.Mode!="icebind" && (task.Key.Length>0 || task.Stages.Length>0)),
                         RunCountVisibility=Visible(task.Mode=="icebind")};

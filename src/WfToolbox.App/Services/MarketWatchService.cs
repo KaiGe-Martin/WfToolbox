@@ -27,7 +27,8 @@ public sealed record MarketWatchItem(string Id, string Slug, string Name, int? R
         (Subtype ?? "regular") == (other.Subtype ?? "regular") &&
         Charges == other.Charges && Amber == other.Amber && Cyan == other.Cyan && Selling == other.Selling;
 
-    public bool Matches(MarketSellOrder o) => o.PerTrade == 1 && Rank == o.Rank && (Subtype ?? "regular") == (o.Subtype ?? "regular") &&
+    public bool Matches(MarketSellOrder o) => o.PerTrade == 1 && MatchesAttributes(o);
+    internal bool MatchesAttributes(MarketSellOrder o) => Rank == o.Rank && (Subtype ?? "regular") == (o.Subtype ?? "regular") &&
         Charges == o.Charges && Amber == o.AmberStars && Cyan == o.CyanStars;
     public MarketSellOrder AsComparableOrder() => new()
     {

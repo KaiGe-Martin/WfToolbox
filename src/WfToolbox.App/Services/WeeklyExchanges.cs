@@ -5,6 +5,25 @@ internal sealed record WeeklyExchangeLine(string Title, string Detail, string Ve
 
 internal static class WeeklyExchanges
 {
+    internal sealed record RewardIcon(string Name, string Icon);
+    internal static readonly RewardIcon[] NatahgasaRewards =
+    [
+        new("Umbra Forma", "pack://application:,,,/WfToolbox;component/Assets/CodexIcons/NataFormaUmbra.png"),
+        new("全能 Forma", "pack://application:,,,/WfToolbox;component/Assets/CodexIcons/NataFormaOmega.png"),
+        new("裂罅熔接器", "pack://application:,,,/WfToolbox;component/Assets/CodexIcons/NataRivenSplicer.png"),
+        new("裂罅破解器", "pack://application:,,,/WfToolbox;component/Assets/CodexIcons/NataRivenIdentifier.png"),
+        new("曲翼枪械赋能槽连接器", "pack://application:,,,/WfToolbox;component/Assets/CodexIcons/NataWeaponArchGunArcaneUnlocker.png"),
+        new("武器特殊功能槽连接器", "pack://application:,,,/WfToolbox;component/Assets/CodexIcons/NataWeaponUtilityUnlocker.png"),
+        new("蔚蓝 Tau 融造源力石", "pack://application:,,,/WfToolbox;component/Assets/CodexIcons/NataArchonCrystalBorealMythic.png"),
+        new("琥珀 Tau 融造源力石", "pack://application:,,,/WfToolbox;component/Assets/CodexIcons/NataArchonCrystalNiraMythic.png"),
+        new("紫晶执刑官源力石", "pack://application:,,,/WfToolbox;component/Assets/CodexIcons/NataArchonCrystalViolet.png"),
+        new("黄玉执刑官源力石", "pack://application:,,,/WfToolbox;component/Assets/CodexIcons/NataArchonCrystalOrange.png"),
+        new("荧尘 200 × 5", "pack://application:,,,/WfToolbox;component/Assets/CodexIcons/NataDistillPoints.png"),
+        new("赤毒 20,000 × 5", "pack://application:,,,/WfToolbox;component/Assets/CodexIcons/NataKuva.png"),
+        new("3 天 MOD 掉落几率加成", "pack://application:,,,/WfToolbox;component/Assets/CodexIcons/NataModDropChanceBooster3DayStoreItem.png"),
+        new("3 天经验加成", "pack://application:,,,/WfToolbox;component/Assets/CodexIcons/NataAffinityBooster3DayStoreItem.png"),
+    ];
+
     // 2026-12-07（UTC 周一）实测为 Zaw 裂罅 MOD，按中继站八周轮换推算。
     private static readonly DateTime RotationAnchor = new(2026,12,7,0,0,0,DateTimeKind.Utc);
     private static readonly (string Name,int Cost)[] TeshinRotation =
@@ -38,12 +57,11 @@ internal static class WeeklyExchanges
             Item(palladino, "palladino/kuva", "35,000 赤毒", "10 裂罅碎块"),
             Item(palladino, "palladino/cipher", "裂罅破解器", "10 裂罅碎块"),
             Item(palladino, "palladino/endo", "6,000 内融核心", "10 裂罅碎块"),
-            Item(acrithis, "acrithis/riven", "裂罅 MOD", "本周轮到时 · 常规 15 / 同伴 20 苦栓"),
-            Item(acrithis, "acrithis/forma", "Forma 蓝图", "本周轮到时 · 10 苦栓"),
-            Item(acrithis, "acrithis/kuva", "10,000 赤毒", "本周轮到时 · 10 苦栓"),
-            Item(acrithis, "acrithis/husks-kuva", "14,000 赤毒", "每周最多 3 份 · 25 急行蛛外壳 / 份"),
+            Item(acrithis, "acrithis/reminder", "每周商店提醒", "查看苦栓商品与急行蛛外壳兑换"),
             Item(("鸟三", "解剖圣所"), "bird3/shard", "执刑官源力石", "每周 1 颗 · 30,000 卡维亚声望"),
-            Aya(5), Aya(10), Aya(15)
+            Aya(5), Aya(10), Aya(15),
+            Item(("娜塔喀萨", "Tau 星系"), "natahgasa/reminder", "每周珍稀兑换",
+                "熔城联盟 5 级解锁 · 以下为往周出现过的奖励，本周商品及限购数量以游戏内为准")
         ]);
     }
 }

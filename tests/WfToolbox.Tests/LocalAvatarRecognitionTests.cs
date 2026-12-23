@@ -198,7 +198,7 @@ public class LocalAvatarRecognitionTests
     }
 
     [Fact]
-    public void StandardControllerWarframeLikeWukongConfirmsFromContextHudAbilityAndSurvivesReturnToShip()
+    public void StandardControllerWarframeLikeWukongConfirmsFromContextHudAndSurvivesReturnToShip()
     {
         var catalog = new WarframeCatalog();
         using var watcher = new EeLogWatcherService("unused", catalog);
@@ -222,13 +222,13 @@ public class LocalAvatarRecognitionTests
         watcher.ProcessLine("Game [Info]: Test-Tenno\uE000 - new avatar: TennoShipAvatar2366");
         Assert.Equal("MonkeyKing", watcher.ConfirmedWarframeFamily);
 
-        // Client join without Context objects still confirms from local actor ability log.
+        // Client spawn HUD confirms the family without relying on an invisibility effect.
         watcher.ProcessLine("Script [Info]: LoadOutRedux.lua: Background::ScreenOpened(screenName=LoadOut)");
         watcher.ProcessLine("Script [Info]: LoadOutRedux.lua: Background::GoToPreviousScreen(skipScreens=1)");
         watcher.ProcessLine("Sys [Info]: RegionMgrImpl::SetLevel /Lotus/Levels/Proc/Corpus/CorpusOutpostCapture/Example2.lp");
-        watcher.ProcessLine("Game [Info]: Test-Tenno\uE000 - new avatar: TennoAvatar2400");
+        watcher.ProcessLine($"100.000 Game [Info]: {watcher.PlayerName} - new avatar: TennoAvatar2400");
         Assert.Null(watcher.ConfirmedWarframeFamily);
-        watcher.ProcessLine("Game [Info]: TennoAvatar2400 removing invis request from /Lotus/Powersuits/MonkeyKing/Abilities/MonkeyCloud.lua");
+        watcher.ProcessLine("100.012 Sys [Info]: Created /Lotus/Interface/PowerSuitCustomHuds/WukongCustomHud.swf");
         Assert.Equal("MonkeyKing", watcher.ConfirmedWarframeFamily);
     }
 }

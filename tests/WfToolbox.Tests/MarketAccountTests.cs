@@ -64,6 +64,15 @@ public class MarketAccountTests
         await account.EditOrderAsync(order.Id, 9, 3);
         Assert.Equal((HttpMethod.Patch, "/v2/order/o", "{\"platinum\":9,\"quantity\":3}"),
             (stub.Calls[^1].Method, stub.Calls[^1].Path, stub.Calls[^1].Body));
+        await account.EditOrderAsync(order.Id, 30, 6, 3);
+        Assert.Equal((HttpMethod.Patch, "/v2/order/o", "{\"platinum\":30,\"quantity\":6,\"perTrade\":3}"),
+            (stub.Calls[^1].Method, stub.Calls[^1].Path, stub.Calls[^1].Body));
+        await account.EditOrderAsync(order.Id, 10, 6, 1);
+        Assert.Contains("\"perTrade\":1", stub.Calls[^1].Body);
+        int beforeInvalid = stub.Calls.Count;
+        await Assert.ThrowsAsync<ArgumentException>(() => account.EditOrderAsync(order.Id, 30, 5, 3));
+        await Assert.ThrowsAsync<ArgumentException>(() => account.EditOrderAsync(order.Id, 30, 7, 7));
+        Assert.Equal(beforeInvalid, stub.Calls.Count);
         await account.CloseOrderAsync(order.Id, 1);
         Assert.Equal((HttpMethod.Post, "/v2/order/o/close", "{\"quantity\":1}"),
             (stub.Calls[^1].Method, stub.Calls[^1].Path, stub.Calls[^1].Body));

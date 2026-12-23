@@ -58,7 +58,7 @@ public partial class MainWindow
         if (sender is not Button button) return;
         if (string.IsNullOrWhiteSpace(_mastery.AccountGid))
         {
-            SettingsTabs.SelectedItem = MasterySettingsTab;
+            SettingsTabs.SelectedItem = AccountTab;
             GidInputBox.Focus();
             return;
         }

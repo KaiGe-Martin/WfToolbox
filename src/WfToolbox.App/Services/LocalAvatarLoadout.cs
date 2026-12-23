@@ -7,7 +7,6 @@ internal sealed class LocalAvatarLoadout
 {
     private static readonly Regex Avatar = new(@"^(.+?) - new avatar: (\w+)$");
     private static readonly Regex Controller = new(@"^((?:Space)?Tenno\w*Avatar\w*\d+) - changing anim controller to (\w+)AnimController$");
-    private static readonly Regex ActorSuitPath = new(@"/Lotus/Powersuits/([A-Za-z0-9_]+)/", RegexOptions.Compiled);
     private static readonly Regex PlatformSuffix = new(@"[\uE000-\uF8FF]+$");
 
     private readonly WarframeCatalog _catalog;
@@ -16,9 +15,16 @@ internal sealed class LocalAvatarLoadout
     private bool _confirmedByController;
     private bool _railjackLevel;
     private bool _awaitingSpaceHud;
+    private double _groundSpawn = double.NaN;
+
+    private static double LogSeconds(string line)
+    {
+        int end = line.IndexOf(' ');
+        return end > 0 && double.TryParse(line.AsSpan(0, end), System.Globalization.NumberStyles.AllowDecimalPoint,
+            System.Globalization.CultureInfo.InvariantCulture, out double time) ? time : double.NaN;
+    }
     private bool _readingLoadoutContext;
     private readonly HashSet<WarframeInfo> _loadoutContext = [];
-    private bool _lastConfirmedUsedController;
     private bool _arsenalOpenedSinceConfirm;
 
     public bool ArsenalOpen { get; private set; }
@@ -32,13 +38,13 @@ internal sealed class LocalAvatarLoadout
     {
         Reset();
         LastConfirmedWarframe = null;
-        _lastConfirmedUsedController = false;
         _arsenalOpenedSinceConfirm = false;
     }
 
     private void Reset()
     {
         _actor = null;
+        _groundSpawn = double.NaN;
         _confirmedActor = null;
         _confirmedByController = false;
         ConfirmedFolder = null;
@@ -75,7 +81,9 @@ internal sealed class LocalAvatarLoadout
         else if (record.StartsWith("Script [Info]: LoadOutRedux.lua: Background::ScreenOpened(screenName=LoadOut)"))
         {
             ArsenalOpen = true;
+            _groundSpawn = double.NaN;
             _arsenalOpenedSinceConfirm = true;
+            _loadoutContext.Clear();
             _awaitingSpaceHud = false;
         }
         else if (record.StartsWith("Script [Info]: LoadOutRedux.lua: Background::GoToPreviousScreen") && ArsenalOpen)
@@ -84,7 +92,9 @@ internal sealed class LocalAvatarLoadout
         {
             const string setLevel = "RegionMgrImpl::SetLevel ";
             var level = record[(record.IndexOf(setLevel.AsSpan(), StringComparison.Ordinal) + setLevel.Length)..].Trim().ToString();
-            if (!IsAuxiliaryLevel(level))
+            // 展示模型不会卸载本人角色，不能当作实际切图。
+            if (!IsAuxiliaryLevel(level) && level is not ("/Lotus/Levels/Lore/AccessoryPreview.level"
+                or "/Lotus/Levels/Lore/RandomWarframe.level" or "/Lotus/Levels/Lore/FusionMoa.level"))
             {
                 Reset();
                 _railjackLevel = level.StartsWith("/Lotus/Levels/SpaceBattles/", StringComparison.Ordinal);
@@ -104,6 +114,8 @@ internal sealed class LocalAvatarLoadout
                     bool spaceAvatar = _railjackLevel && actor.StartsWith("SpaceTennoAvatar", StringComparison.Ordinal);
                     bool groundAvatar = actor.StartsWith("Tenno", StringComparison.Ordinal) &&
                         !actor.Contains("Arsenal", StringComparison.Ordinal) && !actor.Contains("Diorama", StringComparison.Ordinal);
+                    _groundSpawn = groundAvatar && actor.StartsWith("TennoAvatar", StringComparison.Ordinal)
+                        ? LogSeconds(line) : double.NaN;
                     _actor = spaceAvatar || groundAvatar ? actor : null;
                     _awaitingSpaceHud = spaceAvatar && actor != _confirmedActor;
                     if (_actor != null && _actor != _confirmedActor)
@@ -125,9 +137,9 @@ internal sealed class LocalAvatarLoadout
                                     return Confirm(chosen, $"进图配装清单唯一战甲 ({_actor})", fromController: false, exactVariant: candidates.Length == 1);
                             }
                         }
-                        // 无专属 AnimController 的常规战甲回飞船后，未进军械库换甲前延续上次确认结果。
+                        // 回船可能只创建通用控制器，未打开军械库时沿用本人上次确认的战甲。
                         if (actor.StartsWith("TennoShipAvatar", StringComparison.Ordinal) &&
-                            LastConfirmedWarframe != null && !_lastConfirmedUsedController && !_arsenalOpenedSinceConfirm)
+                            LastConfirmedWarframe != null && !_arsenalOpenedSinceConfirm)
                         {
                             return Confirm(LastConfirmedWarframe, $"返回飞船延续当前战甲 ({_actor})", fromController: false, exactVariant: true);
                         }
@@ -154,23 +166,17 @@ internal sealed class LocalAvatarLoadout
                     Detail = $"本人角色使用未收录的 {code}AnimController"
                 };
             }
-            return Confirm(frame, $"本人角色 {actor} 使用 {code}AnimController", fromController: true);
-        }
-        else if (_actor != null && !_confirmedByController && !ArsenalOpen &&
-                 record.StartsWith(game) && record.Contains(_actor.AsSpan(), StringComparison.Ordinal) &&
-                 record.Contains("/Lotus/Powersuits/", StringComparison.Ordinal))
-        {
-            var sm = ActorSuitPath.Match(record.ToString());
-            if (sm.Success && _catalog.ResolveControllerFamily(sm.Groups[1].Value) is { } frame)
-            {
-                if (ConfirmedFolder != frame.FolderCode)
-                    return Confirm(frame, $"本人角色 {_actor} 触发战甲技能 ({sm.Groups[1].Value})", fromController: false);
-            }
+            // 家族控制器不能区分普通与 Prime。配装没有变化时保留已确定的同系列版本。
+            if (!_arsenalOpenedSinceConfirm && LastConfirmedWarframe is { } last &&
+                last.FolderCode == frame.FolderCode && ConfirmedFolder == frame.FolderCode)
+                frame = last;
+            return Confirm(frame, $"本人角色 {actor} 使用 {code}AnimController", fromController: true,
+                exactVariant: frame.IsPrime || frame.NameEn.EndsWith(" Umbra", StringComparison.OrdinalIgnoreCase));
         }
         return null;
     }
 
-    public LogDetectionEvent? ConfirmSpaceHud(string hudName, WarframeInfo frame)
+    public LogDetectionEvent? ConfirmLocalHud(string hudName, WarframeInfo frame, string line)
     {
         if (ArsenalOpen || _actor == null || _confirmedByController) return null;
         if (_awaitingSpaceHud)
@@ -182,6 +188,12 @@ internal sealed class LocalAvatarLoadout
             if (variants.Length == 1) frame = variants[0];
             return Confirm(frame, $"航道星舰本人角色 {_actor} 创建 {hudName}", fromController: false, hudName: hudName, exactVariant: true);
         }
+
+        // 客机可能没有配装清单。只接受本人出生后紧邻的首个专属 HUD，隐身效果不能证明施法者身份。
+        var elapsed = LogSeconds(line) - _groundSpawn;
+        _groundSpawn = double.NaN;
+        if (ConfirmedFolder == null && _loadoutContext.Count == 0 && elapsed is >= 0 and <= 0.4)
+            return Confirm(frame, $"本人角色 {_actor} 出生时创建 {hudName}", fromController: false, hudName: hudName);
 
         // 地面任务：若进图配装清单中存在该战甲家族，则用本地专属 HUD 互证确认（防串甲）。
         var groundVariants = _loadoutContext.Where(candidate =>
@@ -198,7 +210,6 @@ internal sealed class LocalAvatarLoadout
     {
         _confirmedActor = _actor;
         _confirmedByController = fromController;
-        _lastConfirmedUsedController = fromController;
         _arsenalOpenedSinceConfirm = false;
         ConfirmedFolder = frame.FolderCode;
         LastConfirmedWarframe = frame;

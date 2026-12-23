@@ -211,17 +211,34 @@
                 </Border>
                 <Border x:Name="CreatePanel" Style="{StaticResource CardBox}" Margin="0,10,0,0">
                     <StackPanel>
-                        <TextBlock x:Name="CreateTitle" Text="创建求购" FontSize="16" FontWeight="SemiBold"/>
-                        <TextBlock x:Name="ChosenName" Text="请在上方搜索物品" Margin="0,8"/>
+                        <DockPanel Margin="0,0,0,12">
+                            <CheckBox DockPanel.Dock="Right" x:Name="Bulk" Content="批量交易" Visibility="Collapsed" VerticalAlignment="Center"/>
+                            <TextBlock DockPanel.Dock="Left" x:Name="CreateTitle" Text="创建求购" FontSize="16" FontWeight="SemiBold"/>
+                            <TextBlock x:Name="ChosenName" Text="请在上方搜索物品" Foreground="{StaticResource AccentCyan}" Margin="12,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                        </DockPanel>
                         <WrapPanel>
-                            <TextBlock x:Name="OrderTypeText" Text="发布求购" VerticalAlignment="Center"/>
-                            <TextBlock Text="价格（白金）" Margin="12,0,4,0" VerticalAlignment="Center"/>
-                            <TextBox x:Name="Price" Width="78" Style="{StaticResource DarkInput}"/>
-                            <TextBlock Text="总数量" Margin="12,0,4,0" VerticalAlignment="Center"/>
-                            <TextBox x:Name="Quantity" Text="1" Width="66" Style="{StaticResource DarkInput}"/>
+                            <StackPanel Width="134" Margin="0,0,10,8">
+                                <TextBlock x:Name="PriceCaption" Text="单价（白金）" Margin="0,0,0,5"/>
+                                <TextBox x:Name="Price" Style="{StaticResource DarkInput}" Height="34"/>
+                            </StackPanel>
+                            <StackPanel x:Name="BatchBox" Visibility="Collapsed" Width="102" Margin="0,0,10,8">
+                                <TextBlock Text="每笔数量" Margin="0,0,0,5"/>
+                                <ComboBox x:Name="Batch" Height="34"/>
+                            </StackPanel>
+                            <StackPanel x:Name="UnitBox" Visibility="Collapsed" Width="110" Margin="0,0,10,8">
+                                <TextBlock Text="折合单价" Margin="0,0,0,5" Foreground="{StaticResource TextSecondary}"/>
+                                <TextBlock x:Name="Unit" Height="34" Padding="0,7,0,0" Foreground="{StaticResource AccentCyan}" FontSize="15" FontWeight="SemiBold"/>
+                            </StackPanel>
+                            <StackPanel Width="112" Margin="0,0,10,8">
+                                <TextBlock Text="总数量" Margin="0,0,0,5"/>
+                                <TextBox x:Name="Quantity" Text="1" Style="{StaticResource DarkInput}" Height="34"/>
+                            </StackPanel>
+                            <WrapPanel x:Name="Fields"/>
                         </WrapPanel>
-                        <WrapPanel x:Name="Fields" Margin="0,5,0,0"/>
-                        <Button x:Name="CreateButton" IsEnabled="False" Content="公开上架" HorizontalAlignment="Left" Style="{StaticResource PrimaryBtn}" Margin="0,8,0,0" Click="Create_Click"/>
+                        <DockPanel Margin="0,5,0,0">
+                            <Button DockPanel.Dock="Left" x:Name="CreateButton" IsEnabled="False" Content="公开上架" Style="{StaticResource PrimaryBtn}" Click="Create_Click"/>
+                            <TextBlock x:Name="CreateSummary" Margin="12,0,0,0" TextWrapping="Wrap" VerticalAlignment="Center" Foreground="{StaticResource TextSecondary}"/>
+                        </DockPanel>
                     </StackPanel>
                 </Border>
             </StackPanel>

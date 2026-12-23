@@ -4,7 +4,6 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using Button = System.Windows.Controls.Button;
-using TextBox = System.Windows.Controls.TextBox;
 
 namespace WfToolbox.App.Views;
 
@@ -109,32 +108,12 @@ public partial class MarketOrdersView
         switch (action)
         {
             case "edit":
-                var editor = new StackPanel { Margin = new Thickness(14) };
-                var dialog = new Window { Owner = Window.GetWindow(this), Title = "编辑挂单 · " + row.Name,
-                    Content = editor, Width = 340, SizeToContent = SizeToContent.Height,
-                    WindowStartupLocation = WindowStartupLocation.CenterOwner, ShowInTaskbar = false,
-                    Background = (System.Windows.Media.Brush)FindResource("BgDeep"),
-                    Foreground = (System.Windows.Media.Brush)FindResource("TextPrimary") };
-                TextBox AddField(string label, int value)
-                {
-                    editor.Children.Add(new TextBlock { Text = label });
-                    var input = new TextBox { Style = (Style)FindResource("DarkInput"), Text = value.ToString(), Margin = new Thickness(0,4,0,8) };
-                    editor.Children.Add(input);
-                    return input;
-                }
-                var price = AddField("单价（白金）", order.Platinum);
-                var quantity = AddField("数量", order.Quantity);
-                var save = new Button { Content = "保存", Style = (Style)FindResource("PrimaryBtn"), IsDefault = true };
-                save.Click += (_, _) => dialog.Accept();
-                editor.Children.Add(save);
+                var item = bySlug.Values.FirstOrDefault(i => i.Id == order.ItemId);
+                var dialog = new EditOrderWindow(order, item, row.Name, row.Visual, AccountName)
+                    { Owner = Window.GetWindow(this) };
                 if (await dialog.ShowSecondary() && synchronized && _ownRows.Contains(row))
-                    await RunAsync(async () =>
-                    {
-                        int newPrice = ReadNumber(price);
-                        int newQuantity = ReadNumber(quantity);
-                        if (newQuantity % step != 0) throw new ArgumentException($"数量须为 {step} 的倍数。");
-                        await WriteAsync(() => account.EditOrderAsync(order.Id, newPrice, newQuantity));
-                    });
+                    await RunAsync(() => WriteAsync(() => account.EditOrderAsync(order.Id,
+                        dialog.OrderPrice, dialog.TotalQuantity, dialog.PerTrade)));
                 break;
             case "increase":
                 if (order.Quantity + step <= 9999)

@@ -28,8 +28,8 @@
         <BooleanToVisibilityConverter x:Key="TaskSectionExpandedVisibility"/>
         <DataTemplate x:Key="WeeklyExchangeCardHeader">
             <StackPanel>
-                <Border BorderBrush="{StaticResource AccentPurple}" BorderThickness="2,0,0,0" Padding="8,0,0,0">
-                    <TextBlock Text="{Binding Title}" Foreground="#E9D6FF" FontSize="15" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                <Border x:Name="ExchangeStripe" BorderBrush="{StaticResource AccentGold}" BorderThickness="2,0,0,0" Padding="8,0,0,0">
+                    <TextBlock x:Name="ExchangeTitle" Text="{Binding Title}" Foreground="#FFE3AA" FontSize="15" FontWeight="SemiBold" TextWrapping="Wrap"/>
                 </Border>
                 <WrapPanel Margin="0,5,0,3">
                     <Border Background="#24AA83FA" BorderBrush="#4BAA83FA" BorderThickness="1" CornerRadius="5"
@@ -48,6 +48,12 @@
                     </Border>
                 </WrapPanel>
             </StackPanel>
+            <DataTemplate.Triggers>
+                <DataTrigger Binding="{Binding DataContext.ExchangeDone, RelativeSource={RelativeSource AncestorType=ContentControl}}" Value="True">
+                    <Setter TargetName="ExchangeStripe" Property="BorderBrush" Value="#65DAB2"/>
+                    <Setter TargetName="ExchangeTitle" Property="Foreground" Value="#A4D6C6"/>
+                </DataTrigger>
+            </DataTemplate.Triggers>
         </DataTemplate>
         <DataTemplate x:Key="TaskSectionTemplate">
             <StackPanel Margin="0,3,0,12">
@@ -89,7 +95,7 @@
                     <ItemsControl ItemsSource="{Binding Rows}" Grid.IsSharedSizeScope="True">
                         <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
                         <ItemsControl.ItemTemplate><DataTemplate>
-                            <Border x:Name="TaskTile" Style="{StaticResource CardBox}" Padding="10,8" Margin="0,2,5,3" BorderBrush="{Binding Edge}" Width="{Binding TileWidth}">
+                            <Border x:Name="TaskTile" Grid.IsSharedSizeScope="{Binding WideExchange}" Style="{StaticResource CardBox}" Padding="10,8" Margin="0,2,5,3" BorderBrush="{Binding Edge}" Width="{Binding TileWidth}">
                                 <Grid>
                                     <Grid.RowDefinitions>
                                         <RowDefinition Height="Auto" SharedSizeGroup="TaskBody"/>
@@ -129,6 +135,21 @@
                                             </ItemsControl.ItemTemplate>
                                         </ItemsControl>
                                         <TextBlock x:Name="TaskDetail" Text="{Binding Detail}" Visibility="{Binding DetailVisibility}" Foreground="{StaticResource TextSecondary}" TextWrapping="Wrap" Margin="0,3,0,0"/>
+                                        <ItemsControl x:Name="VendorRewards" ItemsSource="{Binding PossibleRewards}" Visibility="Collapsed" Margin="0,6,0,0">
+                                            <ItemsControl.ItemsPanel>
+                                                <ItemsPanelTemplate><UniformGrid Columns="{Binding RewardColumns}"/></ItemsPanelTemplate>
+                                            </ItemsControl.ItemsPanel>
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate>
+                                                    <Border Background="#40101A28" CornerRadius="5" Margin="2" Padding="4,2" ToolTip="{Binding Name}">
+                                                        <DockPanel>
+                                                            <Image Source="{Binding Icon}" Width="32" Height="32" Margin="0,0,5,0" RenderOptions.BitmapScalingMode="HighQuality"/>
+                                                            <TextBlock Text="{Binding Name}" Foreground="{StaticResource TextPrimary}" FontSize="12" VerticalAlignment="Center" TextWrapping="Wrap"/>
+                                                        </DockPanel>
+                                                    </Border>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
                                         <TextBlock x:Name="TaskRowClock" Tag="{Binding TaskClock}" Loaded="TaskClockLoaded" Unloaded="TaskClockUnloaded" Margin="0,3,0,0" VerticalAlignment="Center" Foreground="{StaticResource AccentGold}" FontSize="11"/>
                                         <ItemsControl ItemsSource="{Binding Rewards}">
                                             <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
@@ -149,10 +170,18 @@
                             </Border>
                             <DataTemplate.Triggers>
                                 <DataTrigger Binding="{Binding Task.Mode}" Value="exchange">
+                                    <Setter TargetName="TaskTile" Property="Background" Value="#232638"/>
                                     <Setter TargetName="ExchangeHeading" Property="Visibility" Value="Visible"/>
                                     <Setter TargetName="TaskHeading" Property="Visibility" Value="Collapsed"/>
                                     <Setter TargetName="TaskDetail" Property="Margin" Value="0"/>
                                     <Setter TargetName="TaskRowClock" Property="Visibility" Value="Collapsed"/>
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding WideExchange}" Value="True">
+                                    <Setter TargetName="VendorRewards" Property="Visibility" Value="Visible"/>
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding ExchangeDone}" Value="True">
+                                    <Setter TargetName="TaskTile" Property="Background" Value="#132623"/>
+                                    <Setter TargetName="ExchangeHeading" Property="Opacity" Value="0.78"/>
                                 </DataTrigger>
                             </DataTemplate.Triggers>
                         </DataTemplate></ItemsControl.ItemTemplate>
@@ -650,6 +679,7 @@
                             <TextBlock Text="世界与盯盘" FontSize="10.5" FontWeight="SemiBold" Foreground="{StaticResource TextMuted}" Margin="8,10,0,4"/>
                             <Button x:Name="NavWorldBtn" Content="&#xE774;   裂隙与赏金任务" Style="{StaticResource NavItemBtn}" Margin="0,0,0,2" Click="NavBtn_Click" Tag="6"/>
                             <Button x:Name="NavTasksBtn" Content="&#xE9D5;   任务推荐" Style="{StaticResource NavItemBtn}" Margin="0,0,0,2" Click="NavBtn_Click" Tag="11"/>
+                            <Button x:Name="NavLichBtn" Content="&#xE72E;   玄骸解密" Style="{StaticResource NavItemBtn}" Margin="0,0,0,2" Click="NavBtn_Click" Tag="16"/>
                             <Button x:Name="NavExchangesBtn" Content="&#xE8AB;   每周物品兑换" Style="{StaticResource NavItemBtn}" Margin="0,0,0,2" Click="NavBtn_Click" Tag="14"/>
                         </StackPanel>
                     </ScrollViewer>
@@ -1299,6 +1329,7 @@
                         <ItemsControl x:Name="ExchangeTasks" ItemTemplate="{StaticResource TaskSectionTemplate}"/>
                     </ScrollViewer>
                     <!-- ==================== PAGE 15: 规划（铸造收藏与材料清单） ==================== -->
+                    <ContentControl x:Name="LichPage" Visibility="Collapsed" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"/>
                     <views:CraftingPlannerView x:Name="Page15" Visibility="Collapsed"/>
                     <!-- ==================== PAGE 7: ⚙️ 主设置 ==================== -->
                     <DockPanel x:Name="Page7" Visibility="Collapsed">
@@ -1554,7 +1585,7 @@
                                         <Border Style="{StaticResource CardBox}" Margin="0,0,0,10">
                                             <StackPanel>
                                                 <CheckBox x:Name="InventoryMasterSwitch" Checked="InventoryMaster_Changed" Unchecked="InventoryMaster_Changed" Content="启用个人库存实时同步" FontWeight="SemiBold" FontSize="15" Foreground="{StaticResource TextPrimary}"/>
-                                                <TextBlock Text="点击单次同步会立即启动已安装的 AlecaFrame，已运行时直接等待。请等它启动后再进出地图。工具箱只读监听本地库存文件，同步或取消后均保持 AlecaFrame 运行。也可重读缓存或手动导入快照。"
+                                                <TextBlock Text="AlecaFrame 每次写入新库存后，工具箱会自动读取。点击单次同步会立即启动已安装的 AlecaFrame，已运行时直接等待。请等它启动后再进出地图。工具箱只读监听本地库存文件，同步或取消后均保持 AlecaFrame 运行。也可重读缓存或手动导入快照。"
                                                            Foreground="{StaticResource TextSecondary}" TextWrapping="Wrap" Margin="0,6,0,10"/>
 
                                                 <TextBlock x:Name="InvConnectionInfo" Text="最近校准：暂无记录" Foreground="{StaticResource AccentCyan}" FontWeight="SemiBold" TextWrapping="Wrap"/>
@@ -1583,7 +1614,8 @@
                                 </ScrollViewer>
                             </TabItem>
 
-                            <TabItem x:Name="MasterySettingsTab" Header="精通助手">
+                            <TabItem x:Name="AccountTab" Header="账号设置">
+                                <ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel>
                                 <Border Style="{StaticResource CardBox}" VerticalAlignment="Top">
                                     <StackPanel>
                                         <TextBlock Text="同步游戏账号精通档案" FontWeight="SemiBold" Margin="0,0,0,8"/>
@@ -1596,9 +1628,7 @@
                                         </WrapPanel>
                                     </StackPanel>
                                 </Border>
-                            </TabItem>
-                            <TabItem x:Name="AccountTab" Header="市场账号">
-                                <Border x:Name="MarketAccountCard" VerticalAlignment="Top" Style="{StaticResource CardBox}">
+                            <Border Margin="0,10,0,0" x:Name="MarketAccountCard" VerticalAlignment="Top" Style="{StaticResource CardBox}">
                                     <StackPanel>
                                         <TextBlock Foreground="{StaticResource TextPrimary}" x:Name="Identity" Text="Warframe Market 账号" FontWeight="SemiBold"/>
                                         <Button x:Name="LoginForm" Content="登录" HorizontalAlignment="Left" Style="{StaticResource ActionBtn}" Margin="0,8,0,0" Click="OpenMarketAccount_Click"/>
@@ -1606,6 +1636,7 @@
                                         <TextBlock x:Name="AccountFeedback" TextWrapping="Wrap" Foreground="{StaticResource TextSecondary}" Margin="0,8,0,0"/>
                                     </StackPanel>
                                 </Border>
+                            </StackPanel></ScrollViewer>
                             </TabItem>
 
                             <TabItem Header="游戏内浮窗">

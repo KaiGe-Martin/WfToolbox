@@ -11,8 +11,8 @@
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
     <AssemblyName>WfToolbox</AssemblyName>
     <RootNamespace>WfToolbox.App</RootNamespace>
-    <Version>1.0.8</Version>
-    <InformationalVersion>1.0.8</InformationalVersion>
+    <Version>1.0.9</Version>
+    <InformationalVersion>1.0.9</InformationalVersion>
   </PropertyGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="WfToolbox.Tests" />
@@ -27,6 +27,7 @@
     <Resource Include="Assets/Sponsor/*.png"/>
     <Resource Include="Assets/MasteryRanks/*.png"/>
     <EmbeddedResource Include="Assets/profile-glyphs.json" LogicalName="WfToolbox.ProfileGlyphs.json"/>
+    <Resource Include="Assets/Requiem/*.png" />
     <Resource Include="Assets/Polarities/*.png" />
     <Resource Include="Assets/CodexIcons/*.png" />
     <EmbeddedResource Include="Assets/resurgence-relics.json" LogicalName="WfToolbox.RelicProjections.json" />

@@ -525,10 +525,6 @@
         <Setter Property="Background" Value="Transparent"/>
         <Setter Property="Padding" Value="10,6"/>
         <Setter Property="Cursor" Value="Hand"/>
-        <Setter Property="UseLayoutRounding" Value="True"/>
-        <Setter Property="SnapsToDevicePixels" Value="True"/>
-        <Setter Property="TextOptions.TextFormattingMode" Value="Display"/>
-        <Setter Property="TextOptions.TextRenderingMode" Value="ClearType"/>
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="ComboBoxItem">
@@ -598,9 +594,8 @@
                                           Margin="10,3,28,3" VerticalAlignment="Center" HorizontalAlignment="Left"/>
 
                         <Popup x:Name="Popup" Placement="Bottom" IsOpen="{TemplateBinding IsDropDownOpen}"
-                               AllowsTransparency="True" Focusable="False" PopupAnimation="Fade">
-                            <Grid Margin="10,4,10,12" UseLayoutRounding="True" SnapsToDevicePixels="True"
-                                  TextOptions.TextFormattingMode="Display" TextOptions.TextRenderingMode="ClearType">
+                               AllowsTransparency="True" Focusable="False" PopupAnimation="None">
+                            <Grid Margin="10,4,10,12" TextOptions.TextHintingMode="Fixed">
                                 <!-- 阴影独立置于兄弟层，避免 DropShadowEffect 强制栅格化导致下拉文字模糊 -->
                                 <Border CornerRadius="7" Background="#FF1C2230">
                                     <Border.Effect>
@@ -609,7 +604,7 @@
                                 </Border>
                                 <Border x:Name="DropDownBorder" MinWidth="{TemplateBinding ActualWidth}" MaxHeight="300"
                                         Padding="2,4" CornerRadius="7"
-                                        Background="#FC202634" BorderBrush="#3AFFFFFF" BorderThickness="1">
+                                        Background="#FF202634" RenderOptions.ClearTypeHint="Enabled" BorderBrush="#3AFFFFFF" BorderThickness="1">
                                     <ScrollViewer VerticalScrollBarVisibility="Auto" SnapsToDevicePixels="True">
                                         <StackPanel IsItemsHost="True" KeyboardNavigation.DirectionalNavigation="Contained"/>
                                     </ScrollViewer>
