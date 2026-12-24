@@ -237,7 +237,7 @@ public partial class CraftingPlannerView : System.Windows.Controls.UserControl
             : $"已收藏 {goals.Count} 件装备 · 仍需获取 {totalNeededTypes} 种材料/部件";
         InventorySourceHint.Text = _inventory.HasSnapshot
             ? "进度已实时对接本地库存快照"
-            : "未导入库存快照（同步 AlecaFrame 后自动显示实时数量）";
+            : "未导入库存快照（同步库存后自动显示实时数量）";
 
         IEnumerable<AggregatedPlannerMaterial> filtered = aggregated;
         if (_onlyNeeded)

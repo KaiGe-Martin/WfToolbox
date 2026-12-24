@@ -95,6 +95,8 @@ public class AppSettings
 
     // 库存同步配置（并入主设置，自动同步默认关闭）
     public bool InventorySyncEnabled { get; set; } = true;
+    public bool UseAlecaFrame { get; set; } = false;
+    public bool InventorySourceChosen { get; set; } = false;
     public List<string> InvasionRewards { get; set; } = [];
     public List<string> CircuitRewards { get; set; } = [];
     public List<string> HiddenStandings { get; set; } = [];
