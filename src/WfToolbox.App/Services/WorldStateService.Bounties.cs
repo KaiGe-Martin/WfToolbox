@@ -27,7 +27,7 @@ public partial class WorldStateService
     internal static IReadOnlyDictionary<string, string> BountyTiers { get; } = new Dictionary<string, string>
     {
         ["1"] = "等级 1", ["2"] = "等级 2", ["3"] = "等级 3", ["4"] = "等级 4", ["5"] = "等级 5",
-        ["6"] = "等级 6", ["7"] = "等级 7 · 抗病毒", ["steel"] = "等级 6 · 钢铁专属", ["narmer"] = "合一众"
+        ["6"] = "等级 6 · 霍瓦尼亚", ["7"] = "杀毒MOD赏金", ["steel"] = "钢铁专属", ["narmer"] = "合一众"
     };
 
     private readonly HashSet<(string Map, string Slot, string Mission, DateTime Expiry)> _seenBounties = [];

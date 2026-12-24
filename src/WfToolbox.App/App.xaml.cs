@@ -302,13 +302,8 @@ public partial class App : System.Windows.Application
         {
             _quoteGrid?.Close();
             _toast.DismissScreenQuotes();
-            var selWin = new ScreenSelectionWindow(rivenOnly);
-            selWin.ShowDialog();
-            if (!selWin.Confirmed) return;
-
-            await Task.Delay(80);
-            var rect = selWin.SelectedScreenRect;
-            using var screenshot = LocalOcrService.CaptureScreenRegion(rect);
+            using var screenshot = ScreenSelectionWindow.SelectFrozen(rivenOnly, out var rect);
+            if (screenshot == null) return;
             var lines = await Task.Run(() => ScreenTextOcr.ReadWithBounds(screenshot));
             if (lines.Count == 0)
                 lines = await _ocr.RecognizeBitmapAsync(screenshot);
@@ -328,7 +323,7 @@ public partial class App : System.Windows.Application
                     var grid = new ScreenQuoteGridWindow();
                     _quoteGrid = grid;
                     grid.Closed += (_, _) => _quoteGrid = null;
-                    _ = grid.ShowQuotesAsync(hits, rect, _market, _mastery);
+                    _ = grid.ShowQuotesAsync(hits, rect, _market, _mastery, _inventory);
                     return;
                 }
             }
@@ -377,18 +372,17 @@ public partial class App : System.Windows.Application
                     if (codexHit != null)
                     {
                         var limit = codexHit.Sources[0].Kind is "星图资源" or "主要来源" ? 1 : 3;
+                        string WithStock(DropCodexEntry entry) => _inventory.CodexOwned(entry) is long count
+                            ? $"{entry.NameZh} [库存:{count}]" : entry.NameZh;
                         var multiple = blueprints.Count > 1;
                         var summary = multiple
-                            ? string.Join("\n", blueprints.Select(e => $"{e.NameZh} · {e.Sources[0].Where}（{e.Sources[0].Detail}）"))
+                            ? string.Join("\n", blueprints.Select(e => $"{WithStock(e)} · {e.Sources[0].Where}（{e.Sources[0].Detail}）"))
                             : string.Join("\n", codexHit.Sources.Take(limit).Select(s => $"[{s.Kind}] {s.Where}（{s.Detail}）"));
-                        var title = multiple ? $"📖 蓝图出处 · {blueprints.Count} 项" : $"📖 {codexHit.NameZh} · 掉落出处";
+                        var title = multiple ? $"📖 蓝图出处 · {blueprints.Count} 项" : $"📖 {WithStock(codexHit)} · 掉落出处";
                         _toast.ShowResult(title, summary, rect.Left, rect.Bottom + 8,
                             null, "#38BDF8", 11, null, multiple ? "展开首项 Wiki" : "展开完整 Wiki", () =>
                             {
-                                _mainWindow.Show();
-                                if (_mainWindow.WindowState == WindowState.Minimized) _mainWindow.WindowState = WindowState.Normal;
-                                _mainWindow.Activate();
-                                _mainWindow.JumpToDropCodex(codexHit.NameZh);
+                                _mainWindow.OpenScreenWiki(codexHit.NameZh, codexHit);
                             }, rect);
                         return;
                     }
@@ -397,9 +391,9 @@ public partial class App : System.Windows.Application
                     return;
                 }
 
-                var quotes = new List<(string Label, MarketItemEntry Item, MarketPriceResult? Price, string? SourceSummary)>();
+                var quotes = new List<(string Label, MarketItemEntry Item, MarketPriceResult? Price, string? SourceSummary, ScreenRelic[] Relics)>();
                 string? firstWhisper = null;
-                string? firstWikiName = null;
+                DropCodexEntry? firstWikiEntry = null;
                 foreach (var it in matchedItems.Take(4))
                 {
                     var price = await _market.FetchTopPriceAsync(it);
@@ -409,18 +403,16 @@ public partial class App : System.Windows.Application
                         firstWhisper ??= price.TopOrders.FirstOrDefault()?.WhisperCommand;
                     var hot = price is { LowestPlatinum: >= 25 } ? "🔥 " : "";
                     var codexEntry = _dropCodex.FindMarketItem(it, _market);
-                    firstWikiName ??= codexEntry?.NameZh ?? it.NameZh;
-                    string? srcSummary = codexEntry is { Sources.Count: > 0 }
+                    if (quotes.Count == 0) firstWikiEntry = codexEntry;
+                    var relics = _inventory.ScreenRelicSources(it);
+                    string? srcSummary = relics.Length == 0 && codexEntry is { Sources.Count: > 0 }
                         ? string.Join(" / ", codexEntry.Sources.Take(2).Select(s => $"{s.Where}({s.Detail})"))
                         : null;
-                    quotes.Add(($"{hot}{it.NameZh}{stockAndMastery}", it, price, srcSummary));
+                    quotes.Add(($"{hot}{it.NameZh}{stockAndMastery}", it, price, srcSummary, relics));
                 }
                 _toast.ShowScreenQuotes(quotes, rect, firstWhisper, () =>
                 {
-                    _mainWindow.Show();
-                    if (_mainWindow.WindowState == WindowState.Minimized) _mainWindow.WindowState = WindowState.Normal;
-                    _mainWindow.Activate();
-                    _mainWindow.JumpToDropCodex(firstWikiName!);
+                    _mainWindow.OpenScreenWiki(quotes[0].Item.NameZh, firstWikiEntry);
                 });
                 _mainWindow.RememberScreenQuote(quotes[0].Item, quotes[0].Price);
             }
@@ -450,32 +442,27 @@ public partial class App : System.Windows.Application
             var active = new HashSet<string>();
             foreach (var row in _worldState.Recommended.SelectMany(section => section.Rows))
             {
-                if (row.End<=now) continue;
+                if (row.End <= now || row.Mode is not ("invasion" or "arbitration")) continue;
                 string title;
                 string message;
-                Func<bool> enabled;
                 DateTime until=row.End;
-                if (row.Mode=="invasion" && row.Start<=now)
+                if (row.Mode=="invasion")
                 {
                     title="关注的入侵奖励";
                     message=string.Join("、",row.Rewards);
-                    enabled=()=>_settings.NotifyInvasion && row.RewardKinds.Any(_settings.InvasionRewards.Contains)
-                        && _worldState.Recommended.Any(section=>section.Rows.Any(r=>r.Key==row.Key));
                 }
-                else if (row.Mode=="arbitration")
+                else
                 {
                     bool starting=row.Start>now;
                     until=starting ? row.Start : row.End;
-                    if ((until-now).TotalMinutes>10) continue;
                     title=starting ? "高价值仲裁即将开始" : "高价值仲裁即将结束";
                     message=$"{row.Tier} 级　·　{until.ToLocalTime():HH:mm} {(starting?"开始":"结束")}";
-                    enabled=()=>starting ? _settings.NotifyArbStart : _settings.NotifyArbEnd;
                 }
-                else continue;
                 string key=row.Key+title;
                 active.Add(key);
-                if (enabled() && _taskNotified.Add(key))
-                    QueueNotice(enabled,until,()=>_toast.ShowResult(title,row.Title+"\n"+message,880,70,accentHex:"#E5B85C"));
+                if (row.NoticeDue(_settings, now) && _taskNotified.Add(key))
+                    QueueNotice(() => _worldState.Recommended.Any(section => section.Rows.Any(current =>
+                        current.Key == row.Key && current.NoticeDue(_settings, DateTime.UtcNow))), until,()=>_toast.ShowResult(title,row.Title+"\n"+message,880,70,accentHex:"#E5B85C"));
             }
             _taskNotified.IntersectWith(active);
         }

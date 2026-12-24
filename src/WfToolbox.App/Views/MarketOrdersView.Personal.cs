@@ -128,6 +128,7 @@ public partial class MarketOrdersView
                 string prompt = delete ? $"删除「{row.Name}」的挂单？" : $"确认「{row.Name}」已{(order.Type=="sell" ? "售出" : "购买")} ×{step}？";
                 if (System.Windows.MessageBox.Show(Window.GetWindow(this), prompt, delete ? "删除挂单" : "确认成交",
                     MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes) return;
+                if (!synchronized || !_ownRows.Contains(row)) return;
                 await RunAsync(() => WriteAsync(() => delete ? account.DeleteOrderAsync(order.Id) : account.CloseOrderAsync(order.Id, step)));
                 break;
         }

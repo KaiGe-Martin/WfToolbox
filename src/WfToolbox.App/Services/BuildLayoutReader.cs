@@ -21,11 +21,12 @@ internal static class BuildLayoutReader
         {
             if (isGameFrame && layout == null && area == null)
                 return new(null, null, "无法确定游戏布局，请选择下方布局后再识别。");
-            return new(kind, await BuildImageReader.ReadAsync(path, area));
+            var slots = await BuildImageReader.ReadAsync(path, area);
+            return new(kind ?? InferLayout(null, slots), slots);
         }
 
         if (area == null && !isGameFrame)
-            return new(kind, null, "此截图缺少完整游戏画面，请框选普通槽位后再识别。");
+            return new(kind, null, "识别失败，请粘贴完整的游戏配装画面。");
 
         if (isGameFrame && area == null && ReadAt(image, new Rectangle(1928, 276, 190, 70))
             .Any(line => BuildModCatalog.Key(line).Contains("关闭配装", StringComparison.Ordinal)))
@@ -156,7 +157,7 @@ internal static class BuildLayoutReader
         }
 
         int best = Math.Max(Math.Max(weaponScore, meleeScore), Math.Max(frameScore, companionScore));
-        if (best == 0) return null;
+        if (best == 0 || new[] { frameScore, meleeScore, weaponScore, companionScore }.Count(score => score == best) > 1) return null;
         if (frameScore == best) return BuildLayoutKind.Warframe;
         if (meleeScore == best) return BuildLayoutKind.Melee;
         if (weaponScore == best) return BuildLayoutKind.Weapon;

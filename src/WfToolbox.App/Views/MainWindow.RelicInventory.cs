@@ -364,10 +364,11 @@ public partial class MainWindow
         DateTime played = _logWatcher.TaskJournal?.LastPlayedUtc ?? DateTime.MinValue;
         bool stale = !synced.HasValue || played - synced.Value.UtcDateTime > TimeSpan.FromHours(1);
         string stamp = synced.HasValue ? $"{synced.Value.ToLocalTime():yyyy-MM-dd HH:mm:ss}" : "暂无记录";
-        SideLastSyncText.Text = stale ? "需要校准" : $"最近校准：{stamp}";
+        SideLastSyncText.Text = stale ? "尚未同步" : "最新同步";
         InvConnectionInfo.Text = (stale ? "需要校准　·　" : "") + $"最近校准：{stamp}";
         SideLastSyncText.ToolTip = InvConnectionInfo.ToolTip = $"{InvConnectionInfo.Text}\n最近游戏日志活动：{(played == DateTime.MinValue ? "未知" : played.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss"))}";
-        SideLastSyncText.Foreground = InvConnectionInfo.Foreground = stale ? System.Windows.Media.Brushes.Salmon : BrushGreen;
+        SideLastSyncText.SetResourceReference(TextBlock.ForegroundProperty, stale ? "AccentRed" : "AccentGreen");
+        InvConnectionInfo.Foreground = stale ? System.Windows.Media.Brushes.Salmon : BrushGreen;
     }
 
     private DateTime _retryGlyph;
@@ -397,6 +398,7 @@ public partial class MainWindow
             _suppressSettingEvents = false;
             return;
         }
+        OrderManager.ResetTradeSync();
         _inventory.SetSyncEnabled(InventoryMasterSwitch.IsChecked == true);
         AppPaths.SaveSettings(_settings);
         UpdateInventoryUi();
@@ -1258,8 +1260,16 @@ public partial class MainWindow
         BtnToggleRightDrawer.Content = _rightDrawerCollapsed ? "◫ 展开侧栏" : "◫ 收起侧栏";
     }
 
-    private void SwitchRightDrawerTab(int tabIdx)
+    private void SwitchRightDrawerTab(int tabIdx, bool auctions = false)
     {
+        if (!auctions && RivenAuctionPanel.Visibility == Visibility.Visible)
+        {
+            _auctionRequest++;
+            _continuousGrade = false;
+            RivenOutputBox.ItemsSource = null;
+        }
+        RivenAuctionPanel.Visibility = Visible(auctions);
+        RivenRefPrice.Visibility = RivenRefOffers.Visibility = Visible(!auctions);
         if (_rightDrawerCollapsed)
         {
             _rightDrawerCollapsed = false;
@@ -1274,7 +1284,7 @@ public partial class MainWindow
         if (tabIdx == 3) RefreshStandingSidebar();
         for (int i = 0; i < bodies.Length; i++)
         {
-            bodies[i].Visibility = i == tabIdx ? Visibility.Visible : Visibility.Collapsed;
+            bodies[i].Visibility = Visible(i == tabIdx && !auctions);
             btns[i].Style = (Style)FindResource(i == tabIdx ? "SegPillActiveBtn" : "SegPillBtn");
         }
     }

@@ -441,10 +441,26 @@ public partial class WorldStateService : IDisposable
 
     private static string FissureMissionKey(string name) => name == "虚空级联" ? "虚空覆涌" : name;
 
+    internal static bool WatchesFissureMission(FissureWatchFilter filter, string mission) =>
+        filter.WatchedMissionTypes.Concat(ExtraFissureMissions(filter)).Any(type =>
+            string.Equals(FissureMissionKey(type), FissureMissionKey(mission), StringComparison.OrdinalIgnoreCase));
+
+    internal static void ToggleFissureMission(FissureWatchFilter filter, string mission)
+    {
+        if (!WatchesFissureMission(filter, mission))
+        {
+            filter.WatchedMissionTypes.Add(mission);
+            return;
+        }
+        bool Matches(string type) => FissureMissionKey(type) == FissureMissionKey(mission);
+        filter.WatchedMissionTypes.RemoveAll(Matches);
+        var extra = ExtraFissureMissions(filter);
+        if (extra.Any(Matches)) filter.ExtraCustomTypes = string.Join("、", extra.Where(type => !Matches(type)));
+    }
+
     public static bool MatchesWatchFilter(FissureItem f, FissureWatchFilter filter) =>
         filter.WatchedModes.Contains(f.ModeTag) && filter.WatchedTiers.Contains(f.TierZh) &&
-        filter.WatchedMissionTypes.Concat(ExtraFissureMissions(filter)).Any(type =>
-            string.Equals(FissureMissionKey(type), FissureMissionKey(f.MissionTypeZh), StringComparison.OrdinalIgnoreCase));
+        WatchesFissureMission(filter, f.MissionTypeZh);
 
     public CycleStatusItem[] GetMiniBarCycles() =>
         Cycles.Where(c => _settings.MiniBarWorlds.Contains(c.Zone)).ToArray();

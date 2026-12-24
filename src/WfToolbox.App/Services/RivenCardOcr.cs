@@ -47,6 +47,19 @@ internal sealed class RivenCardOcr
     private static bool IsPurpleText(int red, int green, int blue) =>
         red > 46 && blue > 63 && red - green > 12 && blue - green > 23 && blue > red;
 
+    internal static IReadOnlyList<string> ReadImport(Bitmap image)
+    {
+        // 整卡的发光边框会把多行紫字连成一块，先排除边框、插画和段位栏。
+        if (image.Width >= 120 && image.Height / (double)image.Width is > 1.2 and < 1.65)
+        {
+            var area = Rectangle.FromLTRB(image.Width / 10, image.Height * 48 / 100,
+                image.Width - image.Width / 10, image.Height * 82 / 100);
+            using var panel = image.Clone(area, PixelFormat.Format32bppArgb);
+            return Read(panel, panel.Width / 348.0);
+        }
+        return Read(image, Math.Clamp(image.Width / 348.0, .5, 2));
+    }
+
     internal static IReadOnlyList<string> Read(Bitmap card, double scale)
     {
         try

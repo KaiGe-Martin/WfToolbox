@@ -74,6 +74,107 @@ public class BuildLibraryTests
     }
 
     [Fact]
+    public void ManualBuildAndSeparateSheetsRoundTripWithoutReplacingScreenshots()
+    {
+        var root = Directory.CreateTempSubdirectory("wf-sheets-");
+        try
+        {
+            var library = new BuildLibrary(root.FullName);
+            var build = library.Add() with { Name = "整套", Notes = "备注", Riven = "+多重" };
+            var first = build.Sheets.Single() with { Title = "战甲", Layout = BuildLayoutKind.Warframe, Slots = [new(0, "盲怒")] };
+            var second = new BuildSheet(Guid.NewGuid(), "绑定武器", NeedsLayout: true);
+            build = build.WithSheet(first) with { AdditionalSheets = [second] };
+            library.SaveDetails(build);
+            var restored = Assert.Single(library.Load(out int errors));
+            Assert.Equal(0, errors);
+            Assert.True(restored.Sheets.Last().NeedsLayout);
+            Assert.False(File.Exists(library.ImagePath(build.Id)));
+            var image = BitmapSource.Create(2, 1, 96, 96, PixelFormats.Bgra32, null, new byte[8], 8);
+            library.Attach(build.Id, second.Id, image);
+            Assert.Throws<IOException>(() => library.Attach(build.Id, second.Id, image));
+            library.SaveDetails(restored.WithSheet(second with { Layout = BuildLayoutKind.Companion,
+                NeedsLayout = false, Slots = [new(BuildSlot.MainPosition(9), "动物本能")] }));
+            restored = Assert.Single(library.Load(out _));
+            Assert.Equal(2, library.ReadImage(build.Id, second.Id).PixelWidth);
+            Assert.False(File.Exists(library.ImagePath(build.Id)));
+            Assert.Equal("盲怒", restored.Slots![0].Name);
+            Assert.Equal("动物本能", restored.Sheets.Last().Slots![0].Name);
+            Assert.Equal("备注", restored.Notes);
+            Assert.Equal("+多重", restored.Riven);
+            Assert.Equal(BuildLayoutKind.Companion, restored.Sheets.Last().Layout);
+        }
+        finally { root.Delete(true); }
+    }
+
+    [Fact]
+    public void ReplaceOnlySelectedSheetAndRestoreItsImageIfDetailsCannotBeSaved()
+    {
+        var root = Directory.CreateTempSubdirectory("wf-change-sheet-");
+        try
+        {
+            var library = new BuildLibrary(root.FullName);
+            BitmapSource Image(int width) => BitmapSource.Create(width, 1, 96, 96, PixelFormats.Bgra32, null, new byte[width * 4], width * 4);
+            var extra = new BuildSheet(Guid.NewGuid(), "副武器", Slots: [new(0, "痉挛")]);
+            var build = library.Add(Image(1)) with { Slots = [new(0, "膛线")], AdditionalSheets = [extra] };
+            library.SaveDetails(build);
+            library.Attach(build.Id, extra.Id, Image(2));
+            var changed = build.WithSheet(extra with { Slots = [new(0, "致命洪流")] });
+            var details = Path.Combine(Path.GetDirectoryName(library.ImagePath(build.Id))!, "配装.json");
+            using (File.OpenRead(details))
+            {
+                var staged = library.StageImage(build.Id, extra.Id, Image(3));
+                var failure = Record.Exception(() => library.CommitSheet(changed, extra.Id, staged));
+                Assert.True(failure is IOException or UnauthorizedAccessException);
+            }
+            Assert.Equal(2, library.ReadImage(build.Id, extra.Id).PixelWidth);
+            Assert.Equal("痉挛", library.Load(out _).Single().Sheets.Last().Slots![0].Name);
+            library.CommitSheet(changed, extra.Id, library.StageImage(build.Id, extra.Id, Image(3)));
+            Assert.Equal(3, library.ReadImage(build.Id, extra.Id).PixelWidth);
+            Assert.Equal(1, library.ReadImage(build.Id).PixelWidth);
+            var saved = Assert.Single(library.Load(out _));
+            Assert.Equal("膛线", saved.Slots![0].Name);
+            Assert.Equal("致命洪流", saved.Sheets.Last().Slots![0].Name);
+        }
+        finally { root.Delete(true); }
+    }
+
+    [Fact]
+    public void DuplicateCopiesAllSheetsAndImagesWithIndependentIdsAndNoFavorite()
+    {
+        var dir = Directory.CreateTempSubdirectory("wf-copy-");
+        try
+        {
+            var library = new BuildLibrary(dir.FullName);
+            var image = BitmapSource.Create(2, 1, 96, 96, PixelFormats.Bgra32, null, new byte[8], 8);
+            var extra = new BuildSheet(Guid.NewGuid(), "副手", BuildLayoutKind.Weapon, [new(0, "痉挛")]);
+            var source = library.Add(image) with { Name = "战甲", Pinned = true, Notes = "说明", Riven = "紫卡",
+                Slots = [new(0, "盲怒")], AdditionalSheets = [extra, new BuildSheet(Guid.NewGuid())] };
+            library.SaveDetails(source);
+            library.Attach(source.Id, extra.Id, image);
+            var copy = library.Duplicate(source);
+            Assert.False(copy.Pinned);
+            Assert.Empty(copy.Sheets.Select(s => s.Id).Intersect(source.Sheets.Select(s => s.Id)));
+            Assert.Equal(3, copy.Sheets.Count());
+            Assert.Equal(source.Notes, copy.Notes);
+            Assert.Equal(source.Riven, copy.Riven);
+            Assert.Equal(extra.Slots, copy.AdditionalSheets![0].Slots);
+            Assert.Equal(extra.Layout, copy.AdditionalSheets[0].Layout);
+            library.Delete(source.Id);
+            Assert.Equal(copy.Id, library.Load(out _).Single().Id);
+            Assert.Equal(2, library.ReadImage(copy.Id).PixelWidth);
+            Assert.Equal(2, library.ReadImage(copy.Id, copy.AdditionalSheets[0].Id).PixelWidth);
+        }
+        finally { dir.Delete(true); }
+    }
+
+    [Fact]
+    public void AmbiguousCroppedLayoutRequiresUserChoice()
+    {
+        Assert.Null(BuildLayoutReader.InferLayout(null, [new(0, "盲怒"), new(1, "膛线")]));
+        Assert.Equal(BuildLayoutKind.Warframe, BuildLayoutReader.InferLayout(null, [new(0, "盲怒")]));
+    }
+
+    [Fact]
     public void PinSlotsAndDeleteRoundTripAlongsideLegacyBuild()
     {
         var root = Directory.CreateTempSubdirectory("wf-build-slots-");

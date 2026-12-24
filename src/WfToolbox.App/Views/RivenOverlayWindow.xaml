@@ -145,13 +145,13 @@
                                         <ControlTemplate TargetType="Button">
                                             <Border x:Name="sbd" Background="#22FFFFFF" BorderBrush="#26FFFFFF" BorderThickness="1" CornerRadius="6" Padding="6,5">
                                                 <StackPanel>
-                                                    <DockPanel Margin="0,0,0,3">
-                                                        <TextBlock Text="{Binding SimilarityText}" FontSize="10" FontWeight="Bold" Foreground="#A5F3FC" VerticalAlignment="Center"/>
-                                                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                                                    <TextBlock Text="{Binding SimilarityText, StringFormat=相似度 {0}}" FontSize="10" FontWeight="Bold" Foreground="#A5F3FC"/>
+                                                    <Viewbox StretchDirection="DownOnly" HorizontalAlignment="Left" Margin="0,1,0,3">
+                                                        <StackPanel Orientation="Horizontal">
                                                             <TextBlock Text="{Binding PriceText}" FontSize="11" FontWeight="Bold" Foreground="#FFFFFF" Margin="0,0,3,0"/>
                                                             <Image Source="{StaticResource IconPlatinum}" Width="11" Height="11"/>
                                                         </StackPanel>
-                                                    </DockPanel>
+                                                    </Viewbox>
                                                     <TextBlock Text="{Binding AttrLinesText}" FontSize="9.8" Foreground="#E2E8F0" LineHeight="13" TextTrimming="CharacterEllipsis" MaxHeight="54"/>
                                                 </StackPanel>
                                             </Border>

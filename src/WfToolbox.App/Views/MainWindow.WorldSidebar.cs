@@ -65,7 +65,7 @@ public partial class MainWindow
 
         var invasions = world.Recommended.Where(section => section.Name == "入侵")
             .SelectMany(section => section.Rows)
-            .Where(task => IsActive(task) && task.RewardKinds.Any(settings.InvasionRewards.Contains))
+            .Where(task => IsActive(task) && task.MatchesWatch(settings))
             .Select(task =>
             {
                 if (journal == null || player.Length == 0) return (Done: false, Row: TaskRow(task));
@@ -92,7 +92,7 @@ public partial class MainWindow
         }).ToArray();
         AddGroup("关注的赏金", bounties);
 
-        var arbitrations = world.UpcomingHighValueArbitrations(now).Take(3).Select(task =>
+        var arbitrations = world.UpcomingHighValueArbitrations(now).Where(task => task.MatchesWatch(settings)).Take(3).Select(task =>
         {
             WatchBoundary(task.Start);
             WatchBoundary(task.End);

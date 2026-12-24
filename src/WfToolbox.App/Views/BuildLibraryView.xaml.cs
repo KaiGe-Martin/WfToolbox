@@ -214,28 +214,145 @@ public partial class BuildLibraryView : System.Windows.Controls.UserControl
         _overlay = null;
     }
 
-    public BuildLibraryView()
+    private Guid? _pasteTarget;
+
+    public BuildLibraryView() => InitializeComponent();
+
+    private BuildSheetView? ViewFor(Guid id) =>
+        SheetsPanel.Children.OfType<BuildSheetView>().FirstOrDefault(v => v.SheetId == id);
+
+    private static BuildSheet? GetSheet(ListBoxItem row, Guid id) =>
+        ((SavedBuild)row.Content).Sheets.FirstOrDefault(s => s.Id == id);
+
+    private bool SaveSheet(ListBoxItem row, BuildSheet sheet)
     {
-        InitializeComponent();
-        AddLayoutButton("自动", null);
-        foreach (var layout in BuildLayout.All) AddLayoutButton(layout.Title, layout.Kind);
+        if (!BuildList.Items.Contains(row) || GetSheet(row, sheet.Id) == null) return false;
+        if (!UpdateRow(row, ((SavedBuild)row.Content).WithSheet(sheet))) return false;
+        if (_active == row && ViewFor(sheet.Id) is { } view) ShowSheet(view, sheet);
+        return true;
     }
 
-    private void AddLayoutButton(string title, BuildLayoutKind? kind)
+    private void NewBuild_Click(object sender, RoutedEventArgs e)
     {
-        var button = new System.Windows.Controls.Button { Content = title, Tag = kind,
-            Margin = new Thickness(0, 0, 4, 4), Padding = new Thickness(7, 3, 7, 3) };
-        button.Click += async (_, _) =>
+        if (!SaveEdits()) return;
+        try { SelectNew(_library.Add()); }
+        catch (Exception ex) when (IsStorageError(ex)) { Status.Text = $"新增失败：{ex.Message}"; }
+    }
+
+    private void SelectNew(SavedBuild build)
+    {
+        var row = Row(build);
+        InsertSorted(row);
+        BuildList.SelectedItem = row;
+        BuildList.ScrollIntoView(row);
+        NameBox.Focus();
+        NameBox.SelectAll();
+    }
+
+    private void AppendSheet()
+    {
+        if (_active is not { Content: SavedBuild build } row || !SaveEdits()) return;
+        build = (SavedBuild)row.Content;
+        var sheet = new BuildSheet(Guid.NewGuid());
+        var updated = build with { AdditionalSheets = [.. build.AdditionalSheets ?? [], sheet] };
+        if (!UpdateRow(row, updated)) return;
+        var view = CreateSheet(row, sheet);
+        ShowSlots(updated);
+        Target(sheet.Id);
+        view.SheetName.Focus();
+        Dispatcher.InvokeAsync(() => view.BringIntoView(), System.Windows.Threading.DispatcherPriority.Loaded);
+    }
+
+    private static bool HasCards(BuildSheet sheet) =>
+        sheet.Slots?.Any(slot => !string.IsNullOrWhiteSpace(slot.Name)) == true;
+
+    private void Target(Guid? id)
+    {
+        _pasteTarget = id;
+        foreach (BuildSheetView view in SheetsPanel.Children)
+            view.RefreshPaste(view.SheetId == id, _reading.Contains(view.SheetId));
+    }
+
+    private async Task RemoveSheetAsync(ListBoxItem row, Guid id)
+    {
+        if (row.Content is not SavedBuild build || id == build.Id || _reading.Contains(id)) return;
+        if (ViewFor(id) is not { } removing) return;
+        var dialog = new DeleteBuildWindow($"配卡 {SheetsPanel.Children.IndexOf(removing) + 1}", true) { Owner = Window.GetWindow(this) };
+        if (!await dialog.ShowSecondary() || _active != row || _reading.Contains(id)) return;
+        build = (SavedBuild)row.Content;
+        var updated = build with { AdditionalSheets = build.AdditionalSheets?.Where(s => s.Id != id).ToArray() };
+        if (!UpdateRow(row, updated)) return;
+        if (_overlayBuildId == id) CloseOverlay();
+        if (ViewFor(id) is { } removed) SheetsPanel.Children.Remove(removed);
+        ShowSlots(updated);
+        if (_pasteTarget == id)
         {
-            if (_active is not { Content: SavedBuild build } row || build.Layout == kind ||
-                _reading.Contains(build.Id) || !SaveEdits()) return;
-            var updated = ((SavedBuild)row.Content) with { Layout = kind };
-            if (!UpdateRow(row, updated)) return;
-            ShowSlots(updated);
-            if (_overlayBuildId == updated.Id && _overlay?.IsDisposed != true)
-                await ShowBuildOverlayAsync(row);
+            _pasteTarget = null;
+            var empty = SheetsPanel.Children.OfType<BuildSheetView>().LastOrDefault(v => v.Paste.Visibility == Visibility.Visible);
+            if (empty != null) Target(empty.SheetId);
+        }
+        Status.Text = "已移除此组配卡。";
+        try { File.Delete(_library.ImagePath(build.Id, id)); }
+        catch (Exception ex) when (IsStorageError(ex)) { Status.Text = $"配卡已移除，原图清理失败：{ex.Message}"; }
+    }
+
+    private BuildSheetView CreateSheet(ListBoxItem row, BuildSheet sheet)
+    {
+        Guid id = sheet.Id;
+        var build = (SavedBuild)row.Content;
+        var view = new BuildSheetView(id);
+        view.SlotGrid.ItemTemplate = view.ExtraSlots.ItemTemplate = (DataTemplate)FindResource("SlotCard");
+        view.SheetName.Text = sheet.Title;
+        view.SheetName.TextChanged += (_, _) =>
+        {
+            if (_active == row && GetSheet(row, id) is { } current)
+                SaveSheet(row, current with { Title = view.SheetName.Text });
         };
-        LayoutButtons.Children.Add(button);
+        view.PreviewMouseDown += (_, _) => { if (view.Paste.Visibility == Visibility.Visible) Target(id); };
+        view.Append.Click += (_, _) => AppendSheet();
+        view.Paste.Click += (_, _) => { Target(id); ReadClipboard(false); };
+        view.Remove.Click += async (_, _) => await RemoveSheetAsync(row, id);
+        view.Overlay.Click += async (_, _) => await ShowBuildOverlayAsync(row, id);
+        view.Zoom.Click += (_, _) => Zoom(view);
+        view.Change.Click += (_, _) =>
+        {
+            if (GetSheet(row, id) is not { } current || _reading.Contains(id)) return;
+            view.Changing = !view.Changing;
+            view.Candidate = null;
+            view.ChooseLayout = false;
+            ShowSheet(view, current);
+            Target(view.Changing ? id : SheetsPanel.Children.OfType<BuildSheetView>()
+                .LastOrDefault(v => v.Paste.Visibility == Visibility.Visible)?.SheetId);
+            Status.Text = "";
+        };
+        if (File.Exists(_library.ImagePath(build.Id, id)))
+        {
+            try { view.Preview.Source = _library.ReadImage(build.Id, id); }
+            catch (Exception ex) when (IsStorageError(ex)) { Status.Text = $"原图无法读取：{ex.Message}"; }
+        }
+        view.ChooseLayoutButton.Click += (_, _) =>
+        {
+            if (view.Candidate is not { } image) return;
+            var menu = new System.Windows.Controls.ContextMenu
+            {
+                Style = (Style)FindResource("BuildMenu"), PlacementTarget = view.ChooseLayoutButton,
+                Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom
+            };
+            foreach (var choice in BuildLayout.All)
+            {
+                var option = new MenuItem { Header = choice.Title, Style = (Style)FindResource("BuildMenuEntry") };
+                option.Click += async (_, _) =>
+                {
+                    Target(id);
+                    await RecognizeAsync(row, view, image, choice.Kind);
+                };
+                menu.Items.Add(option);
+            }
+            menu.IsOpen = true;
+        };
+        SheetsPanel.Children.Add(view);
+        ShowSheet(view, sheet);
+        return view;
     }
 
     private void View_IsVisibleChanged(object sender, DependencyPropertyChangedEventArgs e)
@@ -253,7 +370,28 @@ public partial class BuildLibraryView : System.Windows.Controls.UserControl
         catch (Exception ex) when (IsStorageError(ex)) { Status.Text = $"读取配装失败：{ex.Message}"; }
     }
 
-    private ListBoxItem Row(SavedBuild build) => new() { Content = build, ContentTemplate = (DataTemplate)FindResource("BuildRow") };
+    private ListBoxItem Row(SavedBuild build)
+    {
+        var row = new ListBoxItem { Content = build, ContentTemplate = (DataTemplate)FindResource("BuildRow") };
+        var menu = new System.Windows.Controls.ContextMenu { Style = (Style)FindResource("BuildMenu") };
+        var style = (Style)FindResource("BuildMenuEntry");
+        var copy = new MenuItem { Header = "复制配卡", Style = style };
+        var remove = new MenuItem { Header = "删除配卡", Style = style };
+        remove.SetResourceReference(ForegroundProperty, "AccentRed");
+        row.PreviewMouseRightButtonDown += (_, _) => BuildList.SelectedItem = row;
+        copy.Click += (_, _) =>
+        {
+            if (!SaveEdits() || row.Content is not SavedBuild current) return;
+            if (current.Sheets.Any(s => _reading.Contains(s.Id))) { Status.Text = "请等识别完成后再复制。"; return; }
+            try { SelectNew(_library.Duplicate(current)); }
+            catch (Exception ex) when (IsStorageError(ex)) { Status.Text = $"复制失败：{ex.Message}"; }
+        };
+        remove.Click += (_, e) => { if (_active == row) Delete_Click(row, e); };
+        menu.Items.Add(copy);
+        menu.Items.Add(remove);
+        row.ContextMenu = menu;
+        return row;
+    }
 
     private static bool IsStorageError(Exception ex) => ex is IOException or UnauthorizedAccessException or
         ExternalException or FormatException or NotSupportedException or JsonException or InvalidDataException or ArgumentException;
@@ -268,10 +406,12 @@ public partial class BuildLibraryView : System.Windows.Controls.UserControl
         {
             var data = Clipboard.GetDataObject();
             bool textEditor = fromKeyboard && Keyboard.FocusedElement is System.Windows.Controls.TextBox;
-            if (textEditor && data?.GetDataPresent(DataFormats.UnicodeText) == true) return false;
+            if (textEditor && _pasteTarget == null && data?.GetDataPresent(DataFormats.UnicodeText) == true) return false;
             if (data != null && PasteImage(data)) return true;
             if (textEditor) return false;
-            Status.Text = "剪贴板里没有可保存的图片。";
+            if (_pasteTarget is Guid id && ViewFor(id) is { } target && !_reading.Contains(id))
+                _ = target.ShowFailureAsync("剪贴板中没有图片，请复制截图后重试", () => _pasteTarget == id);
+            else Status.Text = "剪贴板里没有可保存的图片。";
         }
         catch (Exception ex) when (IsStorageError(ex)) { Status.Text = $"粘贴失败：{ex.Message}"; }
         return true;
@@ -282,12 +422,17 @@ public partial class BuildLibraryView : System.Windows.Controls.UserControl
         var image = ClipboardImage.Read(data);
         if (image == null) return false;
         if (!SaveEdits()) return true;
-        var row = Row(_library.Add(image));
-        InsertSorted(row);
-        BuildList.SelectedItem = row;
-        BuildList.ScrollIntoView(row);
-        NameBox.Focus(); NameBox.SelectAll();
-        _ = RecognizeAsync(row);
+        if (_active is { } row && _pasteTarget is Guid target && ViewFor(target) is { } view)
+        {
+            if (!_reading.Contains(target)) _ = RecognizeAsync(row, view, image);
+        }
+        else
+        {
+            var entry = _library.Add(image);
+            SelectNew(entry);
+            if (_active is { } added && ViewFor(entry.Id) is { } first)
+                _ = RecognizeAsync(added, first, first.Preview.Source as BitmapSource ?? image);
+        }
         return true;
     }
 
@@ -298,9 +443,12 @@ public partial class BuildLibraryView : System.Windows.Controls.UserControl
         try
         {
             if (!SaveEdits()) { BuildList.SelectedItem = _active; return; }
-            var image = _library.ReadImage(build.Id);
             _active = row;
-            Preview.Source = image;
+            _pasteTarget = null;
+            Status.Text = "";
+            SheetsPanel.Children.Clear();
+            Editor.ScrollToTop();
+            foreach (var sheet in build.Sheets) CreateSheet(row, sheet);
             NameBox.Text = build.Name;
             NotesBox.Text = build.Notes;
             RivenBox.Text = build.Riven;
@@ -308,8 +456,8 @@ public partial class BuildLibraryView : System.Windows.Controls.UserControl
             Editor.Visibility = Visibility.Visible;
             NameBox.Tag = build.DisplayName;
             ShowSlots(build);
-            Status.Text = _reading.Contains(build.Id) ? "正在识别卡槽…" :
-                build.Slots == null ? "可从已有截图识别卡槽，或点击槽位手动填写。" : "";
+            var empty = SheetsPanel.Children.OfType<BuildSheetView>().LastOrDefault(v => v.Paste.Visibility == Visibility.Visible);
+            if (empty != null) Target(empty.SheetId);
         }
         catch (Exception ex) when (IsStorageError(ex))
         {
@@ -360,6 +508,30 @@ public partial class BuildLibraryView : System.Windows.Controls.UserControl
 
     private void ShowSlots(SavedBuild build)
     {
+        foreach (var sheet in build.Sheets)
+            if (ViewFor(sheet.Id) is { } view) ShowSheet(view, sheet);
+    }
+
+    private void ShowSheet(BuildSheetView view, BuildSheet build)
+    {
+        if (_active is not { } row) return;
+        bool first = ((SavedBuild)row.Content).Id == build.Id;
+        bool hasImage = view.Preview.Source != null;
+        bool reading = _reading.Contains(build.Id);
+        view.Remove.Visibility = first ? Visibility.Collapsed : Visibility.Visible;
+        view.Remove.IsEnabled = !reading;
+        view.Append.Visibility = SheetsPanel.Children.IndexOf(view) == SheetsPanel.Children.Count - 1 ? Visibility.Visible : Visibility.Collapsed;
+        bool filled = HasCards(build);
+        view.Change.Visibility = filled ? Visibility.Visible : Visibility.Collapsed;
+        view.Change.IsEnabled = !reading;
+        view.Change.Content = view.Changing ? "取消变更" : "变更配卡";
+        view.Paste.Visibility = !filled || view.Changing || reading ? Visibility.Visible : Visibility.Collapsed;
+        view.RefreshPaste(_pasteTarget == build.Id, reading);
+        view.Original.IsEnabled = hasImage;
+        view.Margin = new Thickness(0, first ? 0 : 12, 0, 0);
+        var layout = BuildLayout.Find(build.Layout);
+        view.Caption.Text = $"配卡 {SheetsPanel.Children.IndexOf(view) + 1}" + (layout == null ? "" : $" · {layout.Title}");
+        view.ChooseLayoutButton.Visibility = view.ChooseLayout && !reading ? Visibility.Visible : Visibility.Collapsed;
         var owned = _inventory?.ModsAndArcanes.Where(row => row.Count > 0)
             .Select(row => row.Slug).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var slots = BuildSlot.Complete(build.Slots).Select(slot => slot with
@@ -367,22 +539,13 @@ public partial class BuildLibraryView : System.Windows.Controls.UserControl
             MissingFromInventory = _inventory?.HasUpgradeInventory == true &&
                 FindStockItem(slot) is { GameRef.Length: > 0 } item && !owned!.Contains(item.Slug)
         }).ToArray();
-        var layout = BuildLayout.Find(build.Layout);
-        SlotGrid.Tag = layout?.Columns ?? 4;
-        SlotGrid.ItemsSource = layout == null ? slots.Take(8).ToArray() :
+        view.SlotGrid.Tag = layout?.Columns ?? 4;
+        view.SlotGrid.ItemsSource = layout == null ? slots.Take(8).ToArray() :
             layout.MainSlots.Select(spot => slots[spot.Position]).ToArray();
-        ExtraSlots.ItemsSource = layout == null ? slots.Skip(8).Take(4).ToArray() :
+        view.ExtraSlots.ItemsSource = layout == null ? slots.Skip(8).Take(4).ToArray() :
             layout.Extras.Select(spot => slots[spot.Position] with { LayoutLabel = spot.Label }).ToArray();
-        ExtraSlots.Visibility = layout is { Extras.Length: 0 } ? Visibility.Collapsed : Visibility.Visible;
+        view.ExtraSlots.Visibility = layout is { Extras.Length: 0 } ? Visibility.Collapsed : Visibility.Visible;
 
-        bool reading = _reading.Contains(build.Id);
-        foreach (System.Windows.Controls.Button button in LayoutButtons.Children)
-        {
-            button.Style = (Style)FindResource(Equals(button.Tag, build.Layout) ? "SegPillActiveBtn" : "SegPillBtn");
-            button.IsEnabled = !reading;
-        }
-        ReadButton.Content = build.Slots != null && !build.HasReadCardDetails ? "补读等级与极性" : "识别截图";
-        ReadButton.IsEnabled = SelectAreaButton.IsEnabled = !reading;
     }
 
     private MarketItemEntry? FindStockItem(BuildSlot slot)
@@ -396,15 +559,9 @@ public partial class BuildLibraryView : System.Windows.Controls.UserControl
         return match.MoveNext() ? null : item;
     }
 
-    private async void Overlay_Click(object sender, RoutedEventArgs e)
+    private async Task ShowBuildOverlayAsync(ListBoxItem row, Guid id)
     {
-        if (_active is { Content: SavedBuild } row)
-            await ShowBuildOverlayAsync(row);
-    }
-
-    private async Task ShowBuildOverlayAsync(ListBoxItem row)
-    {
-        var build = (SavedBuild)row.Content;
+        if (GetSheet(row, id) is not { } build) return;
         if (build.Slots == null || !build.Slots.Any(slot => !string.IsNullOrWhiteSpace(slot.Name)))
         {
             Status.Text = "请先识别或填写至少一个卡槽。";
@@ -417,33 +574,33 @@ public partial class BuildLibraryView : System.Windows.Controls.UserControl
         try
         {
             var layout = BuildLayout.Find(build.Layout);
-            if (layout == null)
+            if (layout == null && File.Exists(_library.ImagePath(((SavedBuild)row.Content).Id, id)))
             {
                 Status.Text = "正在识别浮层布局…";
-                string path = _library.ImagePath(build.Id);
+                string path = _library.ImagePath(((SavedBuild)row.Content).Id, id);
                 try { layout = BuildLayout.Find(await Task.Run(() => BuildLayoutReader.DetectSavedLayout(path))); }
                 catch (Exception ex) when (IsStorageError(ex) || ex is InvalidOperationException) { }
 
                 if (request != _overlayRequestVersion || _active != row) return;
             }
 
-            var current = (SavedBuild)row.Content;
+            if (GetSheet(row, id) is not { } current) return;
             var slots = BuildSlot.Complete(current.Slots);
             var filled = slots.Where(slot => !string.IsNullOrWhiteSpace(slot.Name)).Select(slot => slot.Position).ToHashSet();
-            layout = BuildLayout.Find(current.Layout) ?? layout ?? BuildLayout.Find(BuildLayoutReader.InferLayout(current.Name, slots));
+            layout = BuildLayout.Find(current.Layout) ?? layout ?? BuildLayout.Find(BuildLayoutReader.InferLayout(string.IsNullOrWhiteSpace(current.Title) && current.Id == ((SavedBuild)row.Content).Id ? ((SavedBuild)row.Content).Name : current.Title, slots));
             bool automaticFallback = layout == null;
             layout ??= BuildLayout.All.OrderByDescending(candidate => candidate.Slots.Count(slot => filled.Contains(slot.Position)))
                 .ThenBy(candidate => candidate.Kind != BuildLayoutKind.Weapon).First();
 
             if (!layout.Slots.Any(slot => filled.Contains(slot.Position)))
             {
-                Status.Text = "这个布局的槽位还没有填写，可用下方按钮切换。";
+                Status.Text = "这个布局的槽位还没有填写。";
                 return;
             }
 
             _overlay = new BuildGameOverlay(slots, layout);
             Status.Text = automaticFallback
-                ? $"未识别布局，先显示{layout.Title}浮层。可用下方按钮切换。"
+                ? $"未识别布局，先显示{layout.Title}浮层。"
                 : $"返回游戏升级页面查看{layout.Title}配装浮层。";
         }
         finally
@@ -564,6 +721,7 @@ public partial class BuildLibraryView : System.Windows.Controls.UserControl
         if (!await dialog.ShowSecondary() || _active != row) return;
         try { _library.Delete(build.Id); }
         catch (Exception ex) when (IsStorageError(ex)) { Status.Text = $"删除失败：{ex.Message}"; return; }
+        if (build.Sheets.Any(s => s.Id == _overlayBuildId)) CloseOverlay();
         int index = BuildList.SelectedIndex;
         _active = null;
         BuildList.Items.Remove(row);
@@ -577,79 +735,107 @@ public partial class BuildLibraryView : System.Windows.Controls.UserControl
 
     private async void Slot_Click(object sender, RoutedEventArgs e)
     {
-        if (_active is not { Content: SavedBuild build } row ||
+        if (_active is not { Content: SavedBuild } row ||
             sender is not FrameworkElement { DataContext: BuildSlot slot }) return;
-        bool edit = !_reading.Contains(build.Id);
+        var source = (DependencyObject)sender;
+        while (source != null && source is not BuildSheetView) source = System.Windows.Media.VisualTreeHelper.GetParent(source);
+        if (source is not BuildSheetView view) return;
+        Guid id = view.SheetId;
+        bool edit = !_reading.Contains(id);
         var dialog = new BuildSlotWindow(slot, edit) { Owner = Window.GetWindow(this) };
         bool saved = await dialog.ShowSecondary();
         if (dialog.OpenWiki) { _openWiki?.Invoke(FindStockItem(slot)?.NameZh ?? slot.Name); return; }
         if (dialog.OpenPurchase && FindStockItem(slot) is { } item) { _openMarket?.Invoke(item); return; }
         if (!saved || !edit || !SaveEdits()) return;
-        var current = (SavedBuild)row.Content;
+        if (_active != row || _reading.Contains(id) || GetSheet(row, id) is not { } current) return;
         var slots = BuildSlot.Complete(current.Slots);
         slots[slot.Position] = dialog.Result;
         var updated = current with { Slots = slots };
-        if (UpdateRow(row, updated)) { ShowSlots(updated); Status.Text = "槽位已保存"; }
+        if (SaveSheet(row, updated))
+        {
+            if (_pasteTarget == id && view.Paste.Visibility == Visibility.Collapsed) Target(null);
+            Status.Text = "槽位已保存";
+        }
     }
 
-    private bool AllowRead(SavedBuild build) => build.Slots == null || !build.HasReadCardDetails || System.Windows.MessageBox.Show(Window.GetWindow(this),
-        "重新识别会替换当前配装的槽位记录。继续吗？", "识别截图", MessageBoxButton.YesNo,
-        MessageBoxImage.Question, MessageBoxResult.No) == MessageBoxResult.Yes;
-
-    private async void Read_Click(object sender, RoutedEventArgs e)
+    private async Task RecognizeAsync(ListBoxItem row, BuildSheetView view, BitmapSource image, BuildLayoutKind? forced = null)
     {
-        if (_active is { Content: SavedBuild build } row && AllowRead(build)) await RecognizeAsync(row);
-    }
-
-    private async void Area_Click(object sender, RoutedEventArgs e)
-    {
-        if (_active is not { Content: SavedBuild build } row || Preview.Source is not BitmapSource image) return;
-        var layout = BuildLayout.Find(build.Layout);
-        var picker = new BuildGridPicker(image, layout?.Rows ?? 2, layout?.Columns ?? 4) { Owner = Window.GetWindow(this) };
-        if (await picker.ShowSecondary() && AllowRead(build)) await RecognizeAsync(row, picker.Area);
-    }
-
-    private async Task RecognizeAsync(ListBoxItem row, System.Drawing.RectangleF? area = null)
-    {
+        Guid id = view.SheetId;
+        if (GetSheet(row, id) is not { } sheet || !_reading.Add(id)) return;
         var build = (SavedBuild)row.Content;
-        if (!_reading.Add(build.Id)) return;
-        ShowSlots(build); Status.Text = "正在识别卡槽…";
+        string? staged = null;
+        string? error = null;
+        bool choose = false;
+        view.Paste.ToolTip = null;
+        view.Candidate = image;
+        view.ChooseLayout = false;
+        ShowSheet(view, sheet);
+        Status.Text = "";
         try
         {
-            var result = await Task.Run(() => BuildLayoutReader.ReadAsync(_library.ImagePath(build.Id), build.Layout, area));
-            if (!BuildList.Items.Contains(row)) return;
-            var current = (SavedBuild)row.Content;
-            var slots = result.Slots;
-            if (slots == null || !slots.Any(s => s.Name.Length > 0))
+            var path = _library.ImagePath(build.Id, id);
+            bool replacing = image != view.Preview.Source;
+            if (replacing) staged = _library.StageImage(build.Id, id, image);
+            var result = await Task.Run(() => BuildLayoutReader.ReadAsync(staged ?? path, forced, null));
+            if (!BuildList.Items.Contains(row) || GetSheet(row, id) is not { } current) return;
+            if (result.Layout == null || result.Slots == null || !result.Slots.Any(s => !string.IsNullOrWhiteSpace(s.Name)))
             {
-                if (result.Layout.HasValue && current.Layout != result.Layout)
-                    UpdateRow(row, current with { Layout = result.Layout });
-                if (_active == row)
-                    Status.Text = result.Status ?? "未读出卡槽。可选择布局后框选普通槽位，或点击槽位手动填写。";
+                choose = result.Layout == null || forced.HasValue;
+                error = result.Layout == null ? "识别失败，未匹配到布局，可手动选择或重新粘贴" :
+                    result.Status ?? "识别失败，未读出卡槽，请重新粘贴";
                 return;
             }
 
-            slots = BuildSlot.Complete(slots);
-            if (current.Slots is { } previous)
-                foreach (var old in previous.Where(slot => slot.Position >= 0 && slot.Position < slots.Length))
-                {
-                    if (area.HasValue && !old.IsMain && slots[old.Position].Name.Length == 0)
-                        slots[old.Position] = old;
-                    else if (!current.HasReadCardDetails && old.Name.Length > 0)
-                        slots[old.Position] = old.FillMissingDetails(slots[old.Position]);
-                }
-            var updated = current with { Slots = slots, Layout = result.Layout, HasReadCardDetails = true };
-            if (!UpdateRow(row, updated) || _active != row) return;
-            var layout = BuildLayout.Find(result.Layout);
-            var main = layout == null ? slots.Take(8) : layout.MainSlots.Select(spot => slots[spot.Position]);
-            Status.Text = $"已读出 {main.Count(slot => slot.Name.Length > 0)}/{main.Count()} 个普通槽位。标有待核对的卡可点击校正。";
+            var slots = BuildSlot.Complete(result.Slots);
+            if (!view.Changing && !current.HasReadCardDetails && current.Slots != null)
+                foreach (var old in current.Slots.Where(s => s.Position >= 0 && s.Position < slots.Length && s.Name.Length > 0))
+                    slots[old.Position] = old.FillMissingDetails(slots[old.Position]);
+            var updated = ((SavedBuild)row.Content).WithSheet(current with
+            {
+                Slots = slots, Layout = result.Layout, HasReadCardDetails = true, NeedsLayout = false
+            });
+            if (staged != null) _library.CommitSheet(updated, id, staged);
+            else _library.SaveDetails(updated);
+            row.Content = updated;
+            if (_overlayBuildId == id) CloseOverlay();
+            if (_pasteTarget == id)
+                Target(SheetsPanel.Children.OfType<BuildSheetView>()
+                    .LastOrDefault(v => v.SheetId != id && v.Paste.Visibility == Visibility.Visible && !_reading.Contains(v.SheetId))?.SheetId);
+            if (_active == row && ViewFor(id) is { } target)
+            {
+                target.Preview.Source = image;
+                target.Changing = false;
+                target.Candidate = null;
+                target.ChooseLayout = false;
+                var main = BuildLayout.Find(result.Layout)!.MainSlots.ToArray();
+                Status.Text = $"已读出 {main.Count(spot => slots[spot.Position].Name.Length > 0)}/{main.Length} 个普通槽位。标有待核对的卡可点击校正。";
+            }
         }
         catch (Exception ex) when (IsStorageError(ex) || ex is InvalidOperationException)
-        { if (_active == row) Status.Text = $"识别失败，可编辑槽位或重试。{ex.Message}"; }
+        {
+            error = "识别或保存失败，请重新粘贴";
+            view.Paste.ToolTip = ex.Message;
+        }
         finally
         {
-            _reading.Remove(build.Id);
-            if (_active == row) ShowSlots((SavedBuild)row.Content);
+            _reading.Remove(id);
+            if (staged != null)
+            {
+                try { File.Delete(staged); }
+                catch (Exception ex) when (IsStorageError(ex)) { Status.Text = $"临时图片清理失败：{ex.Message}"; }
+            }
+            if (_active == row && GetSheet(row, id) is { } latest && ViewFor(id) is { } active)
+            {
+                if (error != null)
+                {
+                    active.Candidate = image;
+                    active.ChooseLayout = choose;
+                    active.Changing = HasCards(latest);
+                    if (_pasteTarget == null) Target(id);
+                    _ = active.ShowFailureAsync(error, () => _pasteTarget == id);
+                }
+                ShowSheet(active, latest);
+            }
         }
     }
 
@@ -678,9 +864,9 @@ public partial class BuildLibraryView : System.Windows.Controls.UserControl
         }
     }
 
-    private void Zoom_Click(object sender, RoutedEventArgs e)
+    private void Zoom(BuildSheetView view)
     {
-        if (Preview.Source is not BitmapSource image || _active?.Content is not SavedBuild build) return;
+        if (view.Preview.Source is not BitmapSource image || _active?.Content is not SavedBuild build) return;
         var area = SystemParameters.WorkArea;
         var window = new Window
         {

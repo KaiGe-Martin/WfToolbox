@@ -652,7 +652,7 @@ public class LocalInventoryAndWhisperTests
             {
                 Seller = "LowSim",
                 BuyoutPrice = 100,
-                ParsedAttrs = new() { ("reload_speed", "+50% 装填速度", true) }
+                ParsedAttrs = new() { new("reload_speed", "+50% 装填速度", true, "+50") }
             },
             new()
             {
@@ -660,9 +660,9 @@ public class LocalInventoryAndWhisperTests
                 BuyoutPrice = 800,
                 ParsedAttrs = new()
                 {
-                    ("critical_chance", "+160% 暴击几率", true),
-                    ("critical_damage", "+128% 暴击伤害", true),
-                    ("damage_vs_corpus", "-40% 对 Corpus 伤害", false)
+                    new("critical_chance", "+160% 暴击几率", true, "+160"),
+                    new("critical_damage", "+128% 暴击伤害", true, "+128"),
+                    new("damage_vs_corpus", "-40% 对 Corpus 伤害", false, "-40")
                 }
             }
         };

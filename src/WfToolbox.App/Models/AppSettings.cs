@@ -94,8 +94,10 @@ public class AppSettings
     public bool RivenScanMode { get; set; } = true;
 
     // 库存同步配置（并入主设置，自动同步默认关闭）
+    public bool SyncMarketTrades { get; set; } = false;
     public bool InventorySyncEnabled { get; set; } = true;
     public List<string> InvasionRewards { get; set; } = [];
+    public List<string> ArbitrationMissions { get; set; } = [];
     public List<string> CircuitRewards { get; set; } = [];
     public List<string> HiddenStandings { get; set; } = [];
     public List<string> MasteryFavorites { get; set; } = [];

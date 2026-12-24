@@ -1,4 +1,8 @@
 using System.Drawing;
+using System.Runtime.InteropServices;
+using System.Windows.Interop;
+using System.Windows.Media.Imaging;
+using WfToolbox.App.Services;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -14,13 +18,43 @@ public partial class ScreenSelectionWindow : Window
     public Rectangle SelectedScreenRect { get; private set; }
     public bool Confirmed { get; private set; }
 
-    public ScreenSelectionWindow(bool rivenMode)
+    [DllImport("user32.dll")]
+    private static extern bool SetWindowPos(IntPtr hwnd, IntPtr after, int x, int y, int width, int height, uint flags);
+
+    internal static Bitmap? SelectFrozen(bool rivenMode, out Rectangle rect)
+    {
+        var desktop = System.Windows.Forms.SystemInformation.VirtualScreen;
+        using var frame = LocalOcrService.CaptureScreenRegion(desktop);
+        var window = new ScreenSelectionWindow(rivenMode, desktop, frame);
+        window.ShowDialog();
+        rect = Rectangle.Intersect(desktop, window.SelectedScreenRect);
+        window.Background = null;
+        return window.Confirmed && !rect.IsEmpty ? CropFrozen(frame, desktop, rect) : null;
+    }
+
+    internal static Bitmap CropFrozen(Bitmap frame, Rectangle desktop, Rectangle rect)
+    {
+        rect.Offset(-desktop.X, -desktop.Y);
+        return frame.Clone(rect, frame.PixelFormat);
+    }
+
+    private ScreenSelectionWindow(bool rivenMode, Rectangle desktop, Bitmap frame)
     {
         InitializeComponent();
-        Left = SystemParameters.VirtualScreenLeft;
-        Top = SystemParameters.VirtualScreenTop;
-        Width = SystemParameters.VirtualScreenWidth;
-        Height = SystemParameters.VirtualScreenHeight;
+        var pixels = frame.LockBits(new Rectangle(System.Drawing.Point.Empty, frame.Size),
+            System.Drawing.Imaging.ImageLockMode.ReadOnly, frame.PixelFormat);
+        try
+        {
+            var source = BitmapSource.Create(frame.Width, frame.Height, 96, 96, PixelFormats.Bgr32,
+                null, pixels.Scan0, pixels.Stride * frame.Height, pixels.Stride);
+            source.Freeze();
+            Background = new ImageBrush(source) { Stretch = Stretch.Fill };
+        }
+        finally { frame.UnlockBits(pixels); }
+
+        // Win32 的虚拟桌面坐标和截图均为物理像素，包括左侧副屏的负坐标。
+        SourceInitialized += (_, _) => SetWindowPos(new WindowInteropHelper(this).Handle, IntPtr.Zero,
+            desktop.Left, desktop.Top, desktop.Width, desktop.Height, 0x0004);
 
         if (rivenMode)
         {
@@ -41,6 +75,7 @@ public partial class ScreenSelectionWindow : Window
 
     private void Canvas_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
     {
+        Hint.Visibility = Visibility.Collapsed;
         _dragging = true;
         _startPt = e.GetPosition(SelectionCanvas);
         Canvas.SetLeft(SelectBox, _startPt.X);

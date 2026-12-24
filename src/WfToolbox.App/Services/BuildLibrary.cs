@@ -5,10 +5,24 @@ using System.Windows.Media.Imaging;
 
 namespace WfToolbox.App.Services;
 
+public sealed record BuildSheet(Guid Id, string Title = "", BuildLayoutKind? Layout = null,
+    BuildSlot[]? Slots = null, bool HasReadCardDetails = false, bool NeedsLayout = false);
+
 public sealed record SavedBuild(Guid Id, DateTimeOffset Created, string Name, string Notes, string Riven)
 {
     public BuildLayoutKind? Layout { get; init; }
     public bool HasReadCardDetails { get; init; }
+    public string SheetTitle { get; init; } = "";
+    public bool NeedsLayout { get; init; }
+    public BuildSheet[]? AdditionalSheets { get; init; }
+    [JsonIgnore] public IEnumerable<BuildSheet> Sheets =>
+        new[] { new BuildSheet(Id, SheetTitle, Layout, Slots, HasReadCardDetails, NeedsLayout) }.Concat(AdditionalSheets ?? []);
+
+    public SavedBuild WithSheet(BuildSheet sheet) => sheet.Id == Id
+        ? this with { SheetTitle = sheet.Title, Layout = sheet.Layout, Slots = sheet.Slots,
+            HasReadCardDetails = sheet.HasReadCardDetails, NeedsLayout = sheet.NeedsLayout }
+        : this with { AdditionalSheets = AdditionalSheets?.Select(s => s.Id == sheet.Id ? sheet : s).ToArray() };
+
     public bool Pinned { get; init; }
     public BuildSlot[]? Slots { get; init; }
     [JsonIgnore] public string DisplayName => string.IsNullOrWhiteSpace(Name) ? $"未命名配装 {Created.LocalDateTime:MM-dd HH:mm:ss}" : Name;
@@ -30,7 +44,7 @@ public sealed class BuildLibrary(string directory)
             try
             {
                 var entry = JsonSerializer.Deserialize<SavedBuild>(File.ReadAllText(Path.Combine(folder, "配装.json")));
-                if (entry != null && entry.Id == id && File.Exists(Path.Combine(folder, "截图.png")))
+                if (entry != null && entry.Id == id)
                     result.Add(entry);
                 else unreadable++;
             }
@@ -45,7 +59,7 @@ public sealed class BuildLibrary(string directory)
             .OrderBy(b => positions.GetValueOrDefault(b.Id, int.MaxValue)).ToList();
     }
 
-    public SavedBuild Add(BitmapSource image)
+    public SavedBuild Add(BitmapSource? image = null)
     {
         var build = new SavedBuild(Guid.NewGuid(), DateTimeOffset.Now, "", "", "");
         var folder = Folder(build.Id);
@@ -53,12 +67,7 @@ public sealed class BuildLibrary(string directory)
         Directory.CreateDirectory(staging);
         try
         {
-            using (var output = File.Create(Path.Combine(staging, "截图.png")))
-            {
-                var encoder = new PngBitmapEncoder();
-                encoder.Frames.Add(BitmapFrame.Create(image));
-                encoder.Save(output);
-            }
+            if (image != null) WriteImage(Path.Combine(staging, "截图.png"), image);
             File.WriteAllText(Path.Combine(staging, "配装.json"), JsonSerializer.Serialize(build));
             Directory.Move(staging, folder);
         }
@@ -72,6 +81,36 @@ public sealed class BuildLibrary(string directory)
             }
         }
         return build;
+    }
+
+    public SavedBuild Duplicate(SavedBuild source)
+    {
+        var copy = source with
+        {
+            Id = Guid.NewGuid(), Created = DateTimeOffset.Now, Name = source.DisplayName + "（副本）",
+            Pinned = false, Slots = source.Slots?.ToArray(),
+            AdditionalSheets = source.AdditionalSheets?.Select(s => s with
+                { Id = Guid.NewGuid(), Slots = s.Slots?.ToArray() }).ToArray()
+        };
+        var folder = Folder(copy.Id);
+        var staging = folder + ".new";
+        Directory.CreateDirectory(staging);
+        try
+        {
+            foreach (var (original, duplicate) in source.Sheets.Zip(copy.Sheets))
+            {
+                var image = ImagePath(source.Id, original.Id);
+                if (File.Exists(image))
+                    File.Copy(image, Path.Combine(staging, Path.GetFileName(ImagePath(copy.Id, duplicate.Id))));
+            }
+            File.WriteAllText(Path.Combine(staging, "配装.json"), JsonSerializer.Serialize(copy));
+            Directory.Move(staging, folder);
+        }
+        finally
+        {
+            if (Directory.Exists(staging)) Directory.Delete(staging, recursive: true);
+        }
+        return copy;
     }
 
     public void Delete(Guid id)
@@ -95,11 +134,54 @@ public sealed class BuildLibrary(string directory)
         }
     }
 
-    public string ImagePath(Guid id) => Path.Combine(Folder(id), "截图.png");
+    public string ImagePath(Guid id, Guid? sheet = null) =>
+        Path.Combine(Folder(id), sheet == null || sheet == id ? "截图.png" : $"截图-{sheet:N}.png");
 
-    public BitmapSource ReadImage(Guid id)
+    public void Attach(Guid id, Guid sheet, BitmapSource image) => WriteImage(ImagePath(id, sheet), image);
+
+    internal string StageImage(Guid id, Guid sheet, BitmapSource image)
     {
-        using var file = File.OpenRead(ImagePath(id));
+        string path = ImagePath(id, sheet) + "." + Guid.NewGuid().ToString("N") + ".pending";
+        WriteImage(path, image);
+        return path;
+    }
+
+    internal void CommitSheet(SavedBuild build, Guid sheet, string staged)
+    {
+        string path = ImagePath(build.Id, sheet);
+        string backup = staged + ".bak";
+        bool existing = File.Exists(path);
+        if (existing) File.Replace(staged, path, backup);
+        else File.Move(staged, path);
+        try { SaveDetails(build); }
+        catch
+        {
+            if (existing) File.Move(backup, path, overwrite: true);
+            else File.Delete(path);
+            throw;
+        }
+        if (existing) File.Delete(backup);
+    }
+
+    private static void WriteImage(string path, BitmapSource image)
+    {
+        string temp = path + ".tmp";
+        try
+        {
+            using (var output = File.Create(temp))
+            {
+                var encoder = new PngBitmapEncoder();
+                encoder.Frames.Add(BitmapFrame.Create(image));
+                encoder.Save(output);
+            }
+            File.Move(temp, path);
+        }
+        finally { File.Delete(temp); }
+    }
+
+    public BitmapSource ReadImage(Guid id, Guid? sheet = null)
+    {
+        using var file = File.OpenRead(ImagePath(id, sheet));
         var image = BitmapFrame.Create(file, BitmapCreateOptions.PreservePixelFormat, BitmapCacheOption.OnLoad);
         image.Freeze();
         return image;

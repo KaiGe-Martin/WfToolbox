@@ -22,6 +22,7 @@ public class MarketAccountTests
             var response = new HttpResponseMessage(HttpStatusCode.OK);
             var data = path switch
             {
+                "/v2/item/example_set/set" => """{"items":[{"slug":"example_set","setRoot":true},{"slug":"blueprint","setRoot":false,"quantityInSet":1},{"slug":"barrel","setRoot":false,"quantityInSet":2}]}""",
                 "/v2/me" => """{"ingameName":"Test Tenno"}""",
                 "/v2/items" => """[{"id":"i","slug":"lith_a1_relic","bulkTradable":true,"subtypes":["radiant"]}]""",
                 "/v2/orders/my" => """[{"id":"o","itemId":"i","type":"sell","platinum":5,"quantity":2,"visible":false,"subtype":"radiant"}]""",
@@ -30,8 +31,109 @@ public class MarketAccountTests
             if (path == "/v1/auth/signin") response.Headers.TryAddWithoutValidation("Authorization", "JWT demo");
             if (Expired) response.StatusCode = HttpStatusCode.Unauthorized;
             response.Content = new StringContent("{\"data\":" + data + "}", Encoding.UTF8, "application/json");
+            if (path == "/v1/auctions/create")
+                response.Content = new StringContent("""{"payload":{"auction":{"id":"test-listing"}}}""");
             return response;
         }
+    }
+
+    [Fact]
+    public async Task TradeSetUsesMarketPartsAndQuantityWithoutCredentials()
+    {
+        var stub = new MarketStub();
+        using var http = new HttpClient(stub);
+        var account = new MarketAccountService(http);
+        await account.RestoreTokenAsync("demo");
+        var parts = await account.SetPartsAsync("example_set");
+        Assert.Equal(2, parts.Count);
+        Assert.Equal(2, parts[new("barrel")]);
+        Assert.Equal(1, parts[new("blueprint")]);
+        Assert.Same(parts, await account.SetPartsAsync("example_set"));
+        Assert.Null(Assert.Single(stub.Calls, c => c.Path.EndsWith("/set")).Auth);
+    }
+
+    [Fact]
+    public async Task MatchedTradeChecksLatestOrderAndAccountBeforeClosingExactlyOne()
+    {
+        var stub = new MarketStub();
+        using var http = new HttpClient(stub);
+        var account = new MarketAccountService(http);
+        await account.RestoreTokenAsync("demo");
+        var order = Assert.Single(await account.OrdersAsync());
+        Assert.False(await account.CloseMatchedOrderAsync(order with { Quantity = 1 }, 1, () => true));
+        Assert.False(await account.CloseMatchedOrderAsync(order with { Platinum = 9 }, 1, () => true));
+        Assert.False(await account.CloseMatchedOrderAsync(order, 1, () => false));
+        Assert.False(await account.CloseMatchedOrderAsync(order, 1, () => true, [order, order with { Id = "other" }]));
+        Assert.True(await account.CloseMatchedOrderAsync(order, 1, () => true, [order]));
+        var post = Assert.Single(stub.Calls, c => c.Method == HttpMethod.Post);
+        Assert.Equal("/v2/order/o/close", post.Path);
+        Assert.Equal("""{"quantity":1}""", post.Body);
+    }
+
+    [Fact]
+    public async Task RivenListingRequiresLoginAndPostsSignedStatsAndFactionFactorsOnce()
+    {
+        var stub = new MarketStub();
+        using var http = new HttpClient(stub);
+        var account = new MarketAccountService(http);
+        var analyzer = new RivenAnalyzerService();
+        RivenAttrEntry Attr(string slug) => analyzer.Attributes.Single(a => a.Slug == slug);
+        var listing = new RivenListing("verglas", "Critatis", 13, 8, 217, "madurai",
+            [(123.4, Attr("critical_chance"), false), (90.5, Attr("critical_damage"), false),
+             (-5, Attr("damage_vs_infested"), true)], 330, 330, "");
+        await Assert.ThrowsAsync<InvalidOperationException>(() => account.ListRivenAsync(listing));
+        Assert.Empty(stub.Calls);
+        await account.RestoreTokenAsync("demo");
+        await account.ListRivenAsync(listing);
+        var call = Assert.Single(stub.Calls, c => c.Method == HttpMethod.Post);
+        Assert.Equal("/v1/auctions/create", call.Path);
+        Assert.Equal("JWT demo", call.Auth);
+        using var json = JsonDocument.Parse(call.Body);
+        var body = json.RootElement;
+        Assert.Equal(330, body.GetProperty("starting_price").GetInt32());
+        Assert.Equal(330, body.GetProperty("buyout_price").GetInt32());
+        var item = body.GetProperty("item");
+        Assert.Equal(217, item.GetProperty("re_rolls").GetInt32());
+        Assert.Equal("madurai", item.GetProperty("polarity").GetString());
+        var negative = item.GetProperty("attributes")[2];
+        Assert.False(negative.GetProperty("positive").GetBoolean());
+        Assert.Equal(0.95, negative.GetProperty("value").GetDouble());
+    }
+
+    [Theory]
+    [InlineData("damage_vs_infested", "multiply", 0.95, false, "×0.95")]
+    [InlineData("recoil", "percent", 8.8, false, "+8.8")]
+    [InlineData("critical_damage", "percent", -104.7, false, "-104.7")]
+    [InlineData("multishot", "percent", 109.7, true, "+109.7")]
+    public void AuctionInputsKeepCardUnitsAndSigns(string slug, string unit, double value, bool positive, string input)
+    {
+        var stat = RivenAuctionStat.FromMarket(slug, "词条", unit, value, positive);
+        Assert.Equal(input, stat.Input);
+        Assert.Equal(positive, stat.IsPositive);
+        Assert.Equal(input + (unit == "percent" ? "%" : "") + " 词条", stat.TextZh);
+    }
+
+    [Fact]
+    public void OnlyRivenPolaritiesUseBuildIcons()
+    {
+        Assert.Equal("V", RivenCardDetails.Symbol("madurai")?.Value);
+        Assert.Equal("D", RivenCardDetails.Symbol("vazarin")?.Value);
+        Assert.Equal("—", RivenCardDetails.Symbol("naramon")?.Value);
+        Assert.Null(RivenCardDetails.Symbol("unknown"));
+        Assert.Null(RivenCardDetails.Symbol("umbra"));
+        Assert.All(RivenCardDetails.Choices, p => Assert.Contains("Assets/Polarities/", p.Icon));
+    }
+
+    [Fact]
+    public void ImportedVerglasKeepsDecimalAndNegativeAndGeneratesCardName()
+    {
+        var analyzer = new RivenAnalyzerService();
+        var report = analyzer.AnalyzeRivenLines(["冰淞 Visi-satitox", "+203.1%伤害", "+109.7% 多重射击", "+99.9%毒素伤害", "-104.7% 暴击伤害"]);
+        Assert.Equal("verglas", report!.Weapon.Slug);
+        Assert.Equal(new[] { 203.1, 109.7, 99.9, -104.7 }, report.Stats.Select(s => s.RawValue));
+        Assert.True(report.Stats.Last().IsCurse);
+        var buffs = report.Stats.Where(s => !s.IsCurse).Select(s => analyzer.Attributes.Single(a => a.Slug == s.AttrSlug)).ToArray();
+        Assert.Equal("Visi-satitox", RivenListing.Names(buffs).First());
     }
 
     [Fact]

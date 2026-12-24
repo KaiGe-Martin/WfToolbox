@@ -389,6 +389,16 @@ public class CoreVerificationTests
         Assert.All(world.Fissures, item => Assert.False(item.IsWatchedHighlight));
         Update(Fissure("disabled-again"));
         Assert.Equal(2, notices.Count);
+
+        watch.WatchedMissionTypes.Add("虚空级联");
+        WorldStateService.ToggleFissureMission(watch, "虚空覆涌");
+        Assert.False(WorldStateService.WatchesFissureMission(watch, "虚空级联"));
+        Assert.Equal("防御", watch.ExtraCustomTypes);
+        WorldStateService.ToggleFissureMission(watch, "防御");
+        Assert.False(WorldStateService.WatchesFissureMission(watch, "防御"));
+        WorldStateService.ToggleFissureMission(watch, "防御");
+        Assert.True(WorldStateService.WatchesFissureMission(watch, "防御"));
+        Assert.False(WorldStateService.WatchesFissureMission(watch, "移动防御"));
     }
 
     [Fact]
@@ -684,7 +694,7 @@ public class CoreVerificationTests
             mockListings.Add(new RivenAuctionListing
             {
                 BuyoutPrice = 150 + i * 25,
-                ParsedAttrs = [("multishot", "+100% 多重射击", true), ("toxin_damage", "+90% 毒素伤害", true)]
+                ParsedAttrs = [new("multishot", "+100% 多重射击", true, "+100"), new("toxin_damage", "+90% 毒素伤害", true, "+90")]
             });
         }
         // 混入 2 单刻意挂天价 88888p 的玩具垃圾词条
@@ -693,7 +703,7 @@ public class CoreVerificationTests
             mockListings.Add(new RivenAuctionListing
             {
                 BuyoutPrice = 88888,
-                ParsedAttrs = [("ammo_maximum", "+90% 弹药最大值", true), ("magazine_capacity", "+50% 弹匣容量", true)]
+                ParsedAttrs = [new("ammo_maximum", "+90% 弹药最大值", true, "+90"), new("magazine_capacity", "+50% 弹匣容量", true, "+50")]
             });
         }
         var hot = RivenAnalyzerService.ExtractAntiOutlierMarketHotStats(mockListings);

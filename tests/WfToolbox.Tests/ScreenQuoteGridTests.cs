@@ -1,4 +1,7 @@
 using System.Drawing;
+using System.IO;
+using System.Text.Json;
+using WfToolbox.App.Models;
 using WfToolbox.App.Services;
 using WfToolbox.App.Views;
 using Xunit;
@@ -7,6 +10,62 @@ namespace WfToolbox.Tests;
 
 public class ScreenQuoteGridTests
 {
+    [Fact]
+    public void ScreenQuoteUsesInventoryBucketsAndRanksRelicSourcesAcrossTheCatalog()
+    {
+        var dir = Directory.CreateTempSubdirectory("wf-quote-");
+        try
+        {
+            var market = new MarketService();
+            var settings = AppSettings.CreateDefault();
+            settings.InventorySyncEnabled = true;
+            using var inventory = new LocalInventoryService(settings, market, new AccountMasteryService(settings),
+                Path.Combine(dir.FullName, "demo.dat"));
+            MarketItemEntry Item(string slug) => market.FindBySlug(slug)!;
+            var part = Item("banshee_prime_neuroptics_blueprint");
+            Assert.Null(inventory.ScreenOwned(part));
+            Assert.All(inventory.ScreenRelicSources(part), source => Assert.Null(source.Stock));
+            var barrel = Item("vectis_prime_barrel");
+            var relic = Item("axi_h5_relic");
+            var mod = Item("serration");
+            var arcane = Item("arcane_energize");
+            inventory.ApplyInventoryJson(JsonSerializer.Serialize(new
+            {
+                MiscItems = new[] {
+                    new { ItemType = part.GameRef.Replace("Blueprint", "Component"), ItemCount = 1 },
+                    new { ItemType = barrel.GameRef, ItemCount = 2 },
+                    new { ItemType = relic.GameRef + "Bronze", ItemCount = 3 },
+                    new { ItemType = relic.GameRef + "Platinum", ItemCount = 4 },
+                    new { ItemType = "/Lotus/Types/Items/MiscItems/OrokinCell", ItemCount = 5 }
+                },
+                Recipes = new[] { new { ItemType = Item("ash_prime_blueprint").GameRef, ItemCount = 2 } },
+                RawUpgrades = new[] { new { ItemType = mod.GameRef, ItemCount = 3 }, new { ItemType = arcane.GameRef, ItemCount = 5 } },
+                Upgrades = new[] { new { ItemType = mod.GameRef, UpgradeFingerprint = "{\"lvl\":3}" } }
+            }), DateTime.UtcNow, "test");
+            Assert.Equal("库存:1（成品1，蓝图0）", inventory.ScreenStockText(part));
+            Assert.Equal(0, inventory.GetOverlayHint(part).TradableOwned);
+            Assert.Equal(2, inventory.ScreenOwned(Item("ash_prime_blueprint")));
+            Assert.Equal(2, inventory.ScreenOwned(barrel));
+            Assert.Equal(4, inventory.ScreenOwned(mod));
+            Assert.Equal(5, inventory.ScreenOwned(arcane));
+            Assert.Equal(7, inventory.ScreenOwned(relic));
+            Assert.Equal(5, inventory.CodexOwned(new DropCodexEntry { NameEn = "Orokin Cell" }));
+            Assert.Equal(7, inventory.ScreenRelicSources(part).First().Stock);
+            Assert.Empty(inventory.ScreenRelicSources(mod));
+            var wiki = new DropCodexService(market: market);
+            Assert.Equal("虚空遗物", wiki.FindMarketItem(part, market)!.Sources[0].Kind);
+            foreach (var item in market.Items.Where(i => i.IsDucatPrimeEquipmentPart))
+            {
+                var all = market.Relics.Where(r => r.Rewards.Any(p => market.ResolvePartItem(p.PartEn)?.Slug == item.Slug)).ToList();
+                var shown = inventory.ScreenRelicSources(item);
+                Assert.Equal(Math.Min(2, all.Count), shown.Length);
+                Assert.Equal(Math.Min(2, all.Count(r => !r.Vaulted)), shown.Count(r => !r.Vaulted));
+                Assert.Equal(shown.OrderBy(r => r.Vaulted).ThenByDescending(r => r.Stock), shown);
+            }
+        }
+        finally { dir.Delete(true); }
+    }
+
     [Fact]
     public void FindsCitrineBlueprintByItsRelicRewardName()
     {

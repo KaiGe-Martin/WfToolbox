@@ -166,36 +166,8 @@ public partial class CodexArticle : System.Windows.Controls.UserControl
         }
     }
 
-    private long? TryResolveOwnedCount(DropCodexEntry entry, MarketItemEntry? mkt)
-    {
-        if (_inventory == null || !_inventory.HasSnapshot) return null;
-
-        if (entry.NameEn.Equals("Orokin Cell", StringComparison.OrdinalIgnoreCase))
-            return _inventory.OrokinCells;
-
-        if (mkt != null)
-        {
-            if (mkt.IsRelic)
-            {
-                return _inventory.Relics
-                    .Where(r => mkt.NameEn.Equals(r.Name + " Relic", StringComparison.OrdinalIgnoreCase))
-                    .Sum(r => r.Total);
-            }
-
-            if (mkt.Tags.Contains("mod", StringComparer.OrdinalIgnoreCase) ||
-                mkt.Tags.Contains("arcane_enhancement", StringComparer.OrdinalIgnoreCase))
-            {
-                return _inventory.ModsAndArcanes
-                    .Where(u => u.Slug.Equals(mkt.Slug, StringComparison.OrdinalIgnoreCase))
-                    .Sum(u => (long)u.Count);
-            }
-
-            var hint = _inventory.GetOverlayHint(mkt);
-            return hint.TradableOwned + hint.CraftedOrFoundry;
-        }
-
-        return null;
-    }
+    private long? TryResolveOwnedCount(DropCodexEntry entry, MarketItemEntry? mkt) =>
+        mkt != null ? _inventory?.ScreenOwned(mkt) : _inventory?.CodexOwned(entry);
 
     private void AppendRows(int count)
     {

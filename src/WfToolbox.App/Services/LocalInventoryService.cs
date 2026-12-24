@@ -96,6 +96,12 @@ public class OwnedUpgradeRow
         : (MaxRank.HasValue ? $"Lv.{Rank}/{MaxRank}" : $"Lv.{Rank}");
 }
 
+public sealed record ScreenRelic(string Name, bool Vaulted, long? Stock)
+{
+    public string Label => $"{Name}（{(Stock.HasValue ? Stock.Value.ToString() : "未同步")}）";
+    public string Color => Vaulted ? "#FFABAD" : "#9BE7B2";
+}
+
 public record OverlayInventoryHint(int TradableOwned, int CraftedOrFoundry, string? UrgentSetHint);
 
 /// <summary>
@@ -189,6 +195,7 @@ public sealed class LocalInventoryService : IDisposable
     public IReadOnlyList<OwnedUpgradeRow> ModsAndArcanes => _state?.Upgrades ?? (IReadOnlyList<OwnedUpgradeRow>)Array.Empty<OwnedUpgradeRow>();
 
     public event Action? Updated;
+    internal event Action<TradeStock?>? TradeStockChanged;
     public event Action<string>? StatusChanged;
 
     public LocalInventoryService(
@@ -464,7 +471,7 @@ public sealed class LocalInventoryService : IDisposable
                     lock (_monitorLock)
                     {
                         if (!_settings.InventorySyncEnabled) return false;
-                        ApplyInventoryJson(json, writeUtc, sourceLabel);
+                        ApplyInventoryJson(json, writeUtc, sourceLabel, live: true);
 
                         if (IsWaitingForLanding && writeUtc > _waitingBaselineWriteUtc)
                             ClearPendingSync();
@@ -544,7 +551,7 @@ public sealed class LocalInventoryService : IDisposable
         return enc.TransformFinalBlock(input, 0, input.Length);
     }
 
-    public void ApplyInventoryJson(string inventoryJson, DateTime sourceFileWriteUtc, string sourceLabel)
+    public void ApplyInventoryJson(string inventoryJson, DateTime sourceFileWriteUtc, string sourceLabel, bool live = false)
     {
         if (!_settings.InventorySyncEnabled) return;
         using var doc = JsonDocument.Parse(inventoryJson);
@@ -555,7 +562,7 @@ public sealed class LocalInventoryService : IDisposable
         var next = new CachedInventoryState
         {
             SourceFileWriteUtc = sourceFileWriteUtc,
-            SyncedAt = ExtractSyncTimestamp(root, sourceFileWriteUtc),
+            SyncedAt = ExtractSyncTimestamp(root, sourceFileWriteUtc, out bool trustedTime),
             SourceLabel = sourceLabel,
             ActiveGlyph = ReadString(root,"ActiveAvatarImageType") ?? "",
             Platinum = ReadInt64(root, "PremiumCredits"),
@@ -729,7 +736,34 @@ public sealed class LocalInventoryService : IDisposable
             SaveEncryptedCache();
         }
 
+        bool complete = live && _settings.SyncMarketTrades && next.HasUpgradeInventory == true &&
+            next.Platinum >= 0 && root.TryGetProperty("PremiumCredits", out var premium) &&
+            premium.ValueKind == JsonValueKind.Number && premium.TryGetInt64(out _) &&
+            root.TryGetProperty("MiscItems", out var misc) && misc.ValueKind == JsonValueKind.Array &&
+            root.TryGetProperty("Recipes", out var recipes) && recipes.ValueKind == JsonValueKind.Array &&
+            trustedTime && (next.SyncedAt - DateTimeOffset.UtcNow).Duration() < TimeSpan.FromMinutes(10);
+        TradeStockChanged?.Invoke(complete ? BuildTradeStock(next) : null);
         Updated?.Invoke();
+    }
+
+    private TradeStock BuildTradeStock(CachedInventoryState snapshot)
+    {
+        // 只取游戏快照，不计入用户在工具箱内的手工增减。
+        var counts = new Dictionary<InventoryQuoteKey, long>();
+        foreach (var (path, count) in snapshot.TradableCountsByGameRef)
+            if (_market.FindByGameRef(path) is { } item && !item.IsRelic && !IsModOrArcane(item))
+                counts[new(item.Slug)] = count;
+        foreach (var mod in snapshot.Upgrades)
+            counts[new(mod.Slug, mod.MaxRank.HasValue ? mod.Rank : null)] = mod.Count;
+        foreach (var relic in snapshot.Relics)
+        {
+            if (_market.FindByEnglishName(relic.Name + " Relic") is not { } item) continue;
+            counts[new(item.Slug, Subtype: "intact")] = relic.Intact;
+            counts[new(item.Slug, Subtype: "exceptional")] = relic.Exceptional;
+            counts[new(item.Slug, Subtype: "flawless")] = relic.Flawless;
+            counts[new(item.Slug, Subtype: "radiant")] = relic.Radiant;
+        }
+        return new(snapshot.SyncedAt, snapshot.Platinum, counts);
     }
 
     public void AdjustLocalPartDelta(string slug, int delta)
@@ -1048,15 +1082,52 @@ public sealed class LocalInventoryService : IDisposable
         var details = new List<string>();
         if (!item.IsRelic && _mastery.HasMasteryEquipmentForPart(item.NameEn))
             details.Add(_mastery.IsEquipmentMasteredForPart(item.NameEn) ? "已精通" : "未精通");
-        if (HasSnapshot)
-        {
-            long quantity = item.IsRelic
-                ? Relics.Where(r => item.NameEn.Equals(r.Name + " Relic", StringComparison.OrdinalIgnoreCase)).Sum(r => r.Total)
-                : GetOverlayHint(item).TradableOwned;
-            details.Add($"库存:{quantity}");
-        }
+        if (HasSnapshot) details.Add(ScreenStockText(item));
         return string.Join(" · ", details);
     }
+
+    internal long? ScreenOwned(MarketItemEntry item)
+    {
+        if (!HasSnapshot) return null;
+        if (item.IsRelic)
+            return Relics.Where(r => item.NameEn.Equals(r.Name + " Relic", StringComparison.OrdinalIgnoreCase)).Sum(r => r.Total);
+        if (IsModOrArcane(item))
+            return HasUpgradeInventory ? ModsAndArcanes.Where(u => u.Slug == item.Slug).Sum(u => (long)u.Count) : null;
+        if (item.Slug.EndsWith("_set", StringComparison.Ordinal))
+            return PrimeSets.FirstOrDefault(s => s.SetSlug == item.Slug)?.TradableSetCount;
+        if (string.IsNullOrEmpty(item.GameRef)) return null;
+        if (item.Tags.Contains("weapon") && !item.Tags.Contains("component") && !item.Tags.Contains("blueprint"))
+            return GetBuiltWeaponCount(item.GameRef);
+        return (long)GetTradableCountForItem(item) + GetCraftedComponentCountByBp(item.GameRef);
+    }
+
+    internal string ScreenStockText(MarketItemEntry item)
+    {
+        if (ScreenOwned(item) is not long owned) return HasSnapshot ? "库存待核" : "库存待同步";
+        int crafted = GetCraftedComponentCountByBp(item.GameRef);
+        string text = $"库存:{owned}";
+        if (crafted > 0) text += $"（成品{crafted}，蓝图{owned - crafted}）";
+        int pending = GetFoundryItemCount(item.GameRef);
+        return pending > 0 ? $"{text} · 铸造中:{pending}" : text;
+    }
+
+    internal long? CodexOwned(DropCodexEntry entry)
+    {
+        if (!HasSnapshot || string.IsNullOrWhiteSpace(entry.NameEn)) return null;
+        if (_market.ResolvePartItem(entry.NameEn) is { } item) return ScreenOwned(item);
+        if (entry.NameEn.Equals("Orokin Cell", StringComparison.OrdinalIgnoreCase)) return OrokinCells;
+        // 只有能按名称唯一反查物品路径时才显示非交易材料的库存。
+        var paths = _recipes.Values.Where(r => r.BpNameEn.Equals(entry.NameEn, StringComparison.OrdinalIgnoreCase))
+            .Select(r => r.BpItemType).Concat(_recipes.Values.SelectMany(r => r.Ingredients)
+                .Where(i => i.NameEn.Equals(entry.NameEn, StringComparison.OrdinalIgnoreCase)).Select(i => i.ItemType))
+            .Where(p => !string.IsNullOrEmpty(p)).Distinct(StringComparer.OrdinalIgnoreCase).Take(2).ToArray();
+        return paths.Length == 1 ? GetRawItemCount(paths[0]) : null;
+    }
+
+    internal ScreenRelic[] ScreenRelicSources(MarketItemEntry item) =>
+        _market.RelicsForPart(item.Slug)
+            .Select(r => new ScreenRelic(r.FullNameZh, r.Vaulted, HasSnapshot ? GetOwnedRelicCount(r.EraEn, r.Code) : null))
+            .OrderBy(r => r.Vaulted).ThenByDescending(r => r.Stock).Take(2).ToArray();
 
     public long GetOwnedRelicCount(string eraEn, string code) =>
         Relics.FirstOrDefault(r => r.Era.Equals(eraEn, StringComparison.OrdinalIgnoreCase) &&
@@ -1364,8 +1435,9 @@ public sealed class LocalInventoryService : IDisposable
         item.Tags.Contains("mod", StringComparer.OrdinalIgnoreCase) ||
         item.Tags.Contains("arcane_enhancement", StringComparer.OrdinalIgnoreCase);
 
-    private static DateTimeOffset ExtractSyncTimestamp(JsonElement root, DateTime fallbackUtc)
+    private static DateTimeOffset ExtractSyncTimestamp(JsonElement root, DateTime fallbackUtc, out bool trustedTime)
     {
+        trustedTime = false;
         if (root.TryGetProperty("LastInventorySync", out var syncObj) &&
             syncObj.ValueKind == JsonValueKind.Object &&
             syncObj.TryGetProperty("$oid", out var oidProp))
@@ -1375,6 +1447,7 @@ public sealed class LocalInventoryService : IDisposable
                 long.TryParse(oid[..8], System.Globalization.NumberStyles.HexNumber, null, out long unixSec) &&
                 unixSec > 1_400_000_000 && unixSec < 4_000_000_000)
             {
+                trustedTime = oid.Length == 24 && oid.All(Uri.IsHexDigit);
                 return DateTimeOffset.FromUnixTimeSeconds(unixSec);
             }
         }
@@ -1472,6 +1545,7 @@ public sealed class LocalInventoryService : IDisposable
 
     public void ClearLocalCache()
     {
+        TradeStockChanged?.Invoke(null);
         lock (_syncLock)
         {
             _state = null;

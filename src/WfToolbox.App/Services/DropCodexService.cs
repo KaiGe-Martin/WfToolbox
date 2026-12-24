@@ -172,6 +172,18 @@ public class DropCodexService
             catch { }
         }
 
+        // 同一个部件的词条可能同时列出制作费用和遗物，优先展示可获取途径。
+        if (market != null)
+            foreach (var entry in entries.Where(e => e.Sources.Any(s => s.Kind == "虚空遗物")))
+            {
+                var part = market.ResolvePartItem(entry.NameEn);
+                if (part == null || market.RelicsForPart(part.Slug).Count == 0) continue;
+                var active = market.RelicsForPart(part.Slug).Where(r => !r.Vaulted)
+                    .Select(r => r.FullNameEn + " Relic").ToHashSet(StringComparer.OrdinalIgnoreCase);
+                entry.Sources = entry.Sources.OrderBy(s => s.Kind != "虚空遗物" ? 2 :
+                    s.Target != null && active.Contains(s.Target) ? 0 : 1).ToList();
+            }
+
         ApplyCategories(entries, market);
         foreach (var entry in entries)
         {

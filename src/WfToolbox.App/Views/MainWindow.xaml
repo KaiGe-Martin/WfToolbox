@@ -9,6 +9,53 @@
         Background="Transparent" Foreground="{StaticResource TextPrimary}">
 
     <Window.Resources>
+        <Style x:Key="TaskWatchMenu" TargetType="ContextMenu">
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ContextMenu">
+                        <Border Background="{StaticResource BgCard}" BorderBrush="{StaticResource BorderSubtle}"
+                                BorderThickness="1" CornerRadius="9" Padding="5" MinWidth="194">
+                            <StackPanel>
+                                <ItemsPresenter/>
+                                <TextBlock Text="不勾选时关注全部" Foreground="{StaticResource TextSecondary}"
+                                           FontSize="12" Margin="10,6,10,5"/>
+                            </StackPanel>
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="TaskWatchItem" TargetType="MenuItem">
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="MenuItem">
+                        <Border x:Name="Row" Background="Transparent" CornerRadius="6" Padding="10,6">
+                            <StackPanel Orientation="Horizontal">
+                                <Border x:Name="Box" Width="16" Height="16" CornerRadius="4" BorderThickness="1"
+                                        BorderBrush="{StaticResource TextSecondary}" Background="{StaticResource BgDeep}">
+                                    <Path x:Name="Tick" Visibility="Hidden" Data="M 3,7 L 6,10 L 11,4"
+                                          Stroke="{StaticResource BgDeep}" StrokeThickness="2"
+                                          StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/>
+                                </Border>
+                                <TextBlock Text="{TemplateBinding Header}" Foreground="{StaticResource TextPrimary}"
+                                           Margin="9,0,0,0" VerticalAlignment="Center" FontSize="12.5"/>
+                            </StackPanel>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="Box" Property="Background" Value="{StaticResource AccentCyan}"/>
+                                <Setter TargetName="Box" Property="BorderBrush" Value="{StaticResource AccentCyan}"/>
+                                <Setter TargetName="Tick" Property="Visibility" Value="Visible"/>
+                            </Trigger>
+                            <Trigger Property="IsHighlighted" Value="True">
+                                <Setter TargetName="Row" Property="Background" Value="{StaticResource BgHover}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
         <Style x:Key="CircuitWatchedBtn" TargetType="Button" BasedOn="{StaticResource SegPillBtn}">
             <Setter Property="Background" Value="#23564E"/>
             <Setter Property="BorderBrush" Value="#75DFBB"/>
@@ -621,7 +668,7 @@
                             </Border>
                             <StackPanel IsHitTestVisible="False" Grid.Column="1" Margin="7,0,4,0" VerticalAlignment="Center">
                                 <TextBlock x:Name="SideAccountNameText" Text="Tenno" FontSize="12.5" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" TextTrimming="CharacterEllipsis"/>
-                                <TextBlock x:Name="SideLastSyncText" Text="最近校准：暂无" FontSize="10.5" Foreground="{StaticResource AccentGreen}" Margin="0,2,0,0" TextTrimming="CharacterEllipsis"/>
+                                <TextBlock x:Name="SideLastSyncText" Text="尚未同步" FontSize="10.5" Foreground="{StaticResource AccentRed}" Margin="0,2,0,0" TextTrimming="CharacterEllipsis"/>
                             </StackPanel>
                             <Button Grid.Column="2" x:Name="BtnSidebarQuickSync" Content="🔄" Style="{StaticResource PillBtn}" Padding="6,4" VerticalAlignment="Center"
                                     ToolTip="立即启动或复用 AlecaFrame，同步后保持运行" Click="ManualSyncInventory_Click"/>
@@ -1215,19 +1262,31 @@
                                         </DockPanel>
                                         <DockPanel Margin="0,2,0,4">
                                             <ComboBox x:Name="RivenRank" DockPanel.Dock="Right" Width="100"/>
-                                            <TextBlock Text="选择属性并填写卡面数值（含正负号）" Foreground="{StaticResource TextSecondary}" VerticalAlignment="Center"/>
+                                            <TextBlock DockPanel.Dock="Left" Text="选择属性并填写卡面数值（含正负号）" Foreground="{StaticResource TextSecondary}" VerticalAlignment="Center"/>
+                                            <Button ToolTip="一键清空属性和数值" AutomationProperties.Name="一键清空" Cursor="Hand"
+                                                    Style="{StaticResource PillBtn}" Padding="4,2" HorizontalAlignment="Left" Margin="6,0,0,0" Click="ClearRivenStats_Click">
+                                                <Path Data="M 2,2 L 2,7 L 7,7 M 2.5,7 A 8,8 0 1 1 3,14" Stroke="{StaticResource AccentPurple}"
+                                                      Stretch="Uniform" StrokeThickness="1.8" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Width="14" Height="14"/>
+                                            </Button>
                                         </DockPanel>
                                         <UniformGrid x:Name="RivenSelectors" Columns="2"/>
-                                        <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                                        <DockPanel Margin="0,8,0,0">
+                                            <Button DockPanel.Dock="Right" Content="上架紫卡" Style="{StaticResource ActionBtn}" Click="ListRiven_Click"/>
                                             <Button Content="本地评级" Click="AnalyzeRivenTextBtn_Click" Style="{StaticResource PrimaryBtn}"/>
                                             <TextBlock Text="Ctrl+V 粘贴紫卡图片" Margin="12,0,0,0" VerticalAlignment="Center" Foreground="{StaticResource TextMuted}"/>
-                                        </StackPanel>
+                                        </DockPanel>
                                     </StackPanel>
                                 </Border>
                                 <TextBlock x:Name="RivenStatus" Margin="4,8" TextWrapping="Wrap" Foreground="{StaticResource AccentGold}"/>
                                 <Border x:Name="GradePanel" Visibility="Collapsed" Style="{StaticResource CardBox}">
                                     <StackPanel>
-                                        <TextBlock x:Name="GradeSummary" FontWeight="Bold" FontSize="16" Foreground="{StaticResource AccentPurple}"/>
+                                        <DockPanel>
+                                            <StackPanel DockPanel.Dock="Right" x:Name="GradePolarity" Margin="0,0,10,0" Orientation="Horizontal" Visibility="Collapsed" VerticalAlignment="Center">
+                                                <TextBlock Text="极性：" Foreground="{StaticResource TextSecondary}" VerticalAlignment="Center"/>
+                                                <Image Source="{Binding Icon}" ToolTip="{Binding Title}" Width="19" Height="19"/>
+                                            </StackPanel>
+                                            <TextBlock x:Name="GradeSummary" FontWeight="Bold" FontSize="16" Foreground="{StaticResource AccentPurple}" TextWrapping="Wrap"/>
+                                        </DockPanel>
                                         <ItemsControl x:Name="GradeRows" Margin="0,8,0,0">
                                             <ItemsControl.ItemTemplate>
                                                 <DataTemplate>
@@ -1260,7 +1319,6 @@
                                         </ItemsControl>
                                     </StackPanel>
                                 </Border>
-                                <ListBox x:Name="RivenOutputBox" Visibility="Collapsed" Margin="0,8,0,0" MouseDoubleClick="RivenOutputBox_MouseDoubleClick"/>
                             </StackPanel>
                         </ScrollViewer>
                     </Grid>
@@ -1424,7 +1482,7 @@
                                                     <Button x:Name="OtherMissionToggleBtn" Content="＋ 其他类型 ▾" Style="{StaticResource PillBtn}" Margin="2,2,6,2" Click="ToggleOtherMissionInput_Click"/>
                                                     <StackPanel x:Name="ExtraMissionPanel" Orientation="Horizontal" Visibility="Collapsed" VerticalAlignment="Center">
                                                         <TextBox x:Name="ExtraMissionInput" Width="170" Style="{StaticResource DarkInput}" Padding="6,2" FontSize="12"
-                                                                 ToolTip="输入补充任务名，如 防御,间谍,挖掘,虚空洪流" TextChanged="ExtraMissionInput_TextChanged"/>
+                                                                 ToolTip="输入补充任务名，如 间谍,挖掘,虚空洪流" TextChanged="ExtraMissionInput_TextChanged"/>
                                                     </StackPanel>
                                                 </WrapPanel>
                                             </StackPanel>
@@ -1456,7 +1514,7 @@
                                             </Border.Resources>
                                             <StackPanel>
                                                 <TextBlock Text="赏金关注与提醒" Foreground="{StaticResource TextPrimary}" FontSize="14" FontWeight="SemiBold" Margin="0,0,0,4"/>
-                                                <TextBlock Text="任务类型、地图、等级各选至少一项。等级随所选任务和地图调整，当前命中显示在侧栏。"
+                                                <TextBlock Text="任务类型、地图、等级各选至少一项。地图匹配任一所选任务，等级按任务和地图筛选。"
                                                            Foreground="{StaticResource TextSecondary}" TextWrapping="Wrap" Margin="0,0,0,6"/>
                                                 <DockPanel Margin="0,2">
                                                     <TextBlock DockPanel.Dock="Left" Text="任务类型" Width="64" Margin="0,4,4,0" Foreground="{StaticResource TextSecondary}" FontWeight="SemiBold"/>
@@ -1486,7 +1544,7 @@
                                                 <TextBlock Text="活动与市场提醒 · 弹窗和声音" FontSize="14" FontWeight="SemiBold" Margin="0,0,0,10"/>
                                                 <CheckBox Content="关注的裂隙开放" Margin="0,6" IsChecked="{Binding NotifyFissure}" Click="NoticeOptions_Click"/>
                                                 <CheckBox Content="关注的赏金开放" Margin="0,6" IsChecked="{Binding NotifyBounty}" Click="NoticeOptions_Click"/>
-                                                <CheckBox Content="入侵出现关注的奖励" Margin="0,6" IsChecked="{Binding NotifyInvasion}" Click="NoticeOptions_Click"/>
+                                                <CheckBox Content="入侵 · 关注的奖励（未勾选时提醒全部）" Margin="0,6" IsChecked="{Binding NotifyInvasion}" Click="NoticeOptions_Click"/>
                                                 <CheckBox Content="高价值仲裁 · 开始前 10 分钟" Margin="0,6" IsChecked="{Binding NotifyArbStart}" Click="NoticeOptions_Click"/>
                                                 <CheckBox Content="高价值仲裁 · 结束前 10 分钟" Margin="0,6" IsChecked="{Binding NotifyArbEnd}" Click="NoticeOptions_Click"/>
                                                 <CheckBox Content="关注商品出现可购买低价" Margin="0,6" IsChecked="{Binding NotifyMarket}" Click="NoticeOptions_Click"/>
@@ -1633,6 +1691,10 @@
                                         <TextBlock Foreground="{StaticResource TextPrimary}" x:Name="Identity" Text="Warframe Market 账号" FontWeight="SemiBold"/>
                                         <Button x:Name="LoginForm" Content="登录" HorizontalAlignment="Left" Style="{StaticResource ActionBtn}" Margin="0,8,0,0" Click="OpenMarketAccount_Click"/>
                                         <Button x:Name="DisconnectButton" Visibility="Collapsed" Content="退出登录" HorizontalAlignment="Left" Margin="0,8,0,0" Style="{StaticResource ActionBtn}" Click="Disconnect_Click"/>
+                                        <CheckBox x:Name="TradeSyncSwitch" Content="库存同步后自动标记 WFM 已售 / 已买" Margin="0,12,0,0" Click="TradeSync_Click"/>
+                                        <TextBlock Text="首次同步建立对照。库存变化和白金总额只匹配一种挂单组合时，自动逐单登记成交。支持整套和多种物品，匹配不唯一时请手动核对。"
+                                                   TextWrapping="Wrap" Foreground="{StaticResource TextSecondary}" Margin="0,5,0,0"/>
+                                        <TextBlock x:Name="TradeSyncStatus" TextWrapping="Wrap" Foreground="{StaticResource AccentCyan}" Margin="0,4,0,0"/>
                                         <TextBlock x:Name="AccountFeedback" TextWrapping="Wrap" Foreground="{StaticResource TextSecondary}" Margin="0,8,0,0"/>
                                     </StackPanel>
                                 </Border>
@@ -1808,6 +1870,76 @@
                         </DockPanel>
 
                         <!-- 侧栏页 2：Buy / Sell 实时查价与底部快速发单抽屉（致敬 AlecaFrame Buy/Sell 侧栏） -->
+                        <DockPanel x:Name="RivenAuctionPanel" Visibility="Collapsed">
+                            <StackPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+                                <DockPanel>
+                                    <Button DockPanel.Dock="Right" Content="✕" ToolTip="返回普通交易" Click="CloseAuctions_Click" Style="{StaticResource PillBtn}"/>
+                                    <TextBlock x:Name="AuctionTitle" Foreground="{StaticResource AccentPurple}" FontWeight="Bold" FontSize="15" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                                </DockPanel>
+                                <TextBlock x:Name="AuctionHint" Foreground="{StaticResource TextSecondary}" FontSize="11.5" Margin="0,5,0,0" TextWrapping="Wrap"/>
+                            </StackPanel>
+                            <ListBox x:Name="RivenOutputBox" Background="Transparent" BorderThickness="0" Padding="0"
+                                     SelectionChanged="AuctionSelected" MouseDoubleClick="RivenOutputBox_MouseDoubleClick">
+                                <ListBox.ItemContainerStyle>
+                                    <Style TargetType="ListBoxItem">
+                                        <Setter Property="Cursor" Value="Hand"/>
+                                        <Setter Property="Template">
+                                            <Setter.Value>
+                                                <ControlTemplate TargetType="ListBoxItem">
+                                                    <Border x:Name="Card" Background="{StaticResource BgCard}" CornerRadius="8" Padding="10,8"
+                                                            BorderThickness="1" BorderBrush="{StaticResource BorderSubtle}" Margin="0,0,4,7">
+                                                        <ContentPresenter/>
+                                                    </Border>
+                                                    <ControlTemplate.Triggers>
+                                                        <Trigger Property="IsMouseOver" Value="True">
+                                                            <Setter TargetName="Card" Property="Background" Value="{StaticResource BgHover}"/>
+                                                        </Trigger>
+                                                        <Trigger Property="IsSelected" Value="True">
+                                                            <Setter TargetName="Card" Property="Background" Value="#28203C"/>
+                                                            <Setter TargetName="Card" Property="BorderBrush" Value="{StaticResource AccentPurple}"/>
+                                                        </Trigger>
+                                                    </ControlTemplate.Triggers>
+                                                </ControlTemplate>
+                                            </Setter.Value>
+                                        </Setter>
+                                    </Style>
+                                </ListBox.ItemContainerStyle>
+                                <ListBox.ItemTemplate>
+                                    <DataTemplate>
+                                        <StackPanel>
+                                            <DockPanel>
+                                                <TextBlock DockPanel.Dock="Right" Text="{Binding PriceLabel}" Foreground="{StaticResource AccentGold}" FontWeight="Bold"/>
+                                                <TextBlock Text="{Binding RivenName}" Foreground="{StaticResource TextPrimary}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                                            </DockPanel>
+                                            <ItemsControl ItemsSource="{Binding ParsedAttrs}" Margin="0,5,0,4">
+                                                <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate>
+                                                        <Border x:Name="Chip" Background="#1834D399" CornerRadius="4" Margin="0,1,4,2" Padding="5,3">
+                                                            <TextBlock x:Name="Stat" Text="{Binding TextZh}" FontSize="11.5" Foreground="#73E7BA"/>
+                                                        </Border>
+                                                        <DataTemplate.Triggers>
+                                                            <DataTrigger Binding="{Binding IsPositive}" Value="False">
+                                                                <Setter TargetName="Chip" Property="Background" Value="#22FB7185"/>
+                                                                <Setter TargetName="Stat" Property="Foreground" Value="#FF99A9"/>
+                                                            </DataTrigger>
+                                                        </DataTemplate.Triggers>
+                                                    </DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
+                                            <StackPanel Orientation="Horizontal">
+                                                <TextBlock Text="{Binding Info}" FontSize="11.5" Foreground="{StaticResource TextSecondary}"/>
+                                                <Image Source="{Binding Symbol.Icon}" ToolTip="{Binding Symbol.Title}" Width="15" Height="15" Margin="9,0,0,0"/>
+                                            </StackPanel>
+                                            <DockPanel Margin="0,5,0,0">
+                                                <TextBlock DockPanel.Dock="Right" Text="{Binding OnlineLabel}" FontSize="11" Foreground="{StaticResource AccentGreen}"/>
+                                                <TextBlock Text="{Binding Seller}" TextTrimming="CharacterEllipsis" FontSize="11.5" Foreground="{StaticResource TextSecondary}"/>
+                                            </DockPanel>
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </ListBox.ItemTemplate>
+                            </ListBox>
+                        </DockPanel>
                         <DockPanel x:Name="SidePanelMarket" Visibility="Collapsed">
                             <!-- 顶部搜索栏 -->
                             <StackPanel DockPanel.Dock="Top">

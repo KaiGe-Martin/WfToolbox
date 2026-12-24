@@ -633,7 +633,7 @@ public sealed class RivenOverlayService
     private static bool IsCompleteReport(RivenGradeReport? report) =>
         RivenAnalyzerService.IsConfidentCard(report) && CanQuote(report!);
 
-    private static RivenGradeReport? PreferCardReport(RivenGradeReport? current, RivenGradeReport? candidate)
+    internal static RivenGradeReport? PreferCardReport(RivenGradeReport? current, RivenGradeReport? candidate)
     {
         if (!RivenAnalyzerService.IsConfidentCard(candidate)) return current;
         if (!RivenAnalyzerService.IsConfidentCard(current)) return candidate;
@@ -669,7 +669,7 @@ public sealed class RivenOverlayService
     private static bool CanQuote(RivenGradeReport report) =>
         report.OverallGrade != "待核" && report.UnrecognizedLines.Count == 0;
 
-    private static RivenOverlayPanelVm BuildPanelVm(RivenGradeReport rep, string slotLabel, bool preview, bool fetchQuotes,
+    internal static RivenOverlayPanelVm BuildPanelVm(RivenGradeReport rep, string slotLabel, bool preview, bool fetchQuotes,
         IReadOnlyList<RivenAuctionListing> auctions)
     {
         var recs = RivenAnalyzerService.GetRecommendedRolls(rep, auctions);

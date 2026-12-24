@@ -43,6 +43,81 @@ public class WeeklyTaskTests
     }
 
     [Fact]
+    public void TaskNoticesRespectWatchSwitchesAndBothTenMinuteWindows()
+    {
+        var s = AppSettings.CreateDefault();
+        var start = DateTime.UtcNow;
+        var end = start.AddHours(1);
+        var arb = new TaskLine("防御", Mode: "arbitration", Start: start, End: end) { ArbitrationMission = "防御" };
+        var invasion = new TaskLine("部件", Mode: "invasion", Start: start, End: end) { RewardKinds = ["武器部件"] };
+        Assert.False(arb.NoticeDue(s, start.AddMinutes(-11)));
+        Assert.True(arb.NoticeDue(s, start.AddMinutes(-10)));
+        Assert.False(arb.NoticeDue(s, start));
+        Assert.True(arb.NoticeDue(s, end.AddMinutes(-10)));
+        Assert.False(arb.NoticeDue(s, end));
+        s.NotifyArbStart = false;
+        Assert.False(arb.NoticeDue(s, start.AddMinutes(-1)));
+        Assert.True(arb.NoticeDue(s, end.AddMinutes(-1)));
+        s.NotifyArbEnd = false;
+        Assert.False(arb.NoticeDue(s, end.AddMinutes(-1)));
+        s.NotifyArbStart = s.NotifyArbEnd = true;
+        s.ArbitrationMissions = ["生存"];
+        Assert.False(arb.NoticeDue(s, start.AddMinutes(-1)));
+        Assert.False(arb.NoticeDue(s, end.AddMinutes(-1)));
+        Assert.False(invasion.NoticeDue(s, start.AddSeconds(-1)));
+        Assert.True(invasion.NoticeDue(s, start));
+        Assert.False(invasion.NoticeDue(s, end));
+        s.InvasionRewards = ["Forma"];
+        Assert.False(invasion.NoticeDue(s, start));
+        s.InvasionRewards.Add("武器部件");
+        Assert.True(invasion.NoticeDue(s, start));
+        s.NotifyInvasion = false;
+        Assert.False(invasion.NoticeDue(s, start));
+    }
+
+    [Fact]
+    public void HomeKeepsUpcomingWatchedArbitrationsInRecommendedOrder()
+    {
+        var settings = AppSettings.CreateDefault();
+        settings.ArbitrationMissions = ["防御"];
+        using var world = new WorldStateService(settings);
+        var now = DateTime.UtcNow;
+        var live = new TaskLine("生存", Mode: "arbitration", Start: now, End: now.AddHours(1)) { ArbitrationMission = "生存" };
+        var defense = live with { Title = "防御", ArbitrationMission = "防御", Start = now.AddHours(3), End = now.AddHours(4) };
+        var later = defense with { Start = now.AddHours(15), End = now.AddHours(16) };
+        const string title = "高价值仲裁 · 未来 24 小时";
+        world.Recommended.Add(new(title, [live, later, defense]));
+        world.Recommended.Add(new("入侵", [defense with { Mode = "invasion" }]));
+        var home = MainWindow.BuildHomeSections(world, settings, now, _ => false);
+        Assert.Equal(new[] { later, defense }, Assert.Single(home, s => s.Name == title).Rows);
+        Assert.DoesNotContain(home, s => s.Name == "入侵");
+    }
+
+    [Fact]
+    public void TaskWatchesFilterActiveRowsAndClearingRestoresAll()
+    {
+        var settings = AppSettings.CreateDefault();
+        using var world = new WorldStateService(settings);
+        var now = DateTime.UtcNow;
+        var defense = new TaskLine("防御", Mode: "arbitration", End: now.AddMinutes(30)) { ArbitrationMission = "防御" };
+        var mirror = defense with { Title = "镜像防御", ArbitrationMission = "镜像防御" };
+        var forma = new TaskLine("Forma", Mode: "invasion", End: now.AddHours(1)) { RewardKinds = ["Forma"] };
+        var part = forma with { Title = "部件", RewardKinds = ["武器部件"] };
+        world.Recommended.Add(new("高价值仲裁 · 未来 24 小时", [defense, mirror]));
+        world.Recommended.Add(new("入侵", [forma, part]));
+        TaskLine[] Home() => MainWindow.BuildHomeSections(world, settings, now, _ => false)
+            .SelectMany(section => section.Rows).Where(t => t.Mode is "invasion" or "arbitration").ToArray();
+        settings.ArbitrationMissions = ["防御"];
+        settings.InvasionRewards = ["武器部件"];
+        Assert.Equal(new[] { part, defense }, Home());
+        settings.ArbitrationMissions = ["生存"];
+        Assert.Equal(part, Assert.Single(Home()));
+        settings.ArbitrationMissions.Clear();
+        settings.InvasionRewards.Clear();
+        Assert.Equal(new[] { forma, part, defense, mirror }, Home());
+    }
+
+    [Fact]
     public void WorldSidebarPrioritizesActiveGroupsAndSkipsUnwatchedEntries()
     {
         var settings = AppSettings.CreateDefault();
@@ -82,6 +157,8 @@ public class WeeklyTaskTests
         Assert.True(Assert.IsType<FissureItem>(Assert.Single(sidebar.Groups[3].Rows)).IsSteelPath);
 
         settings.InvasionRewards.Clear();
+        Assert.Contains(MainWindow.BuildWorldSidebar(world, settings, now).Groups, g => g.Title == "关注的入侵");
+        settings.InvasionRewards.Add("Forma");
         settings.FissureWatch.WatchedTiers.Clear();
         var filtered = MainWindow.BuildWorldSidebar(world, settings, now);
         Assert.Equal(new[] { "警报与活动", "虚空商人", "高价值仲裁" }, filtered.Groups.Select(g => g.Title));

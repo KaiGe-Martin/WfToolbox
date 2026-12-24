@@ -3,6 +3,32 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:views="clr-namespace:WfToolbox.App.Views"
              Focusable="True" Foreground="{StaticResource TextPrimary}" IsVisibleChanged="View_IsVisibleChanged">
     <UserControl.Resources>
+        <Style x:Key="BuildMenu" TargetType="ContextMenu">
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ContextMenu">
+                        <Border Background="{StaticResource BgCard}" BorderBrush="{StaticResource BorderSubtle}" BorderThickness="1" CornerRadius="8" Padding="4" MinWidth="136">
+                            <ItemsPresenter/>
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="BuildMenuEntry" TargetType="MenuItem">
+            <Setter Property="Foreground" Value="{StaticResource TextPrimary}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="MenuItem">
+                        <Border x:Name="Highlight" Background="Transparent" CornerRadius="5" Padding="12,6">
+                            <ContentPresenter ContentSource="Header"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsHighlighted" Value="True"><Setter TargetName="Highlight" Property="Background" Value="#293C52"/></Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
         <DataTemplate x:Key="BuildRow">
             <Grid Margin="0,3">
                 <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
@@ -104,26 +130,26 @@
                     <ColumnDefinition Width="1*" MinWidth="108" MaxWidth="190"/>
                     <ColumnDefinition Width="3*"/>
                 </Grid.ColumnDefinitions>
-            <DockPanel Margin="0,0,10,0">
-                <ListBox x:Name="BuildList" SelectionChanged="BuildList_SelectionChanged" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+            <Border Margin="0,0,10,0" Background="#0E1520" BorderBrush="#223146" BorderThickness="1" CornerRadius="6" Padding="4">
+            <DockPanel>
+                <Button DockPanel.Dock="Top" Content="手动新增配卡" Style="{StaticResource ActionBtn}" Foreground="{StaticResource AccentCyan}"
+                        Click="NewBuild_Click" Padding="3,6" Margin="0,1,0,6" HorizontalAlignment="Stretch"/>
+                <ListBox x:Name="BuildList" BorderThickness="0" Padding="0" SelectionChanged="BuildList_SelectionChanged" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                          PreviewMouseLeftButtonDown="List_Press" PreviewMouseMove="List_Move" PreviewMouseLeftButtonUp="List_Release"
                          AllowDrop="True" DragOver="List_DragOver" Drop="List_Drop"/>
             </DockPanel>
+            </Border>
             <Border Grid.Column="1" Style="{StaticResource CardBox}">
                 <Grid>
                     <StackPanel x:Name="EmptyView" VerticalAlignment="Center" HorizontalAlignment="Center">
                         <TextBlock Text="粘贴第一张配装截图" HorizontalAlignment="Center" FontSize="18" FontWeight="SemiBold"/>
-                        <TextBlock Text="复制图片后按 Ctrl+V，每张截图保存为一套配装。" TextWrapping="Wrap" TextAlignment="Center" Foreground="{StaticResource TextSecondary}" Margin="8,8,8,0"/>
+                        <TextBlock Text="按 Ctrl+V 导入截图，或从左侧手动新增配卡。" TextWrapping="Wrap" TextAlignment="Center" Foreground="{StaticResource TextSecondary}" Margin="8,8,8,0"/>
                     </StackPanel>
                     <ScrollViewer x:Name="Editor" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Visibility="Collapsed">
                         <StackPanel Margin="2">
                             <DockPanel Margin="0,0,0,6">
-                                <WrapPanel DockPanel.Dock="Right">
-                                    <Button x:Name="ReadButton" Content="识别截图" Style="{StaticResource ActionBtn}" Padding="6,3" Click="Read_Click"/>
-                                    <Button x:Name="SelectAreaButton" Content="框选槽位" Style="{StaticResource ActionBtn}" Padding="6,3" Margin="4,0,0,0" Click="Area_Click"/>
-                                </WrapPanel>
                                 <Grid HorizontalAlignment="Left" Margin="0,0,6,0">
-                                    <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                    <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                                     <TextBox x:Name="NameBox" FontSize="17" FontWeight="SemiBold" MinWidth="45" Foreground="{StaticResource TextPrimary}"
                                              CaretBrush="{StaticResource AccentCyan}" VerticalContentAlignment="Center" ToolTip="点击修改配装名"
                                              AutomationProperties.Name="配装标题" GotKeyboardFocus="Title_Focused" LostKeyboardFocus="Title_Blur" PreviewKeyDown="Title_Key">
@@ -142,24 +168,10 @@
                                             </Trigger></ControlTemplate.Triggers>
                                         </ControlTemplate></TextBox.Template>
                                     </TextBox>
-                                    <Button x:Name="DeleteButton" Grid.Column="1" Content="删除" Style="{StaticResource ActionBtn}" Foreground="#F4A9AE" Padding="6,2" Margin="6,0,0,0" Click="Delete_Click"/>
-                                    <Button Grid.Column="2" Content="显示浮层" Style="{StaticResource ActionBtn}" Padding="6,2" Margin="5,0,0,0" Click="Overlay_Click"/>
+                                    <Button x:Name="DeleteButton" Grid.Column="1" Content="删除整套" Style="{StaticResource ActionBtn}" Foreground="#F4A9AE" Padding="6,2" Margin="6,0,0,0" Click="Delete_Click"/>
                                 </Grid>
                             </DockPanel>
-                            <ItemsControl x:Name="SlotGrid" Tag="4" ItemTemplate="{StaticResource SlotCard}" Margin="-2,0">
-                                <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Columns="{Binding Tag, RelativeSource={RelativeSource AncestorType=ItemsControl}}"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
-                            </ItemsControl>
-                            <ItemsControl x:Name="ExtraSlots" ItemTemplate="{StaticResource SlotCard}" Margin="-2,4,-2,0">
-                                <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Columns="4"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
-                            </ItemsControl>
-                            <WrapPanel x:Name="LayoutButtons" Margin="0,8,0,0" AutomationProperties.Name="配装布局"/>
-                            <Expander Header="导入原图" Foreground="{StaticResource TextSecondary}" Margin="0,8,0,0">
-                            <Border Background="#131B27" Padding="4" CornerRadius="6">
-                                <Button Click="Zoom_Click" ToolTip="查看原图" Background="Transparent" BorderThickness="0" Padding="0" Cursor="Hand" HorizontalContentAlignment="Stretch">
-                                    <Image x:Name="Preview" Stretch="Uniform" MaxHeight="285" RenderOptions.BitmapScalingMode="HighQuality"/>
-                                </Button>
-                            </Border>
-                            </Expander>
+                            <StackPanel x:Name="SheetsPanel"/>
                             <TextBlock Text="备注" FontWeight="SemiBold" Margin="0,12,0,5"/>
                             <TextBox x:Name="NotesBox" Style="{StaticResource DarkInput}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="61" MaxHeight="150" VerticalContentAlignment="Top" VerticalScrollBarVisibility="Auto" TextChanged="Details_Changed"/>
                             <TextBlock Text="紫卡属性（选填）" FontWeight="SemiBold" Margin="0,12,0,5"/>

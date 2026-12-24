@@ -81,6 +81,10 @@ public class MarketService
     private readonly System.Collections.Concurrent.ConcurrentDictionary<(string Slug,int? Rank),int> _prices = new();
     public event Action<string,int?,int?>? PriceUpdated;
     private readonly List<RelicInfoEntry> _relics = new();
+    private readonly Dictionary<string, List<RelicInfoEntry>> _relicsByPart = new(StringComparer.OrdinalIgnoreCase);
+    internal IReadOnlyList<RelicInfoEntry> RelicsForPart(string slug) =>
+        _relicsByPart.TryGetValue(slug, out var relics) ? relics : [];
+
     private readonly Dictionary<string, bool> _partVaultedByRelics = new(StringComparer.OrdinalIgnoreCase);
 
     private static readonly Dictionary<string, string> EraZhMap = new(StringComparer.OrdinalIgnoreCase)
@@ -100,7 +104,11 @@ public class MarketService
             foreach (var reward in relic.Rewards)
             {
                 if (ResolvePartItem(reward.PartEn) is { Slug.Length: > 0 } part)
+                {
                     _partVaultedByRelics[part.Slug] = relic.Vaulted && _partVaultedByRelics.GetValueOrDefault(part.Slug, true);
+                    if (!_relicsByPart.TryGetValue(part.Slug, out var sources)) _relicsByPart[part.Slug] = sources = [];
+                    if (!sources.Contains(relic)) sources.Add(relic);
+                }
             }
         }
     }

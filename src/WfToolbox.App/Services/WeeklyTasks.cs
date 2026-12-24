@@ -11,6 +11,23 @@ public record TaskLine(string Title, string Detail = "", bool Priority = false, 
     public string[] RewardKinds { get; init; } = [];
     public string Condition { get; init; } = "";
     public string Tier { get; init; } = "";
+    public string ArbitrationMission { get; init; } = "";
+    public bool MatchesWatch(AppSettings settings) => Mode switch
+    {
+        "invasion" => settings.InvasionRewards.Count == 0 || RewardKinds.Any(settings.InvasionRewards.Contains),
+        "arbitration" => settings.ArbitrationMissions.Count == 0 || settings.ArbitrationMissions.Contains(ArbitrationMission),
+        _ => true
+    };
+
+    internal bool NoticeDue(AppSettings settings, DateTime now) =>
+        now < End && MatchesWatch(settings) && Mode switch
+        {
+            "invasion" => Start <= now && settings.NotifyInvasion,
+            "arbitration" when Start > now => settings.NotifyArbStart && Start - now <= TimeSpan.FromMinutes(10),
+            "arbitration" => settings.NotifyArbEnd && End - now <= TimeSpan.FromMinutes(10),
+            _ => false
+        };
+
     public int GuideOrder { get; init; }
     public int? ConquestStage { get; init; }
     public TaskLine[] Stages { get; init; } = [];
@@ -151,7 +168,7 @@ public partial class WorldStateService
             yield return new TaskLine($"{location}　·　{mission}",
                 $"{(current ? "当前开放　" : "")}{start.ToLocalTime():MM-dd HH:mm}–{end.ToLocalTime():HH:mm}　·　{mission}",
                 current, node, "arbitration", Start: start.UtcDateTime, End: end.UtcDateTime,
-                Key: $"arb/{timestamp}/{node}") { Tier = tier, GuideOrder = order };
+                Key: $"arb/{timestamp}/{node}") { Tier = tier, GuideOrder = order, ArbitrationMission = mission.Contains("生存") ? "生存" : mission };
         }
     }
 

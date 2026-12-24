@@ -126,6 +126,7 @@ public partial class MarketOrdersView : System.Windows.Controls.UserControl
     }
 
     public bool Connected => account.Connected;
+    internal Task ListRivenAsync(RivenListing listing) => account.ListRivenAsync(listing);
     public string AccountName { get; private set; } = "";
     public string StatusMessage { get; private set; } = "登录后可以管理自己的挂单。";
     public event Action? SessionUpdated;
@@ -332,6 +333,9 @@ public partial class MarketOrdersView : System.Windows.Controls.UserControl
         }
         var itemsById = bySlug.Values.ToDictionary(i => i.Id);
         var orders = await account.OrdersAsync();
+        if (_tradeStock != null)
+            foreach (var row in _ownRows)
+                if (!orders.Contains(row.Order)) _changedOrders.Add(row.Order.Id);
         _ownRows = orders.Select(o =>
         {
             var item = itemsById.GetValueOrDefault(o.ItemId);
@@ -358,6 +362,7 @@ public partial class MarketOrdersView : System.Windows.Controls.UserControl
         if (!account.Connected)
         {
             synchronized = false;
+            ResetTradeSync();
             AccountName = "";
             ResetPresence();
             _ownRows.Clear();
@@ -383,6 +388,7 @@ public partial class MarketOrdersView : System.Windows.Controls.UserControl
 
     public Task SignInAsync(string email, string password, bool rememberCredentials = true) => RunAsync(async () =>
     {
+        ResetTradeSync();
         AccountName = await account.SignInAsync(email, password);
         account.PersistSession(email, password, rememberCredentials);
         _ = ConnectPresenceAsync();

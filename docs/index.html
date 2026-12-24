@@ -108,7 +108,7 @@ p+p,p+h3{margin-top:18px}
 <h1>想查去哪刷？<br><em>不用切出游戏。</em></h1>
 <p>按 <kbd>Ctrl + Alt + G</kbd> 呼出 Wiki 浮窗，输入物品名。<br>名字太长？按 <kbd>Ctrl + Alt + Q</kbd> 框选屏幕上的文字，<br class="wide">直接查出处或看市场报价。</p>
 <div class="row"><a class="btn" href="#start"><svg width="19" height="19" viewBox="0 0 20 20" stroke="currentColor" stroke-width="2" fill="none"><path d="M10 1v12M5 8l5 5 5-5M2 13v5h16v-5"/></svg>下载工具箱</a><a class="btn secondary" href="#collection">浏览全部功能 ↓</a></div>
-<small>v1.0.9　·　Windows 10 / 11 x64　·　免费开源</small>
+<small>v1.1.0　·　Windows 10 / 11 x64　·　免费开源</small>
 </div>
 <figure>
 <div class="switch" aria-label="切换 Wiki 查询示例"><button data-shot="magma" aria-pressed="true">熔岩弹膛</button><button data-shot="aura" aria-pressed="false">腐蚀投射</button><button data-shot="nexus" aria-pressed="false">能量枢纽</button></div>
@@ -131,6 +131,7 @@ p+p,p+h3{margin-top:18px}
 <div id="vault" hidden><h3>仓库没有，还能在哪打到？</h3><p>在出库遗物和重生遗物之间切换，按纪元或奖励筛选。先对照遗物里的掉落列表，再看下方列出的获取地点。</p></div>
 <p class="notice">库存和遗物实时同步需要安装 <strong>AlecaFrame</strong>。点击「立即同步一次」即可按需启动它，等它打开后再进出地图。同步后会保持运行。只看一次库存，也可以手动导入 inventory.json 快照。</p>
 </div><figure><button class="zoom frame"><img src="screens/inventory.png" alt="我的库存，查看持有数量和可售数量"></button><figcaption>软件界面 · 示例数据<span>放大截图 ⤢</span></figcaption></figure></div>
+<div class="relic split"><div><h3>战甲、显赫武器和同伴，存成一套</h3><p>把截图粘贴到「我的配装」，点「增加配卡」继续贴下一张。工具箱会自动判断布局，只有识别不出时才需要你选择。</p><p>想换几张 MOD 试试？右键复制整套配卡，在副本里点「变更配卡」替换其中一组，原方案照常保留。</p></div><figure><button class="zoom frame"><img src="screens/loadout.png" alt="圣剑和显赫刀剑的两组配卡"></button><figcaption>我的配装 · 多组配卡示例<span>放大截图 ⤢</span></figcaption></figure></div>
 <div class="relic split"><div><h3>配装库 · 照着截图装 MOD</h3><p>用 <kbd>Ctrl + V</kbd> 粘贴配装截图，识别槽位后存进「我的配装」。回游戏打开浮层，一格一格对照着装。</p><p>还没有自己的方案？从推荐配装里挑一套。同步库存后能看到缺哪些 MOD，点槽位就能去 Wiki 查出处。</p></div>
 <figure><button class="zoom frame"><img src="screens/builds.png" alt="配装库中圣剑的开荒配装、推荐理由和获取方式"></button><figcaption>推荐配装 · 圣剑<span>放大截图 ⤢</span></figcaption></figure></div>
 </div></section>
@@ -139,6 +140,8 @@ p+p,p+h3{margin-top:18px}
 <div class="split"><div><h3>给想买、想卖的物品设个价</h3>
 <p>在交易市场打开「我的关注」，对照当前最优价和 7 日均价。比如你想用 45 白金收一套 Gauss Prime，看到 42 白金的挂单，就可以点「看挂单」找卖家。</p><p>登录 warframe.market 账号后，还可以管理自己的出售和求购挂单，切换在线状态。</p></div>
 <figure><button class="zoom frame"><img src="screens/market.png" alt="我的关注中，Gauss Prime 一套已达到目标买价"></button><figcaption>交易市场 · 示例行情<span>放大截图 ⤢</span></figcaption></figure></div>
+<div class="relic split"><div><h3>定格画面，框选查价和出处</h3><p>按 <kbd>Ctrl + Alt + Q</kbd> 定格屏幕，游戏仍在运行。框选 Prime 部件，优先看两枚相关遗物。淡绿表示出库，淡红表示入库，括号内是你持有的遗物数量。</p><p>成品和蓝图分开列出。点「展开 Wiki 出处」直接查看工具箱里的详细来源。</p></div><figure><button class="zoom frame"><img src="screens/quote.png" alt="查价浮窗显示成品、蓝图和两色遗物库存"></button><figcaption>框选查价 · 示例库存与行情<span>放大截图 ⤢</span></figcaption></figure></div>
+<div class="relic split"><div><h3>库存同步后，自动登记已售和已买</h3><p>登录 warframe.market 后，可在账号设置中开启自动登记。首次同步建立对照，之后只有物品增减和白金变化能唯一匹配一组挂单时，才会提交成交。整套和多件交易都支持，有多种匹配时留给你手动处理。</p></div><figure><button class="zoom frame"><img src="screens/sync.png" alt="库存同步后自动标记 WFM 已售或已买的开关"></button><figcaption>账号设置 · 自动登记默认关闭<span>放大截图 ⤢</span></figcaption></figure></div>
 <div class="relic"><h3>遗物开完，四选一怎么选？</h3>
 <p>想换白金，可以先看第二件的 18 白金报价。要攒杜卡德，第四件能换 65。想补齐收藏，再看看哪件库存还是 0。</p>
 <figure><button class="zoom frame"><img src="screens/reward.png" alt="遗物奖励比较，列出白金、杜卡德、库存和精通状态"></button><figcaption>选奖示例<span>放大截图 ⤢</span></figcaption></figure></div>
@@ -152,15 +155,14 @@ p+p,p+h3{margin-top:18px}
 <div class="pair"><figure><button class="zoom"><img src="screens/old.png" alt="托里德旧卡，评级 B-"></button><figcaption>旧卡 B- · 示例<span>放大 ⤢</span></figcaption></figure>
 <figure><button class="zoom"><img src="screens/fresh.png" alt="托里德新卡，评级 A-"></button><figcaption>新卡 A- · 示例<span>放大 ⤢</span></figcaption></figure></div></div>
 <div class="relic split"><div><h3>本地评级，看每条离满值有多远</h3><p>粘贴紫卡截图、导入图片，或选好武器后手填带正负号的数值。点「本地评级」，就能看到每条属性的区间、幅值和综合评级。</p>
-<p>比如这张信条·典客的暴击率是 +174.4%，对应区间上限为 +185.6%，约为上限的 94%。</p>
-<h3>在线拍卖，看相似的卡怎么挂价</h3><p>点「查在线拍卖」，对比同武器、相近词条的挂单。评级衡量词条数值，挂单价格也只代表卖家的要价。</p></div>
-<figure><button class="zoom frame"><img src="screens/riven.png" alt="信条·典客本地评级与四条属性区间"></button><figcaption>本地评级 · 示例词条<span>放大截图 ⤢</span></figcaption></figure></div>
+<h3>点击侧栏挂单，对比不同紫卡</h3><p>点「查在线拍卖」，交易侧栏会临时显示挂单。单击挂单填入词条，点一次「本地评级」后，再切换挂单就会跟着更新评级。双击可以复制私聊。</p></div><figure><button class="zoom frame"><img src="screens/auction.png" alt="冰凇评级和侧栏三张在线紫卡"></button><figcaption>紫卡评级与在线拍卖 · 示例报价<span>放大截图 ⤢</span></figcaption></figure></div>
+<div class="relic split"><div><h3>从评级页直接上架紫卡</h3><p>点「上架紫卡」带入词条和数值。识别到的极性、段位和循环次数也会填入。对照原卡补齐信息、设好价格，最后再确认一次才会提交。</p></div><figure><button class="zoom frame"><img src="screens/listing.png" alt="紫卡上架窗口中的属性、极性与价格"></button><figcaption>上架紫卡 · 填写示例<span>放大截图 ⤢</span></figcaption></figure></div>
 </div></section>
 <section id="alerts"><div class="wrap block">
-<h2>玄骸下一刀，安魂卡怎么排？</h2><p>打开赤毒玄骸或帕尔沃斯姐妹的详情页，停留约 3 秒。即使中途才启动工具箱，也能从画面里读取已揭示的密语和可见的刺杀记录。换过卡后，历史里的万能卡 Oull 会单独识别。新线索出现时，浮窗会给出下一次排卡建议。</p><p>在「玄骸解密」中还能查看武器收藏、推荐属性和 1999 终幕的消杀进度。</p><div class="label">04　世界与盯盘</div><h2>等一场合适的裂隙，不用一直盯着星图</h2>
+<h2>玄骸下一刀，安魂卡怎么排？</h2><p>打开赤毒玄骸或帕尔沃斯姐妹的详情页，停留约 3 秒。即使中途才启动工具箱，也能从画面里读取已揭示的密语和可见的刺杀记录。换过卡后，历史里的万能卡 Oull 会单独识别。新线索出现时，浮窗会给出下一次排卡建议。</p><p>在「玄骸解密」中还能查看武器收藏、推荐属性和 1999 终幕的消杀进度。</p><figure><button class="zoom frame"><img src="screens/lich.png" alt="赤毒玄骸的排卡建议和手动校准"></button><figcaption>玄骸解密 · 首次尝试<span>放大截图 ⤢</span></figcaption></figure><div class="label">04　世界与盯盘</div><h2>等一场合适的裂隙，不用一直盯着星图</h2>
 <div class="split"><div><h3>裂隙与赏金任务</h3><p>出发前看平原昼夜、山谷冷暖和双衍王境情绪，再看当前裂隙、赏金和剩余时间。常看的世界周期可以留在迷你悬浮条上。</p></div>
 <figure><button class="zoom frame"><img src="screens/world.png" alt="世界周期、虚空商人和虚空裂隙列表"></button><figcaption>世界状态 · 示例轮换<span>放大截图 ⤢</span></figcaption></figure></div>
-<div class="split relic"><div><h3>任务关注与提醒</h3><p>比如只想刷钢铁难度的前纪防御，点「添加关注」，选好难度、纪元和任务类型。新裂隙同时符合三项才会置顶，开启提醒后还会通知你。</p><p>赏金可以按任务类型和地图关注。入侵奖励、市场高低价和后台交易私聊也能在主设置里分别开启提醒。</p></div>
+<div class="split relic"><div><h3>任务关注与提醒</h3><p>比如只想刷钢铁难度的前纪防御，在主设置里选好难度、纪元和任务类型。新裂隙同时符合三项才会置顶，开启提醒后还会通知你。</p><p>赏金会按任务类型联动可选地图和等级。主页和任务推荐里可以勾选入侵奖励和仲裁任务，只显示并提醒选中的内容。全部取消勾选就恢复显示全部，提醒仍受主设置控制。</p></div>
 <figure><button class="zoom frame"><img src="screens/watch.png" alt="任务关注与提醒中选择钢铁、前纪和防御"></button><figcaption>主设置 · 裂隙盯盘<span>放大截图 ⤢</span></figcaption></figure></div>
 </div></section><section id="week"><div class="wrap block split">
 <div><div class="label">世界与盯盘　/　每周清单</div><h2>这周还差哪几项？</h2>
@@ -172,10 +174,10 @@ p+p,p+h3{margin-top:18px}
 <figure><button class="zoom frame"><img src="screens/weekly.png" alt="每周任务界面"></button><figcaption>软件界面 · 示例数据<span>放大截图 ⤢</span></figcaption></figure>
 </div></section>
 <section id="start"><div class="wrap block split">
-<div><div class="label">WINDOWS x64　/　v1.0.9</div><h2>第一次用，下载独立版</h2>
+<div><div class="label">WINDOWS x64　/　v1.1.0</div><h2>第一次用，下载独立版</h2>
 <p>独立版自带运行环境。完整解压到一个文件夹，双击 <strong>WfToolbox.exe</strong> 即可启动。</p>
-<div class="row"><a class="btn" href="https://github.com/KaiGe-Martin/WfToolbox/releases/download/v1.0.9/WfToolbox_v1.0.9_win-x64_standalone.zip">独立版 · 约 93 MB ↓</a><a class="btn secondary" href="https://github.com/KaiGe-Martin/WfToolbox/releases/download/v1.0.9/WfToolbox_v1.0.9.zip">轻量版 · 约 19 MB ↓</a></div>
-<small>轻量版需安装 <a href="https://dotnet.microsoft.com/download/dotnet/8.0">.NET 8 桌面运行时 x64 ↗</a>　·　<a href="https://github.com/KaiGe-Martin/WfToolbox/releases/tag/v1.0.9">更新记录 ↗</a><br>国内中转站 ①（ghfast）　<a href="https://ghfast.top/https://github.com/KaiGe-Martin/WfToolbox/releases/download/v1.0.9/WfToolbox_v1.0.9_win-x64_standalone.zip">独立版</a>　/　<a href="https://ghfast.top/https://github.com/KaiGe-Martin/WfToolbox/releases/download/v1.0.9/WfToolbox_v1.0.9.zip">轻量版</a><br>国内中转站 ②（gh-proxy）　<a href="https://gh-proxy.com/https://github.com/KaiGe-Martin/WfToolbox/releases/download/v1.0.9/WfToolbox_v1.0.9_win-x64_standalone.zip">独立版</a>　/　<a href="https://gh-proxy.com/https://github.com/KaiGe-Martin/WfToolbox/releases/download/v1.0.9/WfToolbox_v1.0.9.zip">轻量版</a><br>国内中转站 ③（ghproxy）　<a href="https://ghproxy.net/https://github.com/KaiGe-Martin/WfToolbox/releases/download/v1.0.9/WfToolbox_v1.0.9_win-x64_standalone.zip">独立版</a>　/　<a href="https://ghproxy.net/https://github.com/KaiGe-Martin/WfToolbox/releases/download/v1.0.9/WfToolbox_v1.0.9.zip">轻量版</a></small>
+<div class="row"><a class="btn" href="https://github.com/KaiGe-Martin/WfToolbox/releases/download/v1.1.0/WfToolbox_v1.1.0_win-x64_standalone.zip">独立版 · 约 93 MB ↓</a><a class="btn secondary" href="https://github.com/KaiGe-Martin/WfToolbox/releases/download/v1.1.0/WfToolbox_v1.1.0.zip">轻量版 · 约 19 MB ↓</a></div>
+<small>轻量版需安装 <a href="https://dotnet.microsoft.com/download/dotnet/8.0">.NET 8 桌面运行时 x64 ↗</a>　·　<a href="https://github.com/KaiGe-Martin/WfToolbox/releases/tag/v1.1.0">更新记录 ↗</a><br>国内中转站 ①（ghfast）　<a href="https://ghfast.top/https://github.com/KaiGe-Martin/WfToolbox/releases/download/v1.1.0/WfToolbox_v1.1.0_win-x64_standalone.zip">独立版</a>　/　<a href="https://ghfast.top/https://github.com/KaiGe-Martin/WfToolbox/releases/download/v1.1.0/WfToolbox_v1.1.0.zip">轻量版</a><br>国内中转站 ②（gh-proxy）　<a href="https://gh-proxy.com/https://github.com/KaiGe-Martin/WfToolbox/releases/download/v1.1.0/WfToolbox_v1.1.0_win-x64_standalone.zip">独立版</a>　/　<a href="https://gh-proxy.com/https://github.com/KaiGe-Martin/WfToolbox/releases/download/v1.1.0/WfToolbox_v1.1.0.zip">轻量版</a><br>国内中转站 ③（ghproxy）　<a href="https://ghproxy.net/https://github.com/KaiGe-Martin/WfToolbox/releases/download/v1.1.0/WfToolbox_v1.1.0_win-x64_standalone.zip">独立版</a>　/　<a href="https://ghproxy.net/https://github.com/KaiGe-Martin/WfToolbox/releases/download/v1.1.0/WfToolbox_v1.1.0.zip">轻量版</a></small>
 </div><div>
 <details open><summary>刚打开，框选识图还不能用？</summary><p>第一次启动会在后台下载文字识别模型。等待期间可先用 Ctrl + Alt + G 输入名称查出处。模型就绪后，再用 Ctrl + Alt + Q 框选物品名。</p></details>
 <details><summary>怎么移动或关闭查询浮窗？</summary><p>拖动输入框下方的提示栏，下次打开会记住位置。按 Esc 收起浮窗，按 Ctrl + W 可跳转到灰机 Wiki。</p></details>
@@ -203,7 +205,7 @@ document.querySelectorAll('[data-shot]').forEach(b=>b.onclick=()=>{
   if(panel)panel.hidden=item!==b
  })
  pic.parentElement.scrollTop=0
- pic.src='screens/'+b.dataset.shot+'.png?v=0.9.9'
+ pic.src='screens/'+b.dataset.shot+'.png?v=1.1.0'
  pic.alt=b.innerText+'界面示例'
 })
 const sky=document.querySelector('canvas'),ctx=sky.getContext('2d')

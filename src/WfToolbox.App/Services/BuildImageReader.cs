@@ -18,12 +18,10 @@ public sealed class BuildImageReader
             ? new Grid(box.Left + box.Width / 8, box.Top + box.Height * (box.Height * 2 / box.Width > .85 ? .42 : .45), box.Width / 4, box.Height / 2, box.Height * 2 / box.Width > .85)
             : Locate(image);
         if (grid == null) return null;
-        var ocr = new LocalOcrService();
-        if (!ocr.IsAvailable) return null;
         var slots = BuildSlot.Empty();
         var (x, y, dx, dy, tall) = grid;
 
-        async Task<(string text, BuildMod? mod, bool review)> Read(double cx, double baseline, bool extra)
+        (string text, BuildMod? mod, bool review) Read(double cx, double baseline, bool extra)
         {
             Func<BuildMod, bool> allowed = extra ? m => m.Type is "ARCANE" or "AURA" or "STANCE" || m.Utility
                 : m => m.Type is not ("ARCANE" or "AURA" or "STANCE");
@@ -39,7 +37,7 @@ public sealed class BuildImageReader
                     if(area.Width<8 || area.Height<5) continue;
                     using var crop=image.Clone(area,PixelFormat.Format32bppArgb);
                     using var enlarged=TitleInk(crop,contrast);
-                    var text=string.Join(" ",(await ocr.RecognizeBitmapAsync(enlarged)).Select(v=>v.Text)).Trim();
+                    var text=string.Join(" ",ScreenTextOcr.Read(enlarged)).Trim();
                     if(text.Length>bestText.Length)bestText=text;
                     if(BuildModCatalog.Match(text,allowed,out bool uncertain) is not BuildMod mod)continue;
                     if(!uncertain)return(text,mod,false);
@@ -58,10 +56,10 @@ public sealed class BuildImageReader
                 if (rect.Width < dx * .55 || rect.Height < 8) continue;
                 using var crop = image.Clone(rect, PixelFormat.Format32bppArgb);
                 using var enhanced = enhance ? Contrast(crop) : null;
-                var lines = await ocr.RecognizeBitmapAsync(enhanced ?? crop);
-                var joined = string.Join(" ", lines.Select(l => l.Text));
+                var lines = ScreenTextOcr.Read(enhanced ?? crop);
+                var joined = string.Join(" ", lines);
                 if (!enhance && joined.Length > 0) raw = joined;
-                foreach (var text in new[] { joined }.Concat(lines.Select(l => l.Text)))
+                foreach (var text in new[] { joined }.Concat(lines))
                     if (BuildModCatalog.Match(text, allowed, out bool review) is BuildMod mod)
                     {
                         if (!review) return (text, mod, false);
@@ -73,7 +71,7 @@ public sealed class BuildImageReader
 
         for (int i = 0; i < 8; i++)
         {
-            var hit = await Read(x + dx * (i % 4), y + dy * (i / 4), false);
+            var hit = Read(x + dx * (i % 4), y + dy * (i / 4), false);
             slots[i] = slots[i] with { Name = hit.mod?.Name ?? hit.text, Review = hit.review };
         }
 
@@ -86,7 +84,7 @@ public sealed class BuildImageReader
         foreach (var (column, row) in new[] { (4, .5), (4, -.4), (4, -.75), (4, 1.0), (4, 0.0),
                                                (0, -1.0), (1, -1.0), (2, -1.0), (3, -1.0), (5, .5), (5, -.4) })
         {
-            var hit = await Read(x + column * dx, y + row * dy, true);
+            var hit = Read(x + column * dx, y + row * dy, true);
             if (hit.mod is not BuildMod mod || slots.Skip(8).Any(s => s.Name == mod.Name)) continue;
             int index = mod.Type switch { "ARCANE" => slots[10].Name == "" ? 10 : 11, "AURA" or "STANCE" => 8, _ => 9 };
             if (slots[index].Name == "")

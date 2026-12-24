@@ -82,10 +82,16 @@ public partial class MainWindow
         foreach (var section in CombineRecommendedTasks(now, world.Recommended, world.Weekly, kahlMission))
         {
             var rows = new List<TaskLine>();
+            bool filtered = false;
             foreach (var task in section.Rows)
             {
-                if (task.Start > now || task.End <= now ||
+                if ((task.Start > now && task.Mode != "arbitration") || task.End <= now ||
                     (task.Stages.Length > 0 ? task.Stages.All(isComplete) : isComplete(task))) continue;
+                if (!task.MatchesWatch(settings))
+                {
+                    filtered = true;
+                    continue;
+                }
                 if (task.Mode == "circuit")
                 {
                     var hits = task.Rewards.Where(r => settings.CircuitRewards.Contains(CircuitKey(task, r))).ToArray();
@@ -93,10 +99,10 @@ public partial class MainWindow
                 }
                 else if (task.Mode is "CT_HEX" or "CT_LAB" or "archon" or "alert" or "event" or "arbitration" or "icebind" or "descendia" or "kahl" or "netracell" ||
                     (task.Mode == "calendar" && task.Rewards.Length > 0) ||
-                    (task.Mode == "invasion" && task.RewardKinds.Any(settings.InvasionRewards.Contains))) rows.Add(task);
+                    task.Mode == "invasion") rows.Add(task);
             }
-            if (rows.Count > 0)
-                result.Add(section with { Name = section.Name.StartsWith("高价值仲裁") ? "当前高价值仲裁" : section.Name, Rows = rows });
+            if (rows.Count > 0 || filtered)
+                result.Add(section with { Rows = rows });
         }
         if (world.Trader is { } trader && trader.End > now && result.All(s => s.Name != WorldStateService.AlertsAndEventsSection))
             result.Add(new(WorldStateService.AlertsAndEventsSection, []));
@@ -242,14 +248,15 @@ public partial class MainWindow
             bool alertsAndEvents = section.Name == WorldStateService.AlertsAndEventsSection;
             var rows = alertsAndEvents
                 ? section.Rows.Where(task => task.Start <= now && task.End > now).ToList()
-                : section.Rows;
+                : home || exchanges ? section.Rows : section.Rows.Where(task => task.MatchesWatch(_settings)).ToList();
             var period = rows.FirstOrDefault();
             var sectionClock = !alertsAndEvents && period != null && period.Mode is not ("arbitration" or "fissure") &&
                 period.End != default && period.End != DateTime.MaxValue && rows.All(r => r.End == period.End) ? period : null;
             int rowCount = rows.Count;
             if (rowCount == 0)
                 rows = [new(alertsAndEvents ? "当前暂无警报或活动" :
-                    section.Name.Contains("仲裁") ? "当前排期暂无匹配的仲裁" : "当前暂无活动")];
+                    section.Name.Contains("仲裁") ? "当前排期暂无匹配的仲裁" :
+                    section.Name == "入侵" ? "当前暂无匹配的入侵" : "当前暂无活动")];
 
             var states = rows.Select(task => (Task: task, Status: Status(task))).ToList();
             int done = states.Count(row => row.Status.Done);
@@ -283,7 +290,14 @@ public partial class MainWindow
             };
             var shardIcon = section.Shard is { } color
                 ? $"pack://application:,,,/WfToolbox;component/Assets/CodexIcons/ArchonShard{color}.png" : null;
-            string action = section.Name switch { "入侵" => $"关注奖励 · {_settings.InvasionRewards.Count}", "无尽回廊" => "设置关注", _ => "" };
+            static string WatchLabel(string title, int count) => title + " · " + (count == 0 ? "全部" : count.ToString());
+            string action = section.Name switch
+            {
+                "入侵" => WatchLabel("关注奖励", _settings.InvasionRewards.Count),
+                "高价值仲裁 · 未来 24 小时" => WatchLabel("关注任务", _settings.ArbitrationMissions.Count),
+                "无尽回廊" => "设置关注",
+                _ => ""
+            };
             return new { section.Name, Expansion=expansion, Collapsible=!home, IsExchangeSection=exchanges, Completion=completion, CompletionVisibility=Visible(completion.Length>0),
                 CompletionColor=FindResource(completionDone ? "AccentGreen" : "TextSecondary"),
                 SectionClock=sectionClock, Action=action, ActionVisibility=Visible(action.Length>0),
@@ -344,11 +358,18 @@ public partial class MainWindow
             SettingsTabs.SelectedItem=CircuitWatchTab;
             return;
         }
-        var menu=new System.Windows.Controls.ContextMenu {PlacementTarget=button,Placement=System.Windows.Controls.Primitives.PlacementMode.Bottom};
-        foreach (string key in WorldStateService.InvasionCategories)
+        bool invasion = button.Tag as string == "入侵";
+        var choices = invasion ? _settings.InvasionRewards : _settings.ArbitrationMissions;
+        string[] options = invasion ? WorldStateService.InvasionCategories : ["防御", "镜像防御", "生存", "拦截", "中断"];
+        var menu = new System.Windows.Controls.ContextMenu
         {
-            var item=new MenuItem {Header=key,IsCheckable=true,IsChecked=_settings.InvasionRewards.Contains(key),StaysOpenOnClick=true};
-            item.Click+=(_,_)=>SaveWatch(_settings.InvasionRewards,key,item.IsChecked);
+            PlacementTarget = button, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom,
+            VerticalOffset = 4, Style = (Style)FindResource("TaskWatchMenu")
+        };
+        foreach (string key in options)
+        {
+            var item=new MenuItem {Header=key,IsCheckable=true,IsChecked=choices.Contains(key),Style=(Style)FindResource("TaskWatchItem"),StaysOpenOnClick=true};
+            item.Click+=(_,_)=>SaveWatch(choices,key,item.IsChecked);
             menu.Items.Add(item);
         }
         menu.Closed += (_, _) =>

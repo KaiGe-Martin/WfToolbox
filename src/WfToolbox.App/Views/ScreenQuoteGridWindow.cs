@@ -62,7 +62,7 @@ internal sealed class ScreenQuoteGridWindow : Window
         return cards;
     }
 
-    internal async Task ShowQuotesAsync(IReadOnlyList<ScreenQuoteHit> hits, Rectangle selection, MarketService market, AccountMasteryService mastery)
+    internal async Task ShowQuotesAsync(IReadOnlyList<ScreenQuoteHit> hits, Rectangle selection, MarketService market, AccountMasteryService mastery, LocalInventoryService inventory)
     {
         var boxes = Layout(hits, selection, System.Windows.Forms.Screen.FromRectangle(selection).Bounds);
         var area = boxes.Aggregate(Rectangle.Union);
@@ -75,6 +75,8 @@ internal sealed class ScreenQuoteGridWindow : Window
         var template = (DataTemplate)FindResource("RewardQuoteCard");
         var rewards = hits.Select(h => new RewardQuote(h.Item, null, market.IsPartVaulted(h.Item),
             mastery.IsEquipmentMasteredForPart(h.Item.NameEn), null, PricePending: true)).ToArray();
+        var stocks = hits.Select(h => inventory.ScreenStockText(h.Item)).ToArray();
+        var sources = hits.Select(h => inventory.ScreenRelicSources(h.Item)).ToArray();
         var presenters = new ContentPresenter[hits.Count];
         void DisplayCards(int[] indices)
         {
@@ -82,6 +84,8 @@ internal sealed class ScreenQuoteGridWindow : Window
             for (int j = 0; j < indices.Length; j++)
             {
                 cards[j].CardWidth = 250;
+                cards[j].RecommendBadge = stocks[indices[j]];
+                cards[j].GridRelics = sources[indices[j]];
                 presenters[indices[j]].Content = cards[j];
             }
         }

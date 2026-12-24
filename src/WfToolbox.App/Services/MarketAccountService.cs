@@ -119,6 +119,21 @@ public sealed class MarketAccountService(HttpClient http)
         }
     }
 
+    internal async Task ListRivenAsync(RivenListing listing)
+    {
+        if (!Connected) throw new InvalidOperationException("请先登录 Warframe Market。");
+        using var request = new HttpRequestMessage(HttpMethod.Post, "https://api.warframe.market/v1/auctions/create");
+        request.Headers.Authorization = new AuthenticationHeaderValue("JWT", _token);
+        request.Content = JsonContent.Create(listing.Payload());
+        using var response = await http.SendAsync(request);
+        if (!response.IsSuccessStatusCode) throw Failure(response.StatusCode);
+        using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        if (!json.RootElement.TryGetProperty("payload", out var payload) ||
+            !payload.TryGetProperty("auction", out var auction) || !auction.TryGetProperty("id", out var id) ||
+            string.IsNullOrWhiteSpace(id.GetString()))
+            throw new InvalidOperationException("未收到拍卖编号，请先检查我的拍卖，避免重复上架。");
+    }
+
     public async Task<List<OrderItem>> CatalogAsync() =>
         (await SendAsync(HttpMethod.Get, "items", personal: false)).Deserialize<List<OrderItem>>(Options)
         ?? throw new JsonException();
@@ -182,6 +197,45 @@ public sealed class MarketAccountService(HttpClient http)
 
     public Task<JsonElement> CloseOrderAsync(string id, int quantity) =>
         SendAsync(HttpMethod.Post, "order/" + Uri.EscapeDataString(id) + "/close", new { quantity });
+
+    private readonly Dictionary<string, Dictionary<InventoryQuoteKey, int>> _setParts = new();
+
+    internal async Task<Dictionary<InventoryQuoteKey, int>> SetPartsAsync(string slug)
+    {
+        if (_setParts.TryGetValue(slug, out var cached)) return cached;
+        // WFM 套装不一定等于制作配方，尤其是需要两把成品武器的双枪。
+        var data = await SendAsync(HttpMethod.Get, $"item/{Uri.EscapeDataString(slug)}/set", personal: false);
+        var parts = new Dictionary<InventoryQuoteKey, int>();
+        bool root = false;
+        foreach (var item in data.GetProperty("items").EnumerateArray())
+        {
+            var name = item.GetProperty("slug").GetString();
+            if (string.IsNullOrWhiteSpace(name)) throw new JsonException();
+            if (item.GetProperty("setRoot").GetBoolean())
+            {
+                if (name != slug || root) throw new JsonException();
+                root = true;
+                continue;
+            }
+            int count = item.GetProperty("quantityInSet").GetInt32();
+            if (count <= 0 || !parts.TryAdd(new(name), count)) throw new JsonException();
+        }
+        if (!root || parts.Count == 0) throw new JsonException();
+        return _setParts[slug] = parts;
+    }
+
+    internal async Task<bool> CloseMatchedOrderAsync(PersonalOrder expected, int quantity, Func<bool> stillCurrent,
+        IReadOnlyList<PersonalOrder>? expectedOrders = null)
+    {
+        var token = _token;
+        var orders = await OrdersAsync();
+        if (!orders.Contains(expected) || token != _token || !stillCurrent()) return false;
+        if (expectedOrders != null && (orders.Count != expectedOrders.Count || !orders.ToHashSet().SetEquals(expectedOrders))) return false;
+        // 成交请求不可重放。结果不明时由用户核对，禁止自动重试。
+        await SendAsync(HttpMethod.Post, "order/" + Uri.EscapeDataString(expected.Id) + "/close",
+            new { quantity }, allowReauth: false);
+        return true;
+    }
 
     public Task<JsonElement> DeleteOrderAsync(string id) =>
         SendAsync(HttpMethod.Delete, "order/" + Uri.EscapeDataString(id));

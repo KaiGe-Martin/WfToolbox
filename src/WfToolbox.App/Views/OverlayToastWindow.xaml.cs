@@ -88,13 +88,13 @@ public partial class OverlayToastWindow : Window
     }
 
     internal void ShowScreenQuotes(
-        IReadOnlyList<(string Label, MarketItemEntry Item, MarketPriceResult? Price, string? SourceSummary)> quotes,
+        IReadOnlyList<(string Label, MarketItemEntry Item, MarketPriceResult? Price, string? SourceSummary, ScreenRelic[] Relics)> quotes,
         System.Drawing.Rectangle selection,
         string? whisperCmd,
         Action? onOpenWiki = null)
     {
         var bodyBlock = CreateBodyBlock();
-        foreach (var (label, item, price, sourceSummary) in quotes)
+        foreach (var (label, item, price, sourceSummary, relics) in quotes)
         {
             if (bodyBlock.Inlines.Count > 0) bodyBlock.Inlines.Add(new LineBreak());
             bodyBlock.Inlines.Add(new Run(label));
@@ -116,7 +116,21 @@ public partial class OverlayToastWindow : Window
                     Foreground = (Brush)FindResource("AccentGold")
                 });
             }
-            if (!string.IsNullOrWhiteSpace(sourceSummary))
+            if (relics.Length > 0)
+            {
+                bodyBlock.Inlines.Add(new LineBreak());
+                bodyBlock.Inlines.Add(new Run("📖 出处  ") { Foreground = (Brush)FindResource("AccentGold"), FontWeight = FontWeights.Bold });
+                bodyBlock.Inlines.Add(new Run("遗物 "));
+                for (int i = 0; i < relics.Length; i++)
+                {
+                    if (i > 0) bodyBlock.Inlines.Add(new Run(" / "));
+                    bodyBlock.Inlines.Add(new Run(relics[i].Label)
+                    {
+                        Foreground = ParseBrush(relics[i].Color, "#F1F5F9"), FontWeight = FontWeights.SemiBold
+                    });
+                }
+            }
+            else if (!string.IsNullOrWhiteSpace(sourceSummary))
             {
                 bodyBlock.Inlines.Add(new LineBreak());
                 bodyBlock.Inlines.Add(new Run("📖 出处  ")
