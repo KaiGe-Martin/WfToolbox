@@ -14,7 +14,7 @@ a:hover,button:hover,summary:hover{color:var(--blue)}
 header{position:sticky;top:0;z-index:3;border-bottom:1px solid #ffffff14;background:#080e18}
 nav,.brand,.links,.row,.switch,footer .wrap{display:flex;align-items:center;gap:24px}
 nav,footer .wrap{justify-content:space-between;height:76px;font-size:14px}
-.brand{gap:10px;font-size:23px;font-weight:700;letter-spacing:-.7px}.links{gap:36px;color:#c5d5e8}
+.brand{gap:10px;font-size:23px;font-weight:700;letter-spacing:-.7px}.links{gap:clamp(16px,2vw,30px);color:#c5d5e8}
 .hero{position:relative;isolation:isolate;overflow:hidden;background:radial-gradient(ellipse at 83% 52%,#155877 0%,#0c283e 32%,transparent 64%),linear-gradient(120deg,#070e19,#101f34)}
 canvas{position:absolute;inset:0;width:100%;height:100%;z-index:-1}
 .hero .wrap{display:grid;grid-template-columns:43% 54%;gap:3%;align-items:center;min-height:600px;padding:84px 0 96px}
@@ -49,16 +49,20 @@ h2{text-wrap:balance;font-size:clamp(29px,3vw,42px);letter-spacing:-.03em;line-h
 h3{font-size:23px;margin-bottom:9px}
 .split{display:grid;grid-template-columns:34% 60%;gap:6%;align-items:center}
 .frame{background:#0b1018;border:1px solid #2c4056;border-radius:15px;padding:18px}
-#new .split{margin:42px 0 52px}
-#new .split img{margin-top:-2%}
+.split>*{min-width:0}
+.block .frame img{max-height:440px;object-fit:contain}
+.block .frame{padding:14px}
+.block .frame:hover{border-color:#5692b7}
+#new .reward{margin-top:42px}
+#new .reward img{max-height:none}
 .relic{padding-top:36px;border-top:1px solid var(--line)}
-.relic p{max-width:none;margin-bottom:22px}
+.relic p{max-width:none}.reward p{margin-bottom:22px}
 #week{background:linear-gradient(115deg,#101b2c,#0b1421)}
 #week .split{align-items:start}
 #week .switch{margin:28px 0}
 #week h3{color:var(--blue)}
 #week figure{min-height:370px}
-#week img{max-height:520px;object-fit:contain}
+
 #start a:not(.btn),details a{color:var(--blue)}
 #start .split{grid-template-columns:48% 46%;align-items:start}
 details{padding:16px 0;border-bottom:1px solid var(--line)}
@@ -73,33 +77,33 @@ dialog img.full{max-width:none;cursor:zoom-out}
 .hero .wrap,.split,#start .split{grid-template-columns:1fr;gap:32px}
 .hero figure{margin-top:0}.hero .zoom{max-height:min(50vw,390px)}.hero .wrap,.block{padding:52px 0}.wrap{max-width:720px}
 h1{font-size:clamp(38px,8vw,56px)}.links{gap:18px}
-#week figure{min-height:0}#new .split{margin:26px 0 38px}
+#week figure{min-height:0}
 }
 @media(max-width:650px){
 nav{height:auto;padding:12px 0;flex-wrap:wrap;gap:10px}.links{order:3;justify-content:space-between;width:100%}
-.hero p{font-size:14px}kbd{font-size:12px}.frame{padding:8px}.row{gap:10px}.btn{font-size:14px;padding:10px 15px}
+.hero p{font-size:14px}kbd{font-size:12px}.block .frame{padding:8px}.row{gap:10px}.btn{font-size:14px;padding:10px 15px}
 .switch button{padding:5px 12px}.switch{font-size:13px}
 figcaption,small{font-size:12px}footer .wrap{display:block}footer a{display:block;margin-top:10px}
-#new .relic .zoom{overflow:auto}#new .relic img{min-width:810px}#new .relic figcaption:before{content:'左右滑动查看更多'}
+#new .reward .zoom{overflow:auto}#new .reward img{min-width:810px}#new .reward figcaption:before{content:'左右滑动查看更多'}
 }
 
-#storage{background:#0c1623}#purple{background:linear-gradient(120deg,#181327,#0b1320)}
+#new,#storage,#hunt{background:#0c1623}#purple{background:linear-gradient(120deg,#181327,#0b1320)}
 #purple .label,#purple h3{color:#d0adff}
 .block h2+.split,.block .switch+.split{margin-top:32px}
 .block>.split+.split{margin-top:42px}
-#storage .switch{margin-top:24px}
+#storage .switch,#gear .switch{margin-top:24px}
 p+p,p+h3{margin-top:18px}
 .notice{color:#adc3dc;border-left:2px solid #5494b6;padding-left:14px;font-size:14px}
 .pair{display:grid;grid-template-columns:1fr 1fr;gap:14px}
-.pair figure{min-width:0}
+.pair figure{min-width:0;display:flex;flex-direction:column;justify-content:space-between}
 
-@media(min-width:961px){#storage .switch+.split{align-items:start;min-height:clamp(312px,30vw,405px)}}
+@media(min-width:961px){#storage .switch+.split,#gear .switch+.split{align-items:start;min-height:clamp(312px,35vw,490px)}}
 @media(max-width:960px){.links{gap:12px}.block{padding:46px 0}.block .split{gap:22px}}
-@media(max-width:760px){header{top:-52px}html{scroll-padding-top:50px}nav{height:auto;flex-wrap:wrap;gap:8px;padding:10px 0}.links{order:3;justify-content:space-between;width:100%;font-size:13px;gap:4px}.pair{gap:8px}.pair figcaption{font-size:11px;gap:2px}.block h2{font-size:27px}h3{font-size:21px}.block p{font-size:15px}#storage .switch button{padding:5px 8px}}
+@media(max-width:760px){header{top:-52px}html{scroll-padding-top:50px}nav{height:auto;flex-wrap:wrap;gap:8px;padding:10px 0}.links{order:3;justify-content:space-between;width:100%;font-size:clamp(11px,3.4vw,13px);gap:2px}.pair{gap:8px}.pair figcaption{font-size:11px;gap:2px}.block h2{font-size:27px}h3{font-size:21px}.block p{font-size:15px}#storage .switch button{padding:5px 8px}}
 </style>
 <header id="top"><nav class="wrap">
 <a class="brand" href="#top"><svg width="38" height="35" viewBox="0 0 40 36" fill="#79e4ff" aria-hidden="true"><path d="M0 3l12 7 5 15-6-4zM40 3L28 10l-5 15 6-4z"/><path d="M20 0l5 10-5 15-5-15zM11 24l9 5 9-5-9 12z" fill="#e4f8ff"/></svg>WfToolbox</a>
-<div class="links"><a href="#collection">精通</a><a href="#storage">仓库与配装</a><a href="#new">交易</a><a href="#purple">紫卡</a><a href="#alerts">提醒</a><a href="#week">周常</a><a href="#start">下载</a></div>
+<div class="links"><a href="#collection">精通</a><a href="#storage">仓库</a><a href="#gear">配装</a><a href="#new">交易</a><a href="#purple">紫卡</a><a href="#hunt">玄骸</a><a href="#alerts">提醒</a><a href="#week">周常</a><a href="#start">下载</a></div>
 <a href="https://github.com/KaiGe-Martin/WfToolbox">GitHub ↗</a></nav></header>
 <main>
 <section class="hero" id="wiki"><canvas aria-hidden="true"></canvas>
@@ -131,41 +135,55 @@ p+p,p+h3{margin-top:18px}
 <div id="vault" hidden><h3>仓库没有，还能在哪打到？</h3><p>在出库遗物和重生遗物之间切换，按纪元或奖励筛选。先对照遗物里的掉落列表，再看下方列出的获取地点。</p></div>
 <p class="notice">库存和遗物实时同步需要安装 <strong>AlecaFrame</strong>。点击「立即同步一次」即可按需启动它，等它打开后再进出地图。同步后会保持运行。只看一次库存，也可以手动导入 inventory.json 快照。</p>
 </div><figure><button class="zoom frame"><img src="screens/inventory.png" alt="我的库存，查看持有数量和可售数量"></button><figcaption>软件界面 · 示例数据<span>放大截图 ⤢</span></figcaption></figure></div>
-<div class="relic split"><div><h3>战甲、显赫武器和同伴，存成一套</h3><p>把截图粘贴到「我的配装」，点「增加配卡」继续贴下一张。工具箱会自动判断布局，只有识别不出时才需要你选择。</p><p>想换几张 MOD 试试？右键复制整套配卡，在副本里点「变更配卡」替换其中一组，原方案照常保留。</p></div><figure><button class="zoom frame"><img src="screens/loadout.png" alt="圣剑和显赫刀剑的两组配卡"></button><figcaption>我的配装 · 多组配卡示例<span>放大截图 ⤢</span></figcaption></figure></div>
-<div class="relic split"><div><h3>配装库 · 照着截图装 MOD</h3><p>用 <kbd>Ctrl + V</kbd> 粘贴配装截图，识别槽位后存进「我的配装」。回游戏打开浮层，一格一格对照着装。</p><p>还没有自己的方案？从推荐配装里挑一套。同步库存后能看到缺哪些 MOD，点槽位就能去 Wiki 查出处。</p></div>
-<figure><button class="zoom frame"><img src="screens/builds.png" alt="配装库中圣剑的开荒配装、推荐理由和获取方式"></button><figcaption>推荐配装 · 圣剑<span>放大截图 ⤢</span></figcaption></figure></div>
+</div></section>
+<section id="gear"><div class="wrap block">
+<div class="label">03　配装库</div><h2>一套玩法，战甲和武器怎么配？</h2>
+<div class="switch" aria-label="配装库功能"><button data-shot="loadout" aria-pressed="true">我的配装</button><button data-shot="builds" aria-pressed="false">推荐配装</button></div>
+<div class="split"><div aria-live="polite">
+<div id="loadout"><h3>把显赫武器和战甲放在一起</h3><p>按 <kbd>Ctrl + V</kbd> 粘贴战甲截图，点「增加配卡」再贴显赫武器或同伴的截图。工具箱会自动识别布局，回到游戏还能打开浮层逐格对照。</p><p>想换几张 MOD 试试？右键复制整套方案，在副本里点「变更配卡」替换其中一组。</p></div>
+<div id="builds" hidden><h3>先从推荐配装挑一套</h3><p>查看开荒配装的推荐理由和每张 MOD 的作用。同步库存后能看到还缺哪些 MOD，点槽位就能去 Wiki 查出处。</p></div>
+</div><figure><button class="zoom frame"><img src="screens/loadout.png?v=1.1.0-2" alt="圣剑和显赫刀剑的两组配卡"></button><figcaption>配装库 · 示例方案<span>放大截图 ⤢</span></figcaption></figure></div>
 </div></section>
 <section id="new"><div class="wrap block">
-<div class="label">03　交易中心　/　交易市场</div><h2>想买一套 Prime，多少白金合适？</h2>
+<div class="label">04　交易中心　/　交易市场</div><h2>想买一套 Prime，多少白金合适？</h2>
 <div class="split"><div><h3>给想买、想卖的物品设个价</h3>
 <p>在交易市场打开「我的关注」，对照当前最优价和 7 日均价。比如你想用 45 白金收一套 Gauss Prime，看到 42 白金的挂单，就可以点「看挂单」找卖家。</p><p>登录 warframe.market 账号后，还可以管理自己的出售和求购挂单，切换在线状态。</p></div>
 <figure><button class="zoom frame"><img src="screens/market.png" alt="我的关注中，Gauss Prime 一套已达到目标买价"></button><figcaption>交易市场 · 示例行情<span>放大截图 ⤢</span></figcaption></figure></div>
-<div class="relic split"><div><h3>定格画面，框选查价和出处</h3><p>按 <kbd>Ctrl + Alt + Q</kbd> 定格屏幕，游戏仍在运行。框选 Prime 部件，优先看两枚相关遗物。淡绿表示出库，淡红表示入库，括号内是你持有的遗物数量。</p><p>成品和蓝图分开列出。点「展开 Wiki 出处」直接查看工具箱里的详细来源。</p></div><figure><button class="zoom frame"><img src="screens/quote.png" alt="查价浮窗显示成品、蓝图和两色遗物库存"></button><figcaption>框选查价 · 示例库存与行情<span>放大截图 ⤢</span></figcaption></figure></div>
-<div class="relic split"><div><h3>库存同步后，自动登记已售和已买</h3><p>登录 warframe.market 后，可在账号设置中开启自动登记。首次同步建立对照，之后只有物品增减和白金变化能唯一匹配一组挂单时，才会提交成交。整套和多件交易都支持，有多种匹配时留给你手动处理。</p></div><figure><button class="zoom frame"><img src="screens/sync.png" alt="库存同步后自动标记 WFM 已售或已买的开关"></button><figcaption>账号设置 · 自动登记默认关闭<span>放大截图 ⤢</span></figcaption></figure></div>
-<div class="relic"><h3>遗物开完，四选一怎么选？</h3>
+<div class="relic split"><div><h3>卖掉一件，挂单还剩几件？</h3>
+<p>在账号设置里开启成交联动，首次同步建立对照。比如你挂了 5 件守望者 Prime 枪管，单价 12 白金。下次同步时，库存少了 1 件，白金多了 12。</p>
+<p>如果只有这笔挂单符合，工具箱会自动登记已售 1 件，「我的出售」还剩 4 件。求购、整套和多件交易也能匹配，有多种可能时留给你手动处理。</p></div>
+<figure><button class="zoom frame"><img src="screens/orders.png?v=1.1.0-2" alt="交易市场的我的出售页，守望者 Prime 枪管剩余 4 件"></button><figcaption>交易市场 · 我的出售示例<span>放大截图 ⤢</span></figcaption></figure></div>
+<div class="relic reward"><h3>遗物开完，四选一怎么选？</h3>
 <p>想换白金，可以先看第二件的 18 白金报价。要攒杜卡德，第四件能换 65。想补齐收藏，再看看哪件库存还是 0。</p>
 <figure><button class="zoom frame"><img src="screens/reward.png" alt="遗物奖励比较，列出白金、杜卡德、库存和精通状态"></button><figcaption>选奖示例<span>放大截图 ⤢</span></figcaption></figure></div>
 </div></section>
 <section id="purple"><div class="wrap block">
-<div class="label">交易中心　/　紫卡评级与拍卖</div><h2>洗完留旧卡，还是换新卡？</h2>
+<div class="label">05　交易中心　/　紫卡评级与拍卖</div><h2>洗完留旧卡，还是换新卡？</h2>
 <div class="split"><div><h3>洗卡时，新旧词条并排看</h3>
 <p>开启「游戏内紫卡自动识别」，进入洗卡选择界面，两张浮窗分别显示旧卡和新卡的评级、词条幅值和推荐属性。</p>
 <p>拿这张托里德来说，旧卡有伤害、毒素和装填速度，新卡换成了暴击率、暴击伤害和多重射击，代价是降低变焦。想走暴击流，就重点比较这几条。</p>
 <p class="notice">先核对浮窗里的正负号和数值。遇到「待核」或漏识别，可以转到本地评级手动补齐。</p></div>
 <div class="pair"><figure><button class="zoom"><img src="screens/old.png" alt="托里德旧卡，评级 B-"></button><figcaption>旧卡 B- · 示例<span>放大 ⤢</span></figcaption></figure>
 <figure><button class="zoom"><img src="screens/fresh.png" alt="托里德新卡，评级 A-"></button><figcaption>新卡 A- · 示例<span>放大 ⤢</span></figcaption></figure></div></div>
-<div class="relic split"><div><h3>本地评级，看每条离满值有多远</h3><p>粘贴紫卡截图、导入图片，或选好武器后手填带正负号的数值。点「本地评级」，就能看到每条属性的区间、幅值和综合评级。</p>
-<h3>点击侧栏挂单，对比不同紫卡</h3><p>点「查在线拍卖」，交易侧栏会临时显示挂单。单击挂单填入词条，点一次「本地评级」后，再切换挂单就会跟着更新评级。双击可以复制私聊。</p></div><figure><button class="zoom frame"><img src="screens/auction.png" alt="冰凇评级和侧栏三张在线紫卡"></button><figcaption>紫卡评级与在线拍卖 · 示例报价<span>放大截图 ⤢</span></figcaption></figure></div>
-<div class="relic split"><div><h3>从评级页直接上架紫卡</h3><p>点「上架紫卡」带入词条和数值。识别到的极性、段位和循环次数也会填入。对照原卡补齐信息、设好价格，最后再确认一次才会提交。</p></div><figure><button class="zoom frame"><img src="screens/listing.png" alt="紫卡上架窗口中的属性、极性与价格"></button><figcaption>上架紫卡 · 填写示例<span>放大截图 ⤢</span></figcaption></figure></div>
+<div class="relic split" data-gallery><div>
+<div class="switch" aria-label="紫卡交易功能"><button data-shot="auction" aria-pressed="true">对比挂单</button><button data-shot="listing" aria-pressed="false">上架紫卡</button></div>
+<div id="auction"><h3>切换挂单，逐张对比评级</h3><p>点「查在线拍卖」，交易侧栏会临时显示挂单。单击一张紫卡，词条和数值就会填入分析器。</p><p>点一次「本地评级」，再切换挂单，评级会跟着更新。双击挂单可复制私聊。</p></div>
+<div id="listing" hidden><h3>核对卡面，再确定售价</h3><p>点「上架紫卡」带入词条和数值。识别到的极性、段位和循环次数也会填入。补齐信息、设好价格，再确认一次才会提交。</p></div>
+</div><figure><button class="zoom frame"><img src="screens/auction.png?v=1.1.0-2" alt="冰凇评级和侧栏三张在线紫卡"></button><figcaption>紫卡评级与拍卖 · 示例数据<span>放大截图 ⤢</span></figcaption></figure></div>
+</div></section>
+<section id="hunt"><div class="wrap block">
+<div class="label">06　玄骸解密</div><h2>玄骸下一刀，安魂卡怎么排？</h2>
+<div class="split"><div><h3>根据密语和刺杀记录排卡</h3><p>打开赤毒玄骸或帕尔沃斯姐妹的详情页，停留约 3 秒。工具箱会读取已揭示的密语和可见的刺杀记录，给出下一次排卡建议。</p><p>换过卡后，历史里的万能卡 Oull 会单独识别。还可以查看武器收藏、推荐属性和 1999 终幕的消杀进度。</p></div>
+<figure><button class="zoom frame"><img src="screens/lich.png?v=1.1.0-2" alt="赤毒玄骸的排卡建议和手动校准"></button><figcaption>玄骸解密 · 首次尝试<span>放大截图 ⤢</span></figcaption></figure></div>
 </div></section>
 <section id="alerts"><div class="wrap block">
-<h2>玄骸下一刀，安魂卡怎么排？</h2><p>打开赤毒玄骸或帕尔沃斯姐妹的详情页，停留约 3 秒。即使中途才启动工具箱，也能从画面里读取已揭示的密语和可见的刺杀记录。换过卡后，历史里的万能卡 Oull 会单独识别。新线索出现时，浮窗会给出下一次排卡建议。</p><p>在「玄骸解密」中还能查看武器收藏、推荐属性和 1999 终幕的消杀进度。</p><figure><button class="zoom frame"><img src="screens/lich.png" alt="赤毒玄骸的排卡建议和手动校准"></button><figcaption>玄骸解密 · 首次尝试<span>放大截图 ⤢</span></figcaption></figure><div class="label">04　世界与盯盘</div><h2>等一场合适的裂隙，不用一直盯着星图</h2>
+<div class="label">07　世界与盯盘</div><h2>等一场合适的裂隙，不用一直盯着星图</h2>
 <div class="split"><div><h3>裂隙与赏金任务</h3><p>出发前看平原昼夜、山谷冷暖和双衍王境情绪，再看当前裂隙、赏金和剩余时间。常看的世界周期可以留在迷你悬浮条上。</p></div>
 <figure><button class="zoom frame"><img src="screens/world.png" alt="世界周期、虚空商人和虚空裂隙列表"></button><figcaption>世界状态 · 示例轮换<span>放大截图 ⤢</span></figcaption></figure></div>
 <div class="split relic"><div><h3>任务关注与提醒</h3><p>比如只想刷钢铁难度的前纪防御，在主设置里选好难度、纪元和任务类型。新裂隙同时符合三项才会置顶，开启提醒后还会通知你。</p><p>赏金会按任务类型联动可选地图和等级。主页和任务推荐里可以勾选入侵奖励和仲裁任务，只显示并提醒选中的内容。全部取消勾选就恢复显示全部，提醒仍受主设置控制。</p></div>
-<figure><button class="zoom frame"><img src="screens/watch.png" alt="任务关注与提醒中选择钢铁、前纪和防御"></button><figcaption>主设置 · 裂隙盯盘<span>放大截图 ⤢</span></figcaption></figure></div>
+<figure><button class="zoom frame"><img src="screens/watch.png?v=1.1.0-2" alt="任务关注与提醒中选择钢铁、前纪和防御"></button><figcaption>主设置 · 裂隙盯盘<span>放大截图 ⤢</span></figcaption></figure></div>
 </div></section><section id="week"><div class="wrap block split">
-<div><div class="label">世界与盯盘　/　每周清单</div><h2>这周还差哪几项？</h2>
+<div><div class="label">08　世界与盯盘　/　每周清单</div><h2>这周还差哪几项？</h2>
 <div class="switch" aria-label="切换老玩家功能"><button data-shot="weekly" aria-pressed="true">任务推荐</button><button data-shot="exchange" aria-pressed="false">每周物品兑换</button></div>
 <div id="weekly"><h3>执刑官猎杀打到哪一关了？</h3><p>在任务推荐里看每日突击、执刑官猎杀和六人副本的进度与重置时间。工具箱会从游戏日志里匹配进度。如果某一关还显示「待确认」，可以手动核对。</p><p>还在等特定的回廊奖励？在主设置的「无尽回廊」里，分别关注普通回廊的战甲和钢铁回廊的灵化武器。</p></div>
 <div id="exchange" hidden><h3>鸟三的源力石换过了吗？</h3><p>在「每周物品兑换」按商人查看地点、奖励和兑换成本。工具箱会根据日志标记能匹配的兑换记录。已经换了却没记上，点「标记已兑换」就能补上。</p></div>
@@ -198,14 +216,14 @@ large.onclick=()=>large.classList.toggle('full')
 dialog.querySelector('button').onclick=()=>dialog.close()
 dialog.onclick=e=>{if(e.target===dialog)dialog.close()}
 document.querySelectorAll('[data-shot]').forEach(b=>b.onclick=()=>{
- const box=b.closest('section'),pic=box.querySelector('img')
+ const box=b.closest('[data-gallery],section'),pic=box.querySelector('img')
  box.querySelectorAll('[data-shot]').forEach(item=>{
   item.setAttribute('aria-pressed',item===b)
   const panel=document.getElementById(item.dataset.shot)
   if(panel)panel.hidden=item!==b
  })
  pic.parentElement.scrollTop=0
- pic.src='screens/'+b.dataset.shot+'.png?v=1.1.0'
+ pic.src='screens/'+b.dataset.shot+'.png?v=1.1.0-2'
  pic.alt=b.innerText+'界面示例'
 })
 const sky=document.querySelector('canvas'),ctx=sky.getContext('2d')
