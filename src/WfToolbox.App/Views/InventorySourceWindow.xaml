@@ -1,0 +1,33 @@
+<Window x:Class="WfToolbox.App.Views.InventorySourceWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="选择库存来源" Width="480" SizeToContent="Height" WindowStartupLocation="CenterOwner"
+        WindowStyle="None" ResizeMode="NoResize" AllowsTransparency="True" Background="Transparent"
+        Foreground="{StaticResource TextPrimary}" ShowInTaskbar="False">
+    <Border Background="{StaticResource BgCard}" CornerRadius="12" BorderBrush="{StaticResource FluentCardStroke}" BorderThickness="1" Padding="22">
+        <StackPanel>
+            <TextBlock Text="选择库存来源" FontSize="18" FontWeight="SemiBold" Foreground="{StaticResource AccentCyan}" Margin="0,0,0,14"/>
+            <RadioButton x:Name="HelperOption" GroupName="Source" Foreground="{StaticResource TextPrimary}">
+                <StackPanel Margin="6,0,0,0">
+                    <TextBlock Text="warframe-api-helper（默认）" FontWeight="SemiBold"/>
+                    <TextBlock Text="开源组件，点击时同步。缺少时会自动下载（约 0.9 MB）。它会读取游戏内存中的登录凭证，并以管理员权限运行。"
+                               TextWrapping="Wrap" Foreground="{StaticResource TextSecondary}" Margin="0,4,0,0"/>
+                </StackPanel>
+            </RadioButton>
+            <RadioButton x:Name="AlecaOption" GroupName="Source" Foreground="{StaticResource TextPrimary}" Margin="0,14,0,0">
+                <StackPanel Margin="6,0,0,0">
+                    <TextBlock Text="AlecaFrame" FontWeight="SemiBold"/>
+                    <TextBlock Text="需自行安装 Overwolf 和 AlecaFrame。保持运行时，进出地图后自动同步。"
+                               TextWrapping="Wrap" Foreground="{StaticResource TextSecondary}" Margin="0,4,0,0"/>
+                </StackPanel>
+            </RadioButton>
+            <TextBlock Text="⚠ 风险提示" FontWeight="SemiBold" Foreground="{StaticResource AccentGold}" Margin="0,18,0,0"/>
+            <TextBlock Text="两种来源都是第三方软件，与 WfToolbox 和 Digital Extremes 无隶属关系。使用它们可能违反 Warframe 服务条款，并导致账号受限或封禁。由此产生的风险和损失由您自行承担。"
+                       TextWrapping="Wrap" Margin="0,6,0,0"/>
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,20,0,0">
+                <Button Content="我已知晓并继续" Style="{StaticResource PrimaryBtn}" Click="Accept_Click"/>
+                <Button Content="取消" IsCancel="True" Style="{StaticResource ActionBtn}" Margin="10,0,0,0"/>
+            </StackPanel>
+        </StackPanel>
+    </Border>
+</Window>

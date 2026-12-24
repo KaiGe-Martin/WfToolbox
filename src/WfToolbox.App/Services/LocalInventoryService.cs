@@ -100,8 +100,8 @@ public record OverlayInventoryHint(int TradableOwned, int CraftedOrFoundry, stri
 
 /// <summary>
 /// 本地全量库存只读同步引擎：
-/// 1. 以纯只读方式监听并解码 %LOCALAPPDATA%\AlecaFrame\lastData.dat（仅手动同步时按需启动 AlecaFrame，不关闭进程），
-///    同时支持手动导入标准 inventory.json（全程零游戏内存读取）
+/// 1. 库存来源二选一：默认按需调用 warframe-api-helper；或监听并解码 %LOCALAPPDATA%\AlecaFrame\lastData.dat
+///    （仅手动同步时按需启动 AlecaFrame，不关闭进程）。两者都支持手动导入标准 inventory.json
 /// 2. 提供全纪元遗物、Prime 部件、Prime 凑套计算器、MOD/赋能明细及本地选奖微调
 /// </summary>
 public sealed class LocalInventoryService : IDisposable
@@ -152,6 +152,7 @@ public sealed class LocalInventoryService : IDisposable
     private readonly string _cacheFilePath;
     private readonly Func<string, bool> _launchSyncClient;
     private readonly Func<bool> _syncClientRunning;
+    private readonly Func<Action<string>, CancellationToken, Task<string>> _fetchInventory;
     private readonly List<PrimeEquipSpec> _primeSpecs = new();
     private readonly Dictionary<string, EquipmentRecipeDef> _recipes = new(StringComparer.OrdinalIgnoreCase);
     private readonly object _syncLock = new();
@@ -163,6 +164,7 @@ public sealed class LocalInventoryService : IDisposable
 
     private FileSystemWatcher? _watcher;
     private System.Threading.Timer? _pollTimer;
+    private CancellationTokenSource? _directSync;
     private DateTime _waitingBaselineWriteUtc;
     private DateTime _nextAutoSyncUtc = DateTime.MaxValue;
     private int _processingFileFlag;
@@ -181,7 +183,7 @@ public sealed class LocalInventoryService : IDisposable
 
     public bool IsWaitingForLanding { get; private set; }
     internal bool IsWaitingForBackgroundLaunch => false;
-    public string SyncStateText { get; private set; } = "实时只读监听中（保持 AlecaFrame 运行即可自动同步）";
+    public string SyncStateText { get; private set; } = "";
 
     public IReadOnlyList<RelicStock> Relics => _state?.Relics ?? (IReadOnlyList<RelicStock>)Array.Empty<RelicStock>();
     public IReadOnlyList<OwnedPrimePartRow> PrimeParts => _primeParts;
@@ -190,6 +192,7 @@ public sealed class LocalInventoryService : IDisposable
 
     public event Action? Updated;
     public event Action<string>? StatusChanged;
+    internal event Action<string>? DirectSyncFailed;
 
     public LocalInventoryService(
         AppSettings settings,
@@ -202,8 +205,9 @@ public sealed class LocalInventoryService : IDisposable
 
     internal LocalInventoryService(AppSettings settings, MarketService market, AccountMasteryService mastery,
         string? customCacheFile, Func<string, bool> launchSyncClient,
-        Func<bool> syncClientRunning)
+        Func<bool> syncClientRunning, Func<Action<string>, CancellationToken, Task<string>>? fetchInventory = null)
     {
+        _fetchInventory = fetchInventory ?? WarframeApiHelper.FetchAsync;
         _settings = settings;
         _launchSyncClient = launchSyncClient;
         _syncClientRunning = syncClientRunning;
@@ -235,18 +239,39 @@ public sealed class LocalInventoryService : IDisposable
             if (enabled) StartBackgroundMonitor();
             else
             {
-                _pollTimer?.Dispose(); _pollTimer = null;
-                _watcher?.Dispose(); _watcher = null;
-                ClearPendingSync();
-                _nextAutoSyncUtc = DateTime.MaxValue;
+                StopBackgroundMonitor();
                 UpdateStatusText("库存同步已关闭");
             }
         }
     }
 
+    public void SetUseAlecaFrame(bool useAlecaFrame)
+    {
+        lock (_monitorLock)
+        {
+            if (_settings.UseAlecaFrame == useAlecaFrame) return;
+            _settings.UseAlecaFrame = useAlecaFrame;
+            StopBackgroundMonitor();
+            StartBackgroundMonitor();
+        }
+    }
+
+    private void StopBackgroundMonitor()
+    {
+        _pollTimer?.Dispose(); _pollTimer = null;
+        _watcher?.Dispose(); _watcher = null;
+        ClearPendingSync();
+        _nextAutoSyncUtc = DateTime.MaxValue;
+    }
+
     public void StartBackgroundMonitor()
     {
         if (!_settings.InventorySyncEnabled || _pollTimer != null) return;
+        if (!_settings.UseAlecaFrame)
+        {
+            ApplyAutoSyncSchedule(resetCountdown: true);
+            return;
+        }
         // 启动时若本机已有更新的 lastData.dat，直接静默读取一次（无需启动 Overwolf）
         var lastDataPath = ResolveLastDataPath();
         if (File.Exists(lastDataPath))
@@ -284,7 +309,9 @@ public sealed class LocalInventoryService : IDisposable
             return;
         }
         if (!IsWaitingForLanding)
-            UpdateStatusText("实时只读监听中：保持 AlecaFrame 运行，游戏读条写入缓存后将自动同步（不会关闭第三方进程）。");
+            UpdateStatusText(_settings.UseAlecaFrame
+                ? "实时只读监听中：保持 AlecaFrame 运行，游戏读条写入缓存后将自动同步（不会关闭第三方进程）。"
+                : "登录游戏后，点击「立即同步一次」读取库存。");
     }
 
     public (bool Started, string Message) RequestManualSync()
@@ -293,6 +320,15 @@ public sealed class LocalInventoryService : IDisposable
         {
             if (!_settings.InventorySyncEnabled) return (false, "库存同步已关闭");
             if (IsWaitingForLanding) return (true, SyncStateText);
+
+            if (!_settings.UseAlecaFrame)
+            {
+                IsWaitingForLanding = true;
+                _directSync = new CancellationTokenSource();
+                UpdateStatusText("正在同步库存");
+                _ = SyncDirectlyAsync(_directSync.Token);
+                return (true, SyncStateText);
+            }
 
             var path = ResolveLastDataPath();
             _waitingBaselineWriteUtc = File.Exists(path) ? File.GetLastWriteTimeUtc(path) : DateTime.MinValue;
@@ -316,18 +352,56 @@ public sealed class LocalInventoryService : IDisposable
         }
     }
 
+    private async Task SyncDirectlyAsync(CancellationToken cancel)
+    {
+        void Report(string step)
+        {
+            lock (_monitorLock)
+                if (!cancel.IsCancellationRequested) UpdateStatusText(step);
+        }
+
+        try
+        {
+            var json = await Task.Run(() => _fetchInventory(Report, cancel), cancel).ConfigureAwait(false);
+            Report("3/3 导入库存");
+            lock (_monitorLock)
+            {
+                if (cancel.IsCancellationRequested) return;
+                ApplyInventoryJson(json, DateTime.UtcNow, "warframe-api-helper");
+                ClearPendingSync();
+                UpdateStatusText(SyncSummary());
+            }
+        }
+        catch (Exception ex)
+        {
+            string failed;
+            lock (_monitorLock)
+            {
+                if (cancel.IsCancellationRequested) return;
+                ClearPendingSync();
+                UpdateStatusText(failed = $"库存同步失败：{ex.Message}");
+            }
+            DirectSyncFailed?.Invoke(failed);
+        }
+    }
+
+    private string SyncSummary() =>
+        $"已完成全量库存校准：Prime 部件 {_primeParts.Count} 种 · 可售整套 {_primeSets.Count(s => s.TradableSetCount > 0)} 套 · 遗物 {Relics.Sum(r => r.Total)} 枚";
+
     public void CancelPendingSync()
     {
         lock (_monitorLock)
         {
             ClearPendingSync();
-            UpdateStatusText("已取消本次等待，继续保持后台静默监听。");
+            UpdateStatusText("已取消本次同步。");
         }
     }
 
     private void ClearPendingSync()
     {
         IsWaitingForLanding = false;
+        _directSync?.Cancel();
+        _directSync = null;
     }
 
     private void SetupFileWatcher()
@@ -362,14 +436,14 @@ public sealed class LocalInventoryService : IDisposable
 
     internal void OnPollTick()
     {
-        if (!_settings.InventorySyncEnabled) return;
+        if (!_settings.InventorySyncEnabled || !_settings.UseAlecaFrame) return;
         SetupFileWatcher();
         CheckForNewFileLanding();
     }
 
     private void CheckForNewFileLanding()
     {
-        if (!_settings.InventorySyncEnabled) return;
+        if (!_settings.InventorySyncEnabled || !_settings.UseAlecaFrame) return;
         var path = ResolveLastDataPath();
         if (!File.Exists(path)) return;
 
@@ -463,14 +537,13 @@ public sealed class LocalInventoryService : IDisposable
                     var writeUtc = File.GetLastWriteTimeUtc(filePath);
                     lock (_monitorLock)
                     {
-                        if (!_settings.InventorySyncEnabled) return false;
+                        if (!_settings.InventorySyncEnabled || !_settings.UseAlecaFrame) return false;
                         ApplyInventoryJson(json, writeUtc, sourceLabel);
 
                         if (IsWaitingForLanding && writeUtc > _waitingBaselineWriteUtc)
                             ClearPendingSync();
 
-                        var summary = $"已完成全量库存校准：Prime 部件 {_primeParts.Count} 种 · 可售整套 {_primeSets.Count(s => s.TradableSetCount > 0)} 套 · 遗物 {Relics.Sum(r => r.Total)} 枚";
-                        UpdateStatusText(summary);
+                        UpdateStatusText(SyncSummary());
                         return true;
                     }
                 }

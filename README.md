@@ -4,7 +4,7 @@
 [![Platform: Windows x64](https://img.shields.io/badge/Platform-Windows%2010%2F11%20x64-0078D6.svg)](#安装与使用)
 [![.NET 8 WPF](https://img.shields.io/badge/.NET-8.0%20WPF-512BD4.svg)](#从源码构建)
 
-**WfToolbox** 是一款专为《星际战甲（Warframe）》国际服简体中文玩家打造的开源桌面辅助工作台。全程**零游戏内存读取、零自动化按键宏**，仅依托游戏只读日志（`EE.log`）、本地屏幕 OCR 及公开接口，提供开核桃估价、市场查价与挂单管理、紫卡洗卡评级、个人库存与精通追踪、世界状态与任务推荐等一站式体验。
+**WfToolbox** 是一款专为《星际战甲（Warframe）》国际服简体中文玩家打造的开源桌面辅助工作台。全程**零游戏注入、零自动化按键宏**，依托游戏只读日志（`EE.log`）、本地屏幕 OCR、公开接口及可选的只读库存同步，提供开核桃估价、市场查价与挂单管理、紫卡洗卡评级、个人库存与精通追踪、世界状态与任务推荐等一站式体验。
 
 ---
 
@@ -50,15 +50,16 @@
 3. **首次启动自动缓存说明**：
    - 首次启动时，程序会在后台自动下载并缓存离线高精度 OCR 模型（约 30 MB，优先直连国内 ModelScope 源，自动回退 HuggingFace 源）；下载期间自动无缝使用系统内置 Windows OCR。
    - 装备与部件贴图会在首次浏览时直接从 Digital Extremes 官方 Public Export 按需拉取并持久化缓存至本机 `config/thumb_cache/`，后续离线瞬开。
-4. **个人库存与遗物实时同步（可选）**：
-   - 如需使用「我的库存」与「我的遗物」实时持仓同步功能，请在本机安装 **AlecaFrame**。
-   - 点击「立即同步一次」会通过 Overwolf 启动 AlecaFrame，已运行时直接等待。启动完成后再进出地图，WfToolbox 只读监听本地库存文件，同步完成或取消时均不会关闭 AlecaFrame 或 Overwolf。也可以重读已有缓存或导入 inventory.json 快照。
+4. **个人库存与遗物同步（可选）**：
+   - 首次同步时可选择库存来源，之后可在「主设置 → 库存同步」切换。
+   - 默认使用开源组件 **[warframe-api-helper](https://github.com/hex-call/warframe-api-helper)**：登录游戏后点击「立即同步一次」即可。发布包不附带该组件，缺少时会提示下载并校验 SHA-256。
+   - 也可选择 **AlecaFrame**（需自行安装）。此时点击「立即同步一次」会通过 Overwolf 启动 AlecaFrame，已运行时直接等待。启动完成后再进出地图，WfToolbox 只读监听本地库存文件，同步完成或取消时均不会关闭 AlecaFrame 或 Overwolf。也可以重读已有缓存或导入 inventory.json 快照。
 
 ---
 
 ## 合规与安全声明
 
-- **零内存读取 / 零游戏注入 / 零自动化宏**：本工具绝不读取或修改 Warframe 进程内存，不包含任何自动按键脚本或挂机宏，严格遵循 DE 对纯信息展示类第三方辅助工具的合规边界。
+- **零游戏注入 / 零自动化宏**：仅库存同步的可选组件 warframe-api-helper 会读取 Warframe 进程内存，其他功能不读取。本工具绝不修改进程内存，不包含任何自动按键脚本或挂机宏。
 - **非官方同人工具声明（Fan Content Notice）**：WfToolbox 为玩家自制的免费开源辅助工具，与 Digital Extremes Ltd.、Overwolf 或 AlecaFrame 无任何隶属、授权或合作关系。*Warframe* 及所有相关游戏名称、图标与数据资产版权均归 **Digital Extremes Ltd.** 所有。
 
 ---

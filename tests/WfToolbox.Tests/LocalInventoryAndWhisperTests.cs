@@ -123,6 +123,7 @@ public class LocalInventoryAndWhisperTests
         {
             var settings = AppSettings.CreateDefault();
             settings.InventorySyncEnabled = true;
+            settings.UseAlecaFrame = true;
             settings.AlecaLastDataPath = Path.Combine(dir.FullName, "lastData.dat");
             settings.OverwolfLauncherPath = Path.Combine(dir.FullName, "OverwolfLauncher.exe");
             File.WriteAllText(settings.OverwolfLauncherPath, string.Empty);
@@ -155,6 +156,7 @@ public class LocalInventoryAndWhisperTests
         {
             var settings = AppSettings.CreateDefault();
             settings.InventorySyncEnabled = outcome != "disabled";
+            settings.UseAlecaFrame = true;
             settings.OverwolfLauncherPath = Path.Combine(dir.FullName, "OverwolfLauncher.exe");
             File.WriteAllText(settings.OverwolfLauncherPath, string.Empty);
             settings.AlecaLastDataPath = Path.Combine(dir.FullName, "AlecaFrame", "lastData.dat");
