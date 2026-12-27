@@ -4,7 +4,7 @@
         Title="删除配装" Width="416" SizeToContent="Height" WindowStartupLocation="CenterOwner"
         WindowStyle="None" ResizeMode="NoResize" AllowsTransparency="True" Background="Transparent"
         Foreground="{StaticResource TextPrimary}" ShowInTaskbar="False">
-    <Border CornerRadius="12" Background="#222A38" BorderBrush="{StaticResource FluentCardStroke}" BorderThickness="1">
+    <Border Style="{StaticResource DialogFrame}">
         <StackPanel>
             <Grid Margin="20,18,16,0">
                 <Grid.ColumnDefinitions>

@@ -8,6 +8,19 @@ namespace WfToolbox.Tests;
 
 public class CoreVerificationTests
 {
+    [Theory]
+    [InlineData("咀嚼金杖", "+ 220 · 5 ％ 暴击几冫 〈 （ 重击", 220.5)]
+    [InlineData("恶狼战锤", "+21.3% 暴击几率（重击", 21.3)]
+    public void WrappedHeavyAttackCritPreservesSeparateStats(string weapon, string crit, double value)
+    {
+        var analyzer = new RivenAnalyzerService();
+        var report = analyzer.AnalyzeRivenLines([weapon, crit, "时 x2)", "+13.5% 触发时间", "+0.2 攻击范围", "-9.2% 暴击伤害"]);
+        Assert.NotNull(report);
+        Assert.Equal(4, report.Stats.Count);
+        Assert.Equal(value, report.Stats.Single(x => x.AttrSlug == "critical_chance").RawValue);
+        Assert.True(report.Stats.Single(x => x.AttrSlug == "critical_damage").IsCurse);
+    }
+
     [Fact]
     public void RelicRewards_PrepareDuringFissureAndCloseAfterSelection()
     {

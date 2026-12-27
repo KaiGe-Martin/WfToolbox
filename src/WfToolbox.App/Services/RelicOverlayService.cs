@@ -352,7 +352,7 @@ public class RelicOverlayService
         if (_priceCache.TryGetValue(item.Slug, out var cached) && DateTime.UtcNow - cached.CachedUtc < TimeSpan.FromMinutes(15))
             return cached.Price;
 
-        var price = await _market.FetchTopPriceAsync(item);
+        var price = await _market.FetchTopPriceAsync(item, priority: MarketRequestPriority.High);
         if (price != null)
             _priceCache[item.Slug] = (price, DateTime.UtcNow);
         return price;

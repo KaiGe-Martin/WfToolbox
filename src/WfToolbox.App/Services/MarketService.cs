@@ -79,6 +79,9 @@ public class MarketService
     private readonly Dictionary<string, MarketItemEntry> _byGameRef = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, MarketItemEntry> _bySlug = new(StringComparer.OrdinalIgnoreCase);
     private readonly System.Collections.Concurrent.ConcurrentDictionary<(string Slug,int? Rank),int> _prices = new();
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<(string Slug, int? Rank), (MarketPriceResult Result, DateTime CachedUtc)> _topPriceCache = new();
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<(string Slug, int? Rank), (Task<MarketPriceResult?> Task, MarketRequestPriority Priority)> _inFlightTop = new();
+    private static readonly TimeSpan TopPriceCacheTtl = TimeSpan.FromMinutes(3);
     public event Action<string,int?,int?>? PriceUpdated;
     private readonly List<RelicInfoEntry> _relics = new();
     private readonly Dictionary<string, List<RelicInfoEntry>> _relicsByPart = new(StringComparer.OrdinalIgnoreCase);
@@ -346,26 +349,58 @@ public class MarketService
         catch (TaskCanceledException) { return null; }
     }
 
-    public async Task<MarketPriceResult?> FetchTopPriceAsync(MarketItemEntry item, int? rank = null, MarketWatchItem? spec = null, CancellationToken token = default)
+    public async Task<MarketPriceResult?> FetchTopPriceAsync(
+        MarketItemEntry item,
+        int? rank = null,
+        MarketWatchItem? spec = null,
+        CancellationToken token = default,
+        MarketRequestPriority priority = MarketRequestPriority.Normal,
+        bool forceRefresh = false)
     {
-        try
+        var cacheKey = (item.Slug, rank);
+        if (spec == null && !forceRefresh &&
+            _topPriceCache.TryGetValue(cacheKey, out var cached) &&
+            DateTime.UtcNow - cached.CachedUtc < TopPriceCacheTtl)
         {
-            var url = $"https://api.warframe.market/v2/orders/item/{item.Slug}/top";
-            if (spec != null) url = spec.TopUrl();
-            else if (rank.HasValue) url += $"?rank={rank.Value}";
-            var json = await Http.GetStringAsync(url, token);
-            var parsed = ParseTopOrdersJson(item, json);
-            if (spec == null)
+            return cached.Result;
+        }
+
+        if (spec == null && !forceRefresh && _inFlightTop.TryGetValue(cacheKey, out var shared) && shared.Priority <= priority)
+        {
+            try { return await shared.Task.WaitAsync(token); }
+            catch { return null; }
+        }
+
+        async Task<MarketPriceResult?> FetchCoreAsync(CancellationToken ct)
+        {
+            try
             {
-                _prices[(item.Slug,rank)] = parsed.LowestPlatinum;
-                PriceUpdated?.Invoke(item.Slug,rank,parsed.LowestPlatinum > 0 ? parsed.LowestPlatinum : null);
+                var url = $"https://api.warframe.market/v2/orders/item/{item.Slug}/top";
+                if (spec != null) url = spec.TopUrl();
+                else if (rank.HasValue) url += $"?rank={rank.Value}";
+                var json = await MarketHttp.GetStringAsync(url, priority, ct);
+                var parsed = ParseTopOrdersJson(item, json);
+                if (spec == null)
+                {
+                    _topPriceCache[cacheKey] = (parsed, DateTime.UtcNow);
+                    _prices[cacheKey] = parsed.LowestPlatinum;
+                    PriceUpdated?.Invoke(item.Slug, rank, parsed.LowestPlatinum > 0 ? parsed.LowestPlatinum : null);
+                }
+                return parsed;
             }
-            return parsed;
+            catch
+            {
+                return null;
+            }
         }
-        catch
-        {
-            return null;
-        }
+
+        if (spec != null) return await FetchCoreAsync(token);
+
+        var task = FetchCoreAsync(token);
+        var entry = (task, priority);
+        _inFlightTop[cacheKey] = entry;
+        try { return await task; }
+        finally { _inFlightTop.TryRemove(new KeyValuePair<(string, int?), (Task<MarketPriceResult?>, MarketRequestPriority)>(cacheKey, entry)); }
     }
 
     public static MarketPriceResult ParseTopOrdersJson(MarketItemEntry item, string json)

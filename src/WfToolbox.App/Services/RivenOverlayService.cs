@@ -56,6 +56,7 @@ public sealed class RivenOverlayService
     private volatile bool _resumeCompare;
     private volatile bool _compareOnRescan;
     private bool _displayingReroll;
+    internal Func<RivenGradeReport, RivenCardDetails, bool>? OpenListing { get; set; }
     private static readonly object ScanTimingLock = new();
     private readonly RivenSinglePageEntry _singlePageEntry = new();
     private int _checkingSinglePage;
@@ -143,7 +144,8 @@ public sealed class RivenOverlayService
             int generation = Volatile.Read(ref _scanGeneration);
             _ = CheckRerollPageAsync(gameWindow, generation);
         }
-        if (!gameFocused && _displayingReroll && _overlayWindow.IsVisible)
+        if (!gameFocused && _displayingReroll && _overlayWindow.IsVisible &&
+            !_overlayWindow.ListingActive && !WhisperAlertService.IsWarframeOrToolboxInForeground())
         {
             _overlayWindow.HideOverlay();
             _resumeCompare = _compareOnRescan;
@@ -410,7 +412,7 @@ public sealed class RivenOverlayService
             if (isRerollContext && !partialShown)
                 await dispatcher.InvokeAsync(() =>
                 {
-                    if (Current()) _overlayWindow.ShowSinglePanel(new RivenOverlayPanelVm
+                    if (Current() && WhisperAlertService.IsWarframeInForeground()) _overlayWindow.ShowSinglePanel(new RivenOverlayPanelVm
                     {
                         WeaponTitleZh = readWeapon?.NameZh ?? "未读清紫卡",
                         OverallGrade = "?",
@@ -448,7 +450,7 @@ public sealed class RivenOverlayService
                     if (!Current() || !WhisperAlertService.IsWarframeInForeground()) return;
                     _displayingReroll = isRerollContext;
                     _lastKnownSessionWeapon = currentWeapon;
-                    if (rightPanel == null) _overlayWindow.ShowSinglePanel(leftPanel,rect,autoHideSeconds:isRerollContext ? 0 : 55);
+                    if (rightPanel == null) _overlayWindow.ShowSinglePanel(leftPanel,rect,autoHideSeconds:isRerollContext ? 0 : 55, trackForeground: !isRerollContext);
                     else _overlayWindow.ShowDualRerollPanels(leftPanel,rightPanel,rect,autoHideSeconds:0);
                     Mark(stage);
                 });
@@ -480,23 +482,19 @@ public sealed class RivenOverlayService
         }
     }
 
-    public async Task ShowFromReportAsync(RivenGradeReport report, string label = "框选")
+    internal async Task ShowFromReportAsync(RivenGradeReport report, bool trackForeground, RivenCardDetails details)
     {
         int generation = Interlocked.Increment(ref _scanGeneration);
         _resumeRerollScan = false;
         _displayingReroll = false;
         var rect = GetWarframeOrPrimaryRect();
-        var dispatcher = System.Windows.Application.Current.Dispatcher;
-        async Task Show(RivenOverlayPanelVm panel)
-        {
-            await dispatcher.InvokeAsync(() =>
-            {
-                if (Volatile.Read(ref _scanGeneration) == generation)
-                    _overlayWindow.ShowSinglePanel(panel,rect,autoHideSeconds:35);
-            });
-        }
-        await Show(await BuildPanelVmAsync(report,label,fetchQuotes:false));
-        await Show(await BuildPanelVmAsync(report,label));
+        var local = await BuildPanelVmAsync(report, "框选", false, details);
+        if (Volatile.Read(ref _scanGeneration) != generation) return;
+        _overlayWindow.ShowSelection(local, rect, trackForeground);
+        if (!_overlayWindow.IsVisible || !CanQuote(report)) return;
+        var quoted = await BuildPanelVmAsync(report, "框选", true, details);
+        if (Volatile.Read(ref _scanGeneration) != generation) return;
+        _overlayWindow.UpdateSelection(local, quoted);
     }
 
     public void CancelScan()
@@ -660,10 +658,18 @@ public sealed class RivenOverlayService
         return rep;
     }
 
-    internal async Task<RivenOverlayPanelVm> BuildPanelVmAsync(RivenGradeReport rep, string slotLabel, bool fetchQuotes = true)
+    internal async Task<RivenOverlayPanelVm> BuildPanelVmAsync(RivenGradeReport rep, string slotLabel, bool fetchQuotes = true, RivenCardDetails details = default)
     {
         var auctions = fetchQuotes && CanQuote(rep) ? await GetCachedAuctionsAsync(rep.Weapon) : [];
-        return BuildPanelVm(rep, slotLabel, preview: false, fetchQuotes, auctions);
+        var panel = BuildPanelVm(rep, slotLabel, preview: false, fetchQuotes, auctions);
+        if (OpenListing is { } open && RivenAnalyzerService.IsConfidentCard(rep))
+            panel.OpenListing = () =>
+            {
+                if (!open(rep, details)) return false;
+                CancelScan();
+                return true;
+            };
+        return panel;
     }
 
     private static bool CanQuote(RivenGradeReport report) =>
@@ -764,7 +770,7 @@ public sealed class RivenOverlayService
             DispositionAndRankText = $"倾向 {rep.Weapon.Disposition:0.00}  ·  {(preview ? "等级" : "识别")} {rep.DetectedRank}/8 级  ·  {(rep.LikelyMissingNegative ? "疑似漏读负面" : rep.OverallGrade == "待核" ? "区间待核" : $"均值 {rep.AverageQuality}%")}",
             OverallGrade = rep.OverallGrade,
             OverallGradeBg = gradeBg,
-            SimilarStatusText = preview ? "位置预览" : !CanQuote(rep) ? (rep.LikelyMissingNegative ? "负面待核，可点重扫" : "核对词条后可查价") : !fetchQuotes ? "正在查询在线挂单" : simCards.Count > 0 ? $"在线 {auctions.Count} 单" : "暂无在线相似单",
+            SimilarStatusText = preview ? "位置预览" : !CanQuote(rep) ? (rep.LikelyMissingNegative ? "负面待核" : "词条待核") : !fetchQuotes ? "查询中" : simCards.Count > 0 ? $"在线 {auctions.Count} 单" : "暂无相似单",
             ArchetypeHintText = recs.SourceNote,
             StatRows = statRows,
             SimilarCards = simCards,

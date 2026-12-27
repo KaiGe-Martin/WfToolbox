@@ -314,6 +314,8 @@ public class RivenAnalyzerService
     {
         var line = raw.Normalize(System.Text.NormalizationForm.FormKC).Trim()
             .Replace('−','-').Replace('–','-').Replace("变隹","变焦");
+        // 近战暴击几率的“率”在重击换行提示前可能被 OCR 拆成偏旁和标点。
+        line = Regex.Replace(line, @"暴\s*击\s*几[冫〈<‘’'""\s]{0,7}(?=\(\s*重\s*击)", "暴击几率");
         // Windows 简中 OCR 会拆开一段数值，并将小数点读作间隔点。
         line = Regex.Replace(line, @"(?<=\d)\s+(?=\d)", "");
         line = Regex.Replace(line, @"(?<=\d)\s*[·•.,،]\s*(?=\d)", ".");

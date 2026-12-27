@@ -1165,7 +1165,7 @@ public partial class MainWindow : Window
         try
         {
             var (ok, msg) = await _mastery.SyncFromOfficialApiAsync(GidInputBox.Text);
-            System.Windows.MessageBox.Show(this, msg, ok ? "官网精通同步成功" : "同步提示",
+            AppDialog.Show(this, msg, ok ? "官网精通同步成功" : "同步提示",
                 MessageBoxButton.OK, ok ? MessageBoxImage.Information : MessageBoxImage.Warning);
         }
         finally
@@ -1185,7 +1185,7 @@ public partial class MainWindow : Window
         if (dlg.ShowDialog(this) != true) return;
         bool ok = _mastery.LoadFromCustomFile(dlg.FileName, out var msg);
         if (ok) GidInputBox.Text = _mastery.AccountGid;
-        System.Windows.MessageBox.Show(this, msg, ok ? "导入成功" : "导入失败",
+        AppDialog.Show(this, msg, ok ? "导入成功" : "导入失败",
             MessageBoxButton.OK, ok ? MessageBoxImage.Information : MessageBoxImage.Warning);
     }
 }

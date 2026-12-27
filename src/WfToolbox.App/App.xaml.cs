@@ -69,7 +69,7 @@ public partial class App : System.Windows.Application
         _singleInstanceMutex = new Mutex(true, "Global\\WfToolbox_SingleInstance", out bool createdNew);
         if (!createdNew)
         {
-            System.Windows.MessageBox.Show("WfToolbox 已在后台运行，请查看屏幕顶部悬浮条或右下角托盘图标。", "WfToolbox");
+            WfToolbox.App.Views.AppDialog.Show("WfToolbox 已在后台运行，请查看屏幕顶部悬浮条或右下角托盘图标。", "WfToolbox");
             Shutdown();
             return;
         }
@@ -102,6 +102,7 @@ public partial class App : System.Windows.Application
         _relicOverlay = new RelicOverlayService(_settings, _logWatcher, _ocr, _market, _mastery, _inventory, _relicOverlayWindow);
         _rivenOverlayWindow = new RivenOverlayWindow(_settings);
         _rivenOverlay = new RivenOverlayService(_settings, _logWatcher, _ocr, _riven, _rivenOverlayWindow, _toast);
+        _rivenOverlay.OpenListing = OpenRivenListing;
         _miniBar = new MiniBarWindow();
         _mainWindow = new MainWindow(
             _settings, _catalog, _logWatcher, _detector,
@@ -294,6 +295,24 @@ public partial class App : System.Windows.Application
         return IntPtr.Zero;
     }
 
+    private bool OpenRivenListing(RivenGradeReport report, RivenCardDetails details)
+    {
+        var inputs = Enumerable.Range(0, 4).Select(i =>
+        {
+            var stat = report.Stats.ElementAtOrDefault(i);
+            return (_riven.Attributes.FirstOrDefault(a => a.Slug == stat?.AttrSlug),
+                stat?.RawValue.ToString("+0.##;-0.##;0", System.Globalization.CultureInfo.InvariantCulture) ?? "");
+        }).ToArray();
+        var dialog = new RivenListingWindow(_riven, _mainWindow.OrderManager, report.Weapon.NameZh,
+            -1, inputs, details) { WindowStartupLocation = WindowStartupLocation.CenterScreen, ShowInTaskbar = true, Topmost = true };
+        dialog.ContentRendered += (_, _) =>
+        {
+            dialog.Activate();
+            dialog.Price.Focus();
+        };
+        return dialog.ShowDialog() == true;
+    }
+
     private async Task TriggerScreenOcrAsync(bool rivenOnly = false)
     {
         if (_isSelectingScreen) return;
@@ -302,6 +321,7 @@ public partial class App : System.Windows.Application
         {
             _quoteGrid?.Close();
             _toast.DismissScreenQuotes();
+            bool trackForeground = WhisperAlertService.IsWarframeOrToolboxInForeground();
             using var screenshot = ScreenSelectionWindow.SelectFrozen(rivenOnly, out var rect);
             if (screenshot == null) return;
             var lines = await Task.Run(() => ScreenTextOcr.ReadWithBounds(screenshot));
@@ -346,7 +366,8 @@ public partial class App : System.Windows.Application
                     _toast.ShowResult("请核对紫卡截图","框选整张紫卡，包括武器、词条与段位。",rect.Left,rect.Bottom+8,accentHex:"#A855F7");
                     return;
                 }
-                await _rivenOverlay.ShowFromReportAsync(report!);
+                var details = RivenCardDetails.Read(screenshot, lines, []);
+                await _rivenOverlay.ShowFromReportAsync(report!, trackForeground, details);
             }
             else
             {
@@ -396,7 +417,7 @@ public partial class App : System.Windows.Application
                 DropCodexEntry? firstWikiEntry = null;
                 foreach (var it in matchedItems.Take(4))
                 {
-                    var price = await _market.FetchTopPriceAsync(it);
+                    var price = await _market.FetchTopPriceAsync(it, priority: MarketRequestPriority.High);
                     string details = _inventory.GetScreenQuoteDetails(it);
                     var stockAndMastery = details.Length == 0 ? "" : $" [{details}]";
                     if (price is { LowestPlatinum: > 0 })
@@ -521,7 +542,7 @@ public partial class App : System.Windows.Application
                 LoginStartup.SetEnabled(!startup.Checked);
             }
             catch (Exception ex) when (ex is COMException or UnauthorizedAccessException or System.Security.SecurityException)
-            { System.Windows.MessageBox.Show("开机启动设置未保存："+ex.Message,"WfToolbox"); }
+            { WfToolbox.App.Views.AppDialog.Show("开机启动设置未保存："+ex.Message,"WfToolbox"); }
         };
         menu.Opening += (_,_) =>
         {

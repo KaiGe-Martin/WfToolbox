@@ -879,6 +879,7 @@ public partial class BuildLibraryView : System.Windows.Controls.UserControl
                 Content = new System.Windows.Controls.Image { Source = image, Width = image.PixelWidth, Height = image.PixelHeight }
             }
         };
+        AppDialog.StyleWindow(window);
         _ = window.ShowSecondary();
     }
 }

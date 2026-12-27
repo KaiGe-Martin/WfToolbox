@@ -9,6 +9,24 @@ public class SettingsRecoveryTests : IDisposable
     private readonly DirectoryInfo _dir = Directory.CreateTempSubdirectory();
     private string FileName => Path.Combine(_dir.FullName, "settings.json");
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void OldOrionFavoriteSurvivesCatalogMerge(bool both)
+    {
+        const string sirius = "/Lotus/Powersuits/SiriusOrion/SiriusSuit";
+        var settings = AppSettings.CreateDefault();
+        Assert.Empty(settings.MacroProfiles);
+        settings.MasteryFavorites = ["first", "/Lotus/Powersuits/SiriusOrion/OrionSuit"];
+        if (both) settings.MasteryFavorites.Add(sirius);
+        settings.ManualCraftCheckedKeys.Add("checked");
+        AppPaths.SaveSettings(settings, FileName);
+        var result = AppPaths.LoadSettings(FileName, out var notice);
+        Assert.Null(notice);
+        Assert.Equal(new[] { "first", sirius }, result.MasteryFavorites);
+        Assert.Contains("checked", result.ManualCraftCheckedKeys);
+    }
+
     public void Dispose() => _dir.Delete(true);
 
     [Fact]

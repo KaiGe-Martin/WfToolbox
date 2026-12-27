@@ -277,7 +277,7 @@ public partial class LichView : System.Windows.Controls.UserControl
 
     private void Reset(object sender, RoutedEventArgs e)
     {
-        if (System.Windows.MessageBox.Show(Window.GetWindow(this), "清空当前类型的记录并开始新一轮？", "玄骸解密",
+        if (AppDialog.Show(Window.GetWindow(this), "清空当前类型的记录并开始新一轮？", "玄骸解密",
             MessageBoxButton.YesNo) != MessageBoxResult.Yes) return;
         if (_mode == 0) HideHunt();
         _scan?.Cancel();

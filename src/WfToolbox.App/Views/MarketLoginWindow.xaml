@@ -4,7 +4,7 @@
     Title="登录 Warframe Market" Width="400" SizeToContent="Height"
     WindowStyle="None" ResizeMode="NoResize" AllowsTransparency="True" Background="Transparent"
     Foreground="{StaticResource TextPrimary}" WindowStartupLocation="CenterOwner" ShowInTaskbar="False">
-    <Border Background="{StaticResource BgCard}" CornerRadius="12" BorderBrush="{StaticResource FluentCardStroke}" BorderThickness="1" Margin="8">
+    <Border Style="{StaticResource DialogFrame}" Margin="8">
         <Border.Effect>
             <DropShadowEffect Color="#000000" BlurRadius="18" ShadowDepth="4" Opacity="0.55"/>
         </Border.Effect>

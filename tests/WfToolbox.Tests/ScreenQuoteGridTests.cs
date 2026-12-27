@@ -134,4 +134,38 @@ public class ScreenQuoteGridTests
             Assert.True(boxes[i].Bottom < selection.Y + hits[i].Bounds.Top);
         }
     }
+
+    [Fact]
+    public void MatchesThreeLineNamesSingleCharInflatedSecondLineCraftedPartsAndUniqueSuffixDrop()
+    {
+        var rows = new[] {
+            // 3 行折行：Mirage Prime / 头部神经光元蓝 / 图
+            new OcrLineItem { Text = "Mirage Prime", Bounds = new Rectangle(326, 164, 197, 32) },
+            new OcrLineItem { Text = "头部神经光元蓝", Bounds = new Rectangle(311, 188, 227, 39) },
+            new OcrLineItem { Text = "图", Bounds = new Rectangle(401, 212, 48, 48) },
+            // 单字膨胀行（Top 差仅 19px，单字框高 55px）：瓦斯托 Prime 枪 / 机
+            new OcrLineItem { Text = "瓦斯托 Prime 枪", Bounds = new Rectangle(310, 492, 223, 35) },
+            new OcrLineItem { Text = "机", Bounds = new Rectangle(393, 511, 56, 55) },
+            // 杜卡德亭已制作战甲部件（无“蓝图”后缀）：Atlas Prime 机 / 体、Banshee Prime / 头部神经光元
+            new OcrLineItem { Text = "Atlas Prime 机", Bounds = new Rectangle(600, 182, 207, 38) },
+            new OcrLineItem { Text = "体", Bounds = new Rectangle(679, 205, 51, 50) },
+            new OcrLineItem { Text = "Banshee Prime", Bounds = new Rectangle(900, 188, 222, 35) },
+            new OcrLineItem { Text = "头部神经光元", Bounds = new Rectangle(914, 213, 193, 39) },
+            // 末尾单字漏识别（唯一命中）：沙罗之牙 Prime / 刀 -> 沙罗之牙 Prime 刀刃
+            new OcrLineItem { Text = "沙罗之牙 Prime", Bounds = new Rectangle(600, 488, 220, 35) },
+            new OcrLineItem { Text = "刀", Bounds = new Rectangle(670, 515, 77, 41) },
+            // 歧义前缀（枪管/枪机/枪托 3 个候选）：绝不可误配
+            new OcrLineItem { Text = "布莱顿 Prime 枪", Bounds = new Rectangle(900, 488, 224, 36) },
+        };
+        var hits = ScreenQuoteGrid.Match(rows, new MarketService());
+        Assert.Equal(
+            new[] {
+                "mirage_prime_neuroptics_blueprint",
+                "atlas_prime_chassis_blueprint",
+                "banshee_prime_neuroptics_blueprint",
+                "sarofang_prime_blade",
+                "vasto_prime_receiver",
+            },
+            hits.Select(h => h.Item.Slug));
+    }
 }

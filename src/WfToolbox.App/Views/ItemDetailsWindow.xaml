@@ -7,7 +7,7 @@
         WindowStyle="None" AllowsTransparency="True" Background="Transparent"
         ShowInTaskbar="False" KeyDown="Window_KeyDown">
 
-    <Border Background="#F7171C26" BorderBrush="#3860CDFF" BorderThickness="1.2" CornerRadius="12" Margin="10">
+    <Border Style="{StaticResource DialogFrame}" Margin="10">
         <Border.Effect>
             <DropShadowEffect BlurRadius="26" ShadowDepth="6" Opacity="0.72" Color="Black"/>
         </Border.Effect>

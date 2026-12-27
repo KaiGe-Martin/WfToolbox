@@ -4,7 +4,7 @@
         Title="WfToolbox 更新" Width="484" SizeToContent="Height" WindowStartupLocation="CenterOwner"
         WindowStyle="None" ResizeMode="NoResize" AllowsTransparency="True" Background="Transparent"
         Foreground="{StaticResource TextPrimary}" ShowInTaskbar="False">
-    <Border Background="{StaticResource BgCard}" CornerRadius="12" BorderBrush="{StaticResource FluentCardStroke}" BorderThickness="1" Padding="22">
+    <Border Style="{StaticResource DialogFrame}" Padding="22">
         <StackPanel>
             <TextBlock x:Name="Heading" FontSize="19" FontWeight="SemiBold" Foreground="{StaticResource AccentCyan}"/>
             <TextBlock x:Name="Edition" Margin="0,6,0,16" Foreground="{StaticResource TextSecondary}"/>

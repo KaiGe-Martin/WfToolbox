@@ -999,7 +999,7 @@ public partial class MainWindow
     private void MasteryModeBtn_Click(object sender, RoutedEventArgs e)
     {
         if (sender is not System.Windows.Controls.Button btn || btn.Tag is not string mode) return;
-        _activeMasteryMode = mode;
+        _activeMasteryMode = _activeMasteryMode == mode ? "全部" : mode;
 
         var buttons = new (System.Windows.Controls.Button Btn, string Key)[]
         {
@@ -1008,7 +1008,7 @@ public partial class MainWindow
             (MasteryModeLevelingBtn, "升级中"),
             (MasteryModeDoneBtn, "已精通"),
             (MasteryModePlatinumBtn, "按白金"),
-            (MasteryModeAllBtn, "全部")
+            (MasteryModeUnvaultedBtn, "出库")
         };
         foreach (var (b, k) in buttons)
             b.Style = (Style)FindResource(_activeMasteryMode == k ? "SegPillActiveBtn" : "SegPillBtn");
@@ -1170,7 +1170,9 @@ public partial class MainWindow
 
         var cat = MasteryCategoryCombo.SelectedItem as string ?? "全部";
         var q = MasterySearchInput?.Text ?? "";
-        var baseFilter = _activeMasteryMode is "已有部件" or "按白金" ? "未精通" : _activeMasteryMode;
+        var baseFilter = _activeMasteryMode is "已有部件" or "按白金"
+            ? "未精通"
+            : (_activeMasteryMode == "出库" ? "全部" : _activeMasteryMode);
         var items = _mastery.QueryProgress(cat, q, baseFilter);
 
         if (_masteryGroup >= 0)
@@ -1178,6 +1180,7 @@ public partial class MainWindow
 
         bool ownedOnly = _activeMasteryMode == "已有部件";
         bool platMode = _activeMasteryMode == "按白金";
+        bool unvaultedMode = _activeMasteryMode == "出库";
         var profiles = items.Select(x =>
         {
             var profile = _inventory.BuildFullComponentProfile(x.Item);
@@ -1202,6 +1205,12 @@ public partial class MainWindow
                 .OrderBy(p => p.quote.EstimatedPlatinum.HasValue ? 0 : 1)
                 .ThenBy(p => p.quote.EstimatedPlatinum ?? int.MaxValue)
                 .ThenBy(p => p.quote.MissingPartCount)
+                .ThenBy(p => p.x.Item.NameZh, StringComparer.Ordinal);
+        }
+        else if (unvaultedMode)
+        {
+            profiles = profiles.Where(p => p.profile.IsPrimeOrVaultable && !p.profile.Vaulted)
+                .OrderBy(p => p.x.IsMastered)
                 .ThenBy(p => p.x.Item.NameZh, StringComparer.Ordinal);
         }
 
@@ -1421,10 +1430,10 @@ public partial class MainWindow
             return;
         }
 
-        if (!int.TryParse(QuickOrderPriceBox.Text, out int price) || price <= 0 ||
-            !int.TryParse(QuickOrderQtyBox.Text, out int qty) || qty <= 0)
+        if (!int.TryParse(QuickOrderPriceBox.Text, out int price) || price is < 1 or > 900000 ||
+            !int.TryParse(QuickOrderQtyBox.Text, out int qty) || qty is < 1 or > 9999)
         {
-            ShowQuickPostFeedback("请填写有效的正整数单价与数量。", isError: true);
+            ShowQuickPostFeedback("单价应为 1–900000，数量应为 1–9999。", isError: true);
             return;
         }
 
@@ -1432,21 +1441,30 @@ public partial class MainWindow
         string side = QuickOrderSideCombo.SelectedIndex == 1 ? "buy" : "sell";
         var actionLabel = side == "sell" ? "出售" : "求购";
 
-        if (System.Windows.MessageBox.Show(
-                this,
-                $"确认公开上架【{actionLabel}】{_activeQuoteItem.NameZh}\n单价：{price} 白金  ×  数量：{qty}？",
-                "确认快速发布挂单",
-                MessageBoxButton.OKCancel,
-                MessageBoxImage.Question) != MessageBoxResult.OK)
-        {
-            return;
-        }
-
+        var item = _activeQuoteItem;
+        var account = OrderManager.AccountName;
         BtnQuickPostSubmit.IsEnabled = false;
-        BtnQuickPostSubmit.Content = "发布中…";
+        BtnQuickPostSubmit.Content = "核对状态…";
         try
         {
-            var (ok, msg) = await OrderManager.QuickPostOrderAsync(_activeQuoteItem, side, price, qty, rank);
+            var status = await OrderManager.ReadPresenceAsync();
+            if (status == null || !OrderManager.Connected || account != OrderManager.AccountName)
+            {
+                ShowQuickPostFeedback("无法确认当前账号状态，请稍后重试。", true);
+                return;
+            }
+            var title = $"{actionLabel}  ·  {item.NameZh}" + (QuickOrderRankPanel.IsVisible ? $"  ·  等级 {rank}" : "");
+            var dialog = new QuickOrderDialog(title, price, qty, status == "invisible") { Owner = this };
+            if (dialog.ShowDialog() != true) return;
+            if (account != OrderManager.AccountName || !OrderManager.Connected) { ShowQuickPostFeedback("账号已变更，请重新确认。", true); return; }
+            if (dialog.GoOnline && !await OrderManager.ChangePresenceAsync("online"))
+            {
+                ShowQuickPostFeedback("未能确认上线，未发布挂单。", true);
+                return;
+            }
+            if (account != OrderManager.AccountName || !OrderManager.Connected) { ShowQuickPostFeedback("账号已变更，请重新确认。", true); return; }
+            BtnQuickPostSubmit.Content = "发布中…";
+            var (ok, msg) = await OrderManager.QuickPostOrderAsync(item, side, price, qty, rank);
             ShowQuickPostFeedback(msg, isError: !ok);
         }
         finally
@@ -1529,7 +1547,7 @@ public partial class MainWindow
         bool ok = _inventory.ImportFromFile(dlg.FileName, out var msg);
         InvSettingsStatus.Text = msg;
         UpdateInventoryUi();
-        System.Windows.MessageBox.Show(this, msg, ok ? "库存导入成功" : "导入失败",
+        AppDialog.Show(this, msg, ok ? "库存导入成功" : "导入失败",
             MessageBoxButton.OK, ok ? MessageBoxImage.Information : MessageBoxImage.Warning);
     }
 

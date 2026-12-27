@@ -52,8 +52,8 @@ internal sealed class RivenCardOcr
         // 整卡的发光边框会把多行紫字连成一块，先排除边框、插画和段位栏。
         if (image.Width >= 120 && image.Height / (double)image.Width is > 1.2 and < 1.65)
         {
-            var area = Rectangle.FromLTRB(image.Width / 10, image.Height * 48 / 100,
-                image.Width - image.Width / 10, image.Height * 82 / 100);
+            var area = Rectangle.FromLTRB(image.Width / 10, image.Height * 40 / 100,
+                image.Width - image.Width / 10, image.Height * 87 / 100);
             using var panel = image.Clone(area, PixelFormat.Format32bppArgb);
             return Read(panel, panel.Width / 348.0);
         }
@@ -86,6 +86,7 @@ internal sealed class RivenCardOcr
         int rowThreshold = Scaled(8), maxGap = Scaled(3);
         int minColumnHits = Scaled(2);
         var lines = new List<Rectangle>();
+        var density = new int[card.Height];
         int top = -1, bottom = -1, populated = 0;
         for (int y = 0; y <= card.Height; y++)
         {
@@ -98,6 +99,7 @@ internal sealed class RivenCardOcr
                         count++;
                 }
 
+            if (y < card.Height) density[y] = count;
             if (count >= rowThreshold)
             {
                 if (top < 0) top = y;
@@ -107,7 +109,29 @@ internal sealed class RivenCardOcr
             }
 
             if (top < 0 || y < card.Height && y - bottom < maxGap) continue;
-            if (populated >= Scaled(9) && bottom - top + 1 <= Scaled(46))
+            AddLines(top, bottom, populated);
+            top = bottom = -1;
+            populated = 0;
+        }
+        return lines;
+
+        void AddLines(int top, int bottom, int populated)
+        {
+            // 标题的英文下伸笔画可能连接下一行。只对原本会丢弃的超高块，在低墨量行处分割。
+            if (bottom - top + 1 > Scaled(46))
+            {
+                int gap = Scaled(18);
+                int split = top + gap;
+                for (int y = split + 1; y <= bottom - gap; y++)
+                    if (density[y] < density[split]) split = y;
+                if (density[split] <= Scaled(14))
+                {
+                    AddLines(top, split - 1, split - top);
+                    AddLines(split + 1, bottom, bottom - split);
+                }
+                return;
+            }
+            if (populated >= Scaled(9))
             {
                 int left = card.Width, right = -1, columns = 0;
                 for (int x = 0; x < card.Width; x++)
@@ -125,10 +149,7 @@ internal sealed class RivenCardOcr
                     lines.Add(Rectangle.FromLTRB(Math.Max(0, left - Scaled(5)), Math.Max(0, top - Scaled(3)),
                         Math.Min(card.Width, right + 1 + Scaled(5)), Math.Min(card.Height, bottom + 1 + Scaled(3))));
             }
-            top = bottom = -1;
-            populated = 0;
         }
-        return lines;
     }
 
     private string[] Recognize(Bitmap card, List<Rectangle> lines)

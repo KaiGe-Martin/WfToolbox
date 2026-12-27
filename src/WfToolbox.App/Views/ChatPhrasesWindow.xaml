@@ -3,7 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="聊天短语" Width="430" SizeToContent="Height" WindowStyle="None" ResizeMode="NoResize" AllowsTransparency="True" ShowInTaskbar="False"
         Topmost="True" WindowStartupLocation="CenterScreen" Background="Transparent" Foreground="{StaticResource TextPrimary}">
-    <Border Background="#F0212937" BorderBrush="#425469" BorderThickness="1" CornerRadius="9" Padding="10,6">
+    <Border Style="{StaticResource DialogFrame}" Padding="10,6">
     <DockPanel>
         <StackPanel DockPanel.Dock="Top">
             <DockPanel>

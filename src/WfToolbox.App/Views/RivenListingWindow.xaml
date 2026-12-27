@@ -4,7 +4,7 @@
         Title="上架紫卡" Width="568" SizeToContent="Height" WindowStartupLocation="CenterOwner"
         ResizeMode="NoResize" ShowInTaskbar="False" WindowStyle="None" AllowsTransparency="True"
         Background="Transparent" Foreground="{StaticResource TextPrimary}">
-    <Border Background="#1C2033" CornerRadius="12" BorderBrush="#B68AF1" BorderThickness="1.5" Padding="22,16">
+    <Border Style="{StaticResource DialogFrame}" Padding="22,16">
         <StackPanel>
             <DockPanel MouseLeftButtonDown="DragHeader">
                 <Button DockPanel.Dock="Right" Content="✕" IsCancel="True" Style="{StaticResource PillBtn}"/>

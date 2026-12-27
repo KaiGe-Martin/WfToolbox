@@ -48,20 +48,25 @@
             </Border>
         </DataTemplate>
     </UserControl.Resources>
-    <ScrollViewer VerticalScrollBarVisibility="Auto">
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+        <DockPanel Margin="0,0,0,8">
+            <Button x:Name="PresenceButton" DockPanel.Dock="Right" Visibility="Collapsed" Style="{StaticResource PillBtn}" Click="Presence_Click" Margin="6,0,0,0" MaxWidth="205">
+                <TextBlock x:Name="PresenceLabel" TextTrimming="CharacterEllipsis"/>
+            </Button>
+            <WrapPanel>
+                <Button x:Name="Buying" Content="购买" Tag="buy" Click="Direction_Click" Style="{StaticResource SegPillActiveBtn}"/>
+                <Button x:Name="Selling" Content="出售" Tag="sell" Click="Direction_Click" Style="{StaticResource SegPillBtn}" Margin="6,0"/>
+                <Button x:Name="MySelling" Content="我的出售" Tag="mySell" Click="Direction_Click" Style="{StaticResource SegPillBtn}" Margin="4,0,6,0"/>
+                <Button x:Name="MyBuying" Content="我的求购" Tag="myBuy" Click="Direction_Click" Style="{StaticResource SegPillBtn}"/>
+                <Button x:Name="Watching" Content="我的关注" Tag="watch" Click="Direction_Click" Style="{StaticResource SegPillBtn}" Margin="6,0,0,0"/>
+            </WrapPanel>
+        </DockPanel>
+        <ScrollViewer x:Name="ContentScroll" Grid.Row="1" VerticalScrollBarVisibility="Auto">
             <StackPanel>
-                <DockPanel Margin="0,0,0,8">
-                    <Button x:Name="PresenceButton" DockPanel.Dock="Right" Visibility="Collapsed" Style="{StaticResource PillBtn}" Click="Presence_Click" Margin="6,0,0,0" MaxWidth="205">
-                        <TextBlock x:Name="PresenceLabel" TextTrimming="CharacterEllipsis"/>
-                    </Button>
-                    <WrapPanel>
-                    <Button x:Name="Buying" Content="购买" Tag="buy" Click="Direction_Click" Style="{StaticResource SegPillActiveBtn}"/>
-                    <Button x:Name="Selling" Content="出售" Tag="sell" Click="Direction_Click" Style="{StaticResource SegPillBtn}" Margin="6,0"/>
-                    <Button x:Name="MySelling" Content="我的出售" Tag="mySell" Click="Direction_Click" Style="{StaticResource SegPillBtn}" Margin="4,0,6,0"/>
-                    <Button x:Name="MyBuying" Content="我的求购" Tag="myBuy" Click="Direction_Click" Style="{StaticResource SegPillBtn}"/>
-                    <Button x:Name="Watching" Content="我的关注" Tag="watch" Click="Direction_Click" Style="{StaticResource SegPillBtn}" Margin="6,0,0,0"/>
-                </WrapPanel>
-                </DockPanel>
                 <StackPanel x:Name="WatchPanel" Visibility="Collapsed">
                     <DockPanel Margin="0,0,0,8">
                         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
@@ -219,7 +224,7 @@
                         <WrapPanel>
                             <StackPanel Width="134" Margin="0,0,10,8">
                                 <TextBlock x:Name="PriceCaption" Text="单价（白金）" Margin="0,0,0,5"/>
-                                <TextBox x:Name="Price" Style="{StaticResource DarkInput}" Height="34"/>
+                                <views:OrderNumberBox Maximum="900000" x:Name="Price" Style="{StaticResource OrderNumber}"/>
                             </StackPanel>
                             <StackPanel x:Name="BatchBox" Visibility="Collapsed" Width="102" Margin="0,0,10,8">
                                 <TextBlock Text="每笔数量" Margin="0,0,0,5"/>
@@ -231,7 +236,7 @@
                             </StackPanel>
                             <StackPanel Width="112" Margin="0,0,10,8">
                                 <TextBlock Text="总数量" Margin="0,0,0,5"/>
-                                <TextBox x:Name="Quantity" Text="1" Style="{StaticResource DarkInput}" Height="34"/>
+                                <views:OrderNumberBox x:Name="Quantity" Text="1" Style="{StaticResource OrderNumber}"/>
                             </StackPanel>
                             <WrapPanel x:Name="Fields"/>
                         </WrapPanel>
@@ -242,5 +247,6 @@
                     </StackPanel>
                 </Border>
             </StackPanel>
-    </ScrollViewer>
+        </ScrollViewer>
+    </Grid>
 </UserControl>

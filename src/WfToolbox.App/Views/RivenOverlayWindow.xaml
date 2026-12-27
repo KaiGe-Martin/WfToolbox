@@ -128,8 +128,26 @@
 
                     <!-- 3. 相似词条在线拍卖参考价（3×2 紧凑卡片矩阵，单击复制 /w 私聊） -->
                     <DockPanel Margin="0,0,0,5">
-                        <TextBlock Text="相似词条在线参考价 (单击复制私聊)" FontSize="11.5" FontWeight="SemiBold" Foreground="#DDD6FE"/>
-                        <TextBlock DockPanel.Dock="Right" HorizontalAlignment="Right" Text="{Binding SimilarStatusText}" FontSize="10.5" Foreground="#94A3B8"/>
+                        <Button DockPanel.Dock="Right" Content="上架紫卡" Width="56" Height="21" Margin="7,0,0,0"
+                                Foreground="#FAF5FF" FontSize="11" FontWeight="SemiBold" Click="ListRiven_Click"
+                                ToolTip="核对词条与价格，确认后才会提交">
+                            <Button.Style>
+                                <Style TargetType="Button" BasedOn="{StaticResource OverlayIconButton}">
+                                    <Setter Property="Background" Value="#7139AC"/>
+                                    <Style.Triggers>
+                                        <Trigger Property="IsMouseOver" Value="True">
+                                            <Setter Property="Background" Value="#9052D4"/>
+                                        </Trigger>
+                                        <DataTrigger Binding="{Binding OpenListing}" Value="{x:Null}">
+                                            <Setter Property="Visibility" Value="Collapsed"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Button.Style>
+                        </Button>
+                        <TextBlock DockPanel.Dock="Right" VerticalAlignment="Center" Text="{Binding SimilarStatusText}" FontSize="10.5" Foreground="#C4B5D9"/>
+                        <TextBlock Text="相似词条参考价 · 单击复制私聊" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                                   FontSize="11.5" FontWeight="SemiBold" Foreground="#DDD6FE"/>
                     </DockPanel>
 
                     <ItemsControl ItemsSource="{Binding SimilarCards}">

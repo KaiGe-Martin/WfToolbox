@@ -4,7 +4,7 @@
         Title="赞助 WfToolbox" Width="640" SizeToContent="Height"
         WindowStyle="None" ResizeMode="NoResize" AllowsTransparency="True" Background="Transparent"
         Foreground="{StaticResource TextPrimary}" WindowStartupLocation="CenterOwner" ShowInTaskbar="False">
-    <Border Background="{StaticResource BgCard}" CornerRadius="14" BorderBrush="{StaticResource FluentCardStroke}" BorderThickness="1" Margin="10">
+    <Border Style="{StaticResource DialogFrame}" Margin="10">
         <Border.Effect>
             <DropShadowEffect Color="#000000" BlurRadius="22" ShadowDepth="6" Opacity="0.6"/>
         </Border.Effect>

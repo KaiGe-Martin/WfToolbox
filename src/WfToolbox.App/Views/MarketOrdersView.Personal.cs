@@ -65,20 +65,29 @@ public partial class MarketOrdersView
         menu.IsOpen = true;
     }
 
-    private async Task ChangePresenceAsync(string status)
+    internal async Task<string?> ReadPresenceAsync()
     {
-        if (!Connected || _changingPresence) return;
+        await ConnectPresenceAsync();
+        return _presence?.Status;
+    }
+
+    internal async Task<bool> ChangePresenceAsync(string status)
+    {
+        if (!Connected || _changingPresence) return false;
         _changingPresence = true;
         PresenceButton.IsEnabled = false;
         try
         {
             await ConnectPresenceAsync();
             if (_presence?.Status == null) throw new InvalidOperationException("无法读取 Market 当前状态，请稍后重试。");
-            if (_presence.Status != status) await _presence.SetAsync(status);
+            var session = _presence;
+            if (session.Status != status) await session.SetAsync(status);
+            return _presence == session && session.Status == status;
         }
         catch (Exception ex) when (ex is WebSocketException or IOException or OperationCanceledException or TimeoutException or InvalidOperationException)
         {
-            System.Windows.MessageBox.Show(Window.GetWindow(this), ex.Message, "Market 在线状态");
+            AppDialog.Show(Window.GetWindow(this), ex.Message, "Market 在线状态");
+            return false;
         }
         finally
         {
@@ -126,7 +135,7 @@ public partial class MarketOrdersView
             case "close":
                 bool delete = action == "delete";
                 string prompt = delete ? $"删除「{row.Name}」的挂单？" : $"确认「{row.Name}」已{(order.Type=="sell" ? "售出" : "购买")} ×{step}？";
-                if (System.Windows.MessageBox.Show(Window.GetWindow(this), prompt, delete ? "删除挂单" : "确认成交",
+                if (AppDialog.Show(Window.GetWindow(this), prompt, delete ? "删除挂单" : "确认成交",
                     MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes) return;
                 if (!synchronized || !_ownRows.Contains(row)) return;
                 await RunAsync(() => WriteAsync(() => delete ? account.DeleteOrderAsync(order.Id) : account.CloseOrderAsync(order.Id, step)));

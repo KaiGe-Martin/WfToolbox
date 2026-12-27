@@ -18,6 +18,7 @@ public partial class BuildSlotWindow : Window
         _original = Result = slot;
         _edit = edit;
         Title = slot.Label;
+        AppDialog.StyleWindow(this);
         CardName.IsReadOnly = !edit;
         Native.IsEnabled = Socket.IsEnabled = Ranks.IsEnabled = edit;
         Native.ItemsSource = IncludeLegacy(BuildPolarity.CardChoices, slot.Native);

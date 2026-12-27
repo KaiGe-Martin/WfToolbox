@@ -145,40 +145,7 @@ public class AppSettings
     {
         return new AppSettings
         {
-            EeLogPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Warframe", "EE.log"),
-            MacroProfiles = new List<MacroProfileConfig>
-            {
-                new()
-                {
-                    Id = "garuda",
-                    Name = "血妈拍手",
-                    Description = "Garuda 专属：25ms 高频循环发送 {Blind}4，切出窗口自动停",
-                    BuiltInKey = "garuda",
-                    BoundWarframes = new() { "Garuda", "GarudaPrime" },
-                    ManualOnly = false,
-                    TriggerMode = MacroTriggerMode.Toggle
-                },
-                new()
-                {
-                    Id = "sevagoth",
-                    Name = "鬼甲循环",
-                    Description = "Sevagoth 专属：4-2-1 精确毫秒技能循环，自动释放按键保护",
-                    BuiltInKey = "sevagoth",
-                    BoundWarframes = new() { "Wraith", "Sevagoth", "SevagothPrime" },
-                    ManualOnly = false,
-                    TriggerMode = MacroTriggerMode.Toggle
-                },
-                new()
-                {
-                    Id = "skate",
-                    Name = "滑板宏",
-                    Description = "K-Drive 滑板动作序列 + 平滑转向（仅手动开启，退图回船自动解除）",
-                    BuiltInKey = "skate",
-                    BoundWarframes = new(),
-                    ManualOnly = true,
-                    TriggerMode = MacroTriggerMode.Toggle
-                }
-            }
+            EeLogPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Warframe", "EE.log")
         };
     }
 }
@@ -236,7 +203,7 @@ public static class AppPaths
         Directory.CreateDirectory(ConfigDir);
         Directory.CreateDirectory(HudTemplatesDir);
         var settings = LoadSettings(SettingsFile, out var notice);
-        if (notice != null) System.Windows.MessageBox.Show(notice, "WfToolbox · 配置恢复");
+        if (notice != null) WfToolbox.App.Views.AppDialog.Show(notice, "WfToolbox · 配置恢复");
         return settings;
     }
 
@@ -253,6 +220,16 @@ public static class AppPaths
                 loaded.MacroProfiles ??= [];
                 loaded.WeeklyExchanges ??= [];
                 loaded.MasteryFavorites ??= [];
+                const string oldOrion = "/Lotus/Powersuits/SiriusOrion/OrionSuit";
+                const string sirius = "/Lotus/Powersuits/SiriusOrion/SiriusSuit";
+                var favorites = loaded.MasteryFavorites;
+                int slot = favorites.FindIndex(x => string.Equals(x, oldOrion, StringComparison.OrdinalIgnoreCase));
+                if (slot >= 0)
+                {
+                    favorites.RemoveAll(x => string.Equals(x, oldOrion, StringComparison.OrdinalIgnoreCase));
+                    if (!favorites.Contains(sirius, StringComparer.OrdinalIgnoreCase))
+                        favorites.Insert(slot, sirius);
+                }
                 loaded.ManualCraftCheckedKeys ??= new(StringComparer.OrdinalIgnoreCase);
                 loaded.FissureWatch ??= new();
                 loaded.FissureWatch.WatchedModes ??= ["钢铁"];

@@ -104,7 +104,7 @@ public partial class MainWindow
             var package = UpdatePackage.Read(manifest);
             if (Version.Parse(package.Version) <= UpdatePackage.Current)
             {
-                if (manual) System.Windows.MessageBox.Show(this, $"已是最新版本 v{UpdatePackage.Current.ToString(3)}", "检查更新");
+                if (manual) AppDialog.Show(this, $"已是最新版本 v{UpdatePackage.Current.ToString(3)}", "检查更新");
                 return;
             }
 
@@ -118,12 +118,12 @@ public partial class MainWindow
         }
         catch (Exception ex)
         {
-            if (manual && IsLoaded && System.Windows.MessageBox.Show(this,
+            if (manual && IsLoaded && AppDialog.Show(this,
                 $"检查更新失败：\n{ex.Message}\n\n是否打开 GitHub 下载页？", "WfToolbox 更新",
                 MessageBoxButton.YesNo, MessageBoxImage.Warning) == MessageBoxResult.Yes)
             {
                 try { Process.Start(new ProcessStartInfo(UpdatePackage.Releases + "/latest") { UseShellExecute = true }); }
-                catch (Exception error) { System.Windows.MessageBox.Show(this, error.Message, "无法打开浏览器"); }
+                catch (Exception error) { AppDialog.Show(this, error.Message, "无法打开浏览器"); }
             }
         }
         finally
@@ -175,12 +175,12 @@ public partial class MainWindow
         catch (Exception ex)
         {
             if (_pendingUpdate is { } p) HighlightVersionBadge(p.Package.Version);
-            if ((manual || accepted) && IsLoaded && System.Windows.MessageBox.Show(this,
+            if ((manual || accepted) && IsLoaded && AppDialog.Show(this,
                 $"更新未完成，当前版本仍可使用。\n{ex.Message}\n\n是否打开 GitHub 下载页？", "WfToolbox 更新",
                 MessageBoxButton.YesNo, MessageBoxImage.Warning) == MessageBoxResult.Yes)
             {
                 try { Process.Start(new ProcessStartInfo(UpdatePackage.Releases + "/latest") { UseShellExecute = true }); }
-                catch (Exception error) { System.Windows.MessageBox.Show(this, error.Message, "无法打开浏览器"); }
+                catch (Exception error) { AppDialog.Show(this, error.Message, "无法打开浏览器"); }
             }
         }
         finally

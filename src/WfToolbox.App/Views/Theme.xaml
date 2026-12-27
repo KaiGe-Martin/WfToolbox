@@ -473,6 +473,81 @@
         </Setter>
     </Style>
 
+    <!-- 普通弹窗共用外框，游戏浮层和下拉菜单保留各自的样式。 -->
+    <Style x:Key="DialogFrame" TargetType="Border">
+        <Setter Property="Background" Value="#1C2033"/>
+        <Setter Property="BorderBrush" Value="#B68AF1"/>
+        <Setter Property="BorderThickness" Value="1.5"/>
+        <Setter Property="CornerRadius" Value="12"/>
+    </Style>
+
+    <ControlTemplate x:Key="TitledDialog" TargetType="Window">
+        <Border Style="{StaticResource DialogFrame}">
+            <DockPanel>
+                <DockPanel DockPanel.Dock="Top" Height="36" Margin="15,2,8,0">
+                    <Button DockPanel.Dock="Right" WindowChrome.IsHitTestVisibleInChrome="True"
+                            Command="{x:Static SystemCommands.CloseWindowCommand}" Content="✕" Width="30" Height="26"
+                            AutomationProperties.Name="关闭" Style="{StaticResource PillBtn}" Padding="0"/>
+                    <Button DockPanel.Dock="Right" WindowChrome.IsHitTestVisibleInChrome="True"
+                            Command="{x:Static SystemCommands.MaximizeWindowCommand}" Content="□" Width="30" Height="26"
+                            AutomationProperties.Name="最大化或还原" Style="{StaticResource PillBtn}" Padding="0" Margin="0,0,4,0"/>
+                    <Button DockPanel.Dock="Right" WindowChrome.IsHitTestVisibleInChrome="True"
+                            Command="{x:Static SystemCommands.MinimizeWindowCommand}" Content="—" Width="30" Height="26"
+                            AutomationProperties.Name="最小化" Style="{StaticResource PillBtn}" Padding="0" Margin="0,0,4,0"/>
+                    <TextBlock Text="{TemplateBinding Title}" ToolTip="{TemplateBinding Title}" VerticalAlignment="Center" FontWeight="SemiBold"
+                               Foreground="{StaticResource TextPrimary}" TextTrimming="CharacterEllipsis"/>
+                </DockPanel>
+                <ContentPresenter/>
+            </DockPanel>
+        </Border>
+    </ControlTemplate>
+
+    <Style x:Key="OrderStep" TargetType="Button">
+        <Setter Property="Focusable" Value="False"/>
+        <Setter Property="Cursor" Value="Hand"/>
+        <Setter Property="Background" Value="#1B2A40"/>
+        <Setter Property="Foreground" Value="#99C6E5"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button">
+                    <Border Background="{TemplateBinding Background}" CornerRadius="3">
+                        <Path Data="M0,4 L4,0 8,4" Stroke="{TemplateBinding Foreground}" StrokeThickness="1.4"
+                              HorizontalAlignment="Center" VerticalAlignment="Center" RenderTransformOrigin=".5,.5">
+                            <Path.Style><Style TargetType="Path">
+                                <Style.Triggers><DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}}" Value="-">
+                                    <Setter Property="RenderTransform"><Setter.Value><RotateTransform Angle="180"/></Setter.Value></Setter>
+                                </DataTrigger></Style.Triggers>
+                            </Style></Path.Style>
+                        </Path>
+                    </Border>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+        <Style.Triggers>
+            <Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="#27577B"/><Setter Property="Foreground" Value="White"/></Trigger>
+        </Style.Triggers>
+    </Style>
+    <Style x:Key="OrderNumber" TargetType="views:OrderNumberBox" BasedOn="{StaticResource DarkInput}">
+        <Setter Property="Height" Value="36"/>
+        <Setter Property="Padding" Value="6,2"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="views:OrderNumberBox">
+                    <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1" CornerRadius="6">
+                        <DockPanel>
+                            <UniformGrid DockPanel.Dock="Right" Columns="1" Width="22" Margin="0,1,1,1">
+                                <Button Style="{StaticResource OrderStep}" Tag="+" AutomationProperties.Name="增加 1" Margin="0,0,0,1"/>
+                                <Button Style="{StaticResource OrderStep}" Tag="-" AutomationProperties.Name="减少 1"/>
+                            </UniformGrid>
+                            <ScrollViewer x:Name="PART_ContentHost"/>
+                        </DockPanel>
+                    </Border>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+        <Style.Triggers><Trigger Property="IsKeyboardFocusWithin" Value="True"><Setter Property="BorderBrush" Value="{StaticResource AccentCyan}"/></Trigger></Style.Triggers>
+    </Style>
+
     <Style x:Key="ClearablePasswordInput" TargetType="PasswordBox">
         <Setter Property="Background" Value="#0E1520"/>
         <Setter Property="Foreground" Value="{StaticResource TextPrimary}"/>

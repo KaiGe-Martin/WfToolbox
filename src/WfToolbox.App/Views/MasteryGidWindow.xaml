@@ -4,7 +4,7 @@
         Title="获取玩家 GID" Width="450" SizeToContent="Height" WindowStartupLocation="CenterOwner"
         WindowStyle="None" ResizeMode="NoResize" AllowsTransparency="True" Background="Transparent"
         Foreground="{StaticResource TextPrimary}" ShowInTaskbar="False">
-    <Border Background="#222A38" CornerRadius="12" BorderBrush="{StaticResource FluentCardStroke}" BorderThickness="1" Padding="18">
+    <Border Style="{StaticResource DialogFrame}" Padding="18">
         <StackPanel>
             <DockPanel Margin="0,0,0,12">
                 <Button DockPanel.Dock="Right" Content="×" Width="26" Height="26" Padding="0" Style="{StaticResource PillBtn}" Click="Close_Click" ToolTip="关闭"/>

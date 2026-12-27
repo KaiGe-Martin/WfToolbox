@@ -4,7 +4,7 @@
         Width="860" Height="650" MinWidth="580" MinHeight="430"
         WindowStartupLocation="CenterOwner" WindowStyle="None" AllowsTransparency="True" Background="Transparent"
         Foreground="{StaticResource TextPrimary}" ShowInTaskbar="False">
-    <Border Background="#F7171C26" BorderBrush="#3860CDFF" BorderThickness="1.2" CornerRadius="12" Margin="10">
+    <Border Style="{StaticResource DialogFrame}" Margin="10">
         <Border.Effect><DropShadowEffect BlurRadius="22" ShadowDepth="5" Opacity="0.65"/></Border.Effect>
         <DockPanel>
             <Border DockPanel.Dock="Top" Background="#14FFFFFF" BorderBrush="#1CFFFFFF" BorderThickness="0,0,0,1"

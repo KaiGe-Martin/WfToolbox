@@ -107,22 +107,23 @@ internal sealed class ScreenQuoteGridWindow : Window
         SetWindowPos(hwnd, IntPtr.Zero, area.X, area.Y, area.Width, area.Height, 0x14);
         _until = Environment.TickCount64 + 45000;
         _timer.Start();
-        using var slots = new SemaphoreSlim(4);
+        using var slots = new SemaphoreSlim(6);
         await Task.WhenAll(all.GroupBy(i => hits[i].Item.Slug).Select(async group =>
         {
-            await slots.WaitAsync();
+            await slots.WaitAsync(_stop.Token);
             try
             {
                 if (_stop.IsCancellationRequested) return;
                 var item = hits[group.First()].Item;
-                var quote = await market.FetchTopPriceAsync(item, token: _stop.Token);
-                if (quote == null && !_stop.IsCancellationRequested)
-                    quote = await market.FetchTopPriceAsync(item, token: _stop.Token);
+                var quote = await market.FetchTopPriceAsync(item, token: _stop.Token, priority: MarketRequestPriority.High);
+                if (quote == null && !_stop.IsCancellationRequested && !MarketHttp.IsRateLimited)
+                    quote = await market.FetchTopPriceAsync(item, token: _stop.Token, priority: MarketRequestPriority.High, forceRefresh: true);
                 if (_stop.IsCancellationRequested) return;
                 foreach (var i in group)
                     rewards[i] = rewards[i] with { Price = quote, PricePending = false };
                 DisplayCards(group.ToArray());
             }
+            catch (OperationCanceledException) when (_stop.IsCancellationRequested) { }
             finally { slots.Release(); }
         }));
         if (_stop.IsCancellationRequested) return;

@@ -129,7 +129,7 @@ public partial class RivenListingWindow : Window
         var summary = string.Join("\n", stats.Select(s => $"{s.Attr.NameZh}　" + (s.Attr.Unit == "multiply"
             ? $"×{1 + s.Val / 100:0.####}" : $"{s.Val:+0.##;-0.##}{(s.Attr.Unit == "percent" ? "%" : "")}")));
         var account = _market.AccountName;
-        if (System.Windows.MessageBox.Show(this,
+        if (AppDialog.Show(this,
             $"{account}　·　{weapon.NameZh} {name}\n{summary}\n段位 {mr}　等级 {listing.Rank}　循环 {rolls}　{polarity.Title}\n{price}\n\n请确认紫卡属性、数值、等级和极性，是否确认上架？",
             "确认上架紫卡", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes) return;
         if (!_market.Connected || account != _market.AccountName) { Feedback.Text = "市场账号已变更，请重新确认。"; return; }

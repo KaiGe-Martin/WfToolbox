@@ -52,6 +52,7 @@ public partial class MarketOrdersView : System.Windows.Controls.UserControl
     private void SelectTab(string tab)
     {
         _tab = tab;
+        ContentScroll?.ScrollToTop();
         bool personal = tab is "mySell" or "myBuy";
         foreach (var button in new[] { Buying, Selling, MySelling, MyBuying, Watching })
             button.Style = (Style)FindResource((string)button.Tag == tab ? "SegPillActiveBtn" : "SegPillBtn");
@@ -441,7 +442,7 @@ public partial class MarketOrdersView : System.Windows.Controls.UserControl
             var details = string.Join(" · ", Fields.Children.OfType<StackPanel>().Select(field =>
                 ((TextBlock)field.Children[0]).Text + " " + (field.Children[1] is TextBox box ? box.Text : subtype)));
             var prompt = $"{(type == "sell" ? "出售" : "求购")} {selectedItem!.NameZh}，每笔 {_batchSize} 件， 每笔 {price} 白金，总数量 {quantity}。\n{details}\n{CreateSummary.Text}";
-            if (System.Windows.MessageBox.Show(Window.GetWindow(this), prompt, "确认公开挂单",
+            if (AppDialog.Show(Window.GetWindow(this), prompt, "确认公开挂单",
                 MessageBoxButton.OKCancel) != MessageBoxResult.OK) { StatusMessage = "已取消。"; return; }
             await WriteAsync(() => account.CreateAsync(item, type, price, quantity, subtype, Optional("rank"),
                 Optional("charges"), Optional("amber"), Optional("cyan"), item.BulkTradable ? _batchSize : 0));

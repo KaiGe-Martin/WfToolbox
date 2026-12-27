@@ -238,6 +238,8 @@ public partial class MarketOrdersView
                 ShowInTaskbar = false
             };
 
+            AppDialog.StyleWindow(dialog);
+
             // 顶部行情参考条
             var refParts = new List<string>();
             if (refLivePrice is int lp and > 0)

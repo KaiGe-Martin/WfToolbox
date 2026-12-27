@@ -842,18 +842,19 @@
                         <!-- 筛选工具栏 -->
                         <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
                             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
-                                <ComboBox x:Name="MasteryCategoryCombo" Width="122" Height="30" SelectionChanged="MasteryFilter_Changed"/>
-                                <TextBox x:Name="MasterySearchInput" Width="175" Style="{StaticResource DarkInput}" Margin="6,0,0,0" Padding="8,4"
+                                <ComboBox x:Name="MasteryCategoryCombo" Width="106" Height="30" SelectionChanged="MasteryFilter_Changed"/>
+                                <TextBox x:Name="MasterySearchInput" Width="156" Style="{StaticResource DarkInput}" Margin="6,0,0,0" Padding="8,4"
                                          TextChanged="MasteryFilter_Changed" ToolTip="输入装备中文或英文名搜索"/>
                             </StackPanel>
                             <WrapPanel VerticalAlignment="Center">
-                                <Button x:Name="MasteryModeUnmasteredBtn" Content="⬜ 未精通" Style="{StaticResource SegPillActiveBtn}" Margin="0,0,5,0" Tag="未精通" Click="MasteryModeBtn_Click"/>
-                                <Button x:Name="MasteryModeOwnedPartsBtn" Content="🔥 已有部件" Style="{StaticResource SegPillBtn}" Margin="0,0,5,0" Tag="已有部件" Click="MasteryModeBtn_Click"/>
-                                <Button x:Name="MasteryModeLevelingBtn" Content="📈 升级中" Style="{StaticResource SegPillBtn}" Margin="0,0,5,0" Tag="升级中" Click="MasteryModeBtn_Click"/>
-                                <Button x:Name="MasteryModeDoneBtn" Content="✅ 已精通" Style="{StaticResource SegPillBtn}" Margin="0,0,5,0" Tag="已精通" Click="MasteryModeBtn_Click"/>
-                                <Button x:Name="MasteryModePlatinumBtn" Content="💎 按白金" Style="{StaticResource SegPillBtn}" Margin="0,0,5,0" Tag="按白金" Click="MasteryModeBtn_Click"
-                                        ToolTip="筛选可通过白金购买补齐的未精通装备，仅计算缺失部件价格并从低到高排序"/>
-                                <Button x:Name="MasteryModeAllBtn" Content="全部" Style="{StaticResource SegPillBtn}" Tag="全部" Click="MasteryModeBtn_Click"/>
+                                <Button x:Name="MasteryModeUnmasteredBtn" Content="⬜ 未精通" Style="{StaticResource SegPillActiveBtn}" Padding="9,5" Margin="0,0,4,0" Tag="未精通" Click="MasteryModeBtn_Click" ToolTip="筛选尚未满级精通的装备（再次点击取消选中查看全部）"/>
+                                <Button x:Name="MasteryModeOwnedPartsBtn" Content="🔥 已有部件" Style="{StaticResource SegPillBtn}" Padding="9,5" Margin="0,0,4,0" Tag="已有部件" Click="MasteryModeBtn_Click" ToolTip="筛选仓库中已有部件或成品的未精通装备（再次点击取消选中查看全部）"/>
+                                <Button x:Name="MasteryModeLevelingBtn" Content="📈 升级中" Style="{StaticResource SegPillBtn}" Padding="9,5" Margin="0,0,4,0" Tag="升级中" Click="MasteryModeBtn_Click" ToolTip="筛选正在升级中的装备（再次点击取消选中查看全部）"/>
+                                <Button x:Name="MasteryModeDoneBtn" Content="✅ 已精通" Style="{StaticResource SegPillBtn}" Padding="9,5" Margin="0,0,4,0" Tag="已精通" Click="MasteryModeBtn_Click" ToolTip="筛选已满级精通的装备（再次点击取消选中查看全部）"/>
+                                <Button x:Name="MasteryModePlatinumBtn" Content="💎 按白金" Style="{StaticResource SegPillBtn}" Padding="9,5" Margin="0,0,4,0" Tag="按白金" Click="MasteryModeBtn_Click"
+                                        ToolTip="筛选可通过白金购买补齐的未精通装备，仅计算缺失部件价格并从低到高排序（再次点击取消选中查看全部）"/>
+                                <Button x:Name="MasteryModeUnvaultedBtn" Content="🔓 出库" Style="{StaticResource SegPillBtn}" Padding="9,5" Tag="出库" Click="MasteryModeBtn_Click"
+                                        ToolTip="筛选当前出库（未入库）的 Prime 装备，未精通优先（再次点击取消选中查看全部）"/>
                             </WrapPanel>
                         </DockPanel>
 
@@ -1979,7 +1980,7 @@
                                 <StackPanel>
                                     <DockPanel Margin="0,0,0,6">
                                         <TextBlock Text="快速发布挂单" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource AccentCyan}" VerticalAlignment="Center"/>
-                                        <Button DockPanel.Dock="Right" Content="全部挂单 ➔" Style="{StaticResource PillBtn}" Padding="7,2" Click="OpenMyOrdersPage_Click"/>
+                                        <Button DockPanel.Dock="Right" Content="查看全部挂单 ➔" Style="{StaticResource PillBtn}" Padding="7,2" Click="OpenMyOrdersPage_Click"/>
                                     </DockPanel>
                                     <Grid Margin="0,0,0,6">
                                         <Grid.ColumnDefinitions>
@@ -1988,24 +1989,24 @@
                                             <ColumnDefinition Width="*"/>
                                             <ColumnDefinition Width="Auto"/>
                                         </Grid.ColumnDefinitions>
-                                        <ComboBox x:Name="QuickOrderSideCombo" Grid.Column="0" Height="28" SelectedIndex="0">
+                                        <ComboBox x:Name="QuickOrderSideCombo" Grid.Column="0" Height="36" VerticalAlignment="Bottom" SelectedIndex="0">
                                             <ComboBoxItem Content="出售"/>
                                             <ComboBoxItem Content="求购"/>
                                         </ComboBox>
                                         <StackPanel Grid.Column="1" Margin="6,0,0,0">
                                             <TextBlock Text="数量" FontSize="10" Foreground="{StaticResource TextMuted}"/>
-                                            <TextBox x:Name="QuickOrderQtyBox" Text="1" Style="{StaticResource DarkInput}" Padding="6,2" FontSize="12"/>
+                                            <views:OrderNumberBox x:Name="QuickOrderQtyBox" Text="1" Style="{StaticResource OrderNumber}" Padding="6,2" FontSize="12"/>
                                         </StackPanel>
                                         <StackPanel Grid.Column="2" Margin="6,0,0,0">
                                             <TextBlock Text="单价 (白金)" FontSize="10" Foreground="{StaticResource TextMuted}"/>
-                                            <TextBox x:Name="QuickOrderPriceBox" Text="" Style="{StaticResource DarkInput}" Padding="6,2" FontSize="12"/>
+                                            <views:OrderNumberBox Maximum="900000" x:Name="QuickOrderPriceBox" Text="" Style="{StaticResource OrderNumber}" Padding="6,2" FontSize="12"/>
                                         </StackPanel>
                                         <StackPanel x:Name="QuickOrderRankPanel" Grid.Column="3" Width="52" Margin="6,0,0,0" Visibility="Collapsed">
                                             <TextBlock Text="等级" FontSize="10" Foreground="{StaticResource TextMuted}"/>
-                                            <TextBox x:Name="QuickOrderRankBox" Text="0" Style="{StaticResource DarkInput}" Padding="6,2" FontSize="12"/>
+                                            <TextBox x:Name="QuickOrderRankBox" Height="36" Text="0" Style="{StaticResource DarkInput}" Padding="6,2" FontSize="12"/>
                                         </StackPanel>
                                     </Grid>
-                                    <Button x:Name="BtnQuickPostSubmit" Content="🚀 立即发布挂单" Style="{StaticResource PrimaryBtn}" HorizontalContentAlignment="Center" Click="QuickPostSubmit_Click"/>
+                                    <Button x:Name="BtnQuickPostSubmit" Height="36" Margin="0,3,0,2" Content="🚀 立即发布挂单" Style="{StaticResource PrimaryBtn}" HorizontalContentAlignment="Center" Click="QuickPostSubmit_Click"/>
                                     <TextBlock x:Name="QuickPostFeedbackText" Text="" FontSize="11" Foreground="{StaticResource TextSecondary}" TextWrapping="Wrap" Margin="0,4,0,0" Visibility="Collapsed"/>
                                 </StackPanel>
                             </Border>
