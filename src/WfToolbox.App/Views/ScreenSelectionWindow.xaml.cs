@@ -21,11 +21,12 @@ public partial class ScreenSelectionWindow : Window
     [DllImport("user32.dll")]
     private static extern bool SetWindowPos(IntPtr hwnd, IntPtr after, int x, int y, int width, int height, uint flags);
 
-    internal static Bitmap? SelectFrozen(bool rivenMode, out Rectangle rect)
+    internal static Bitmap? SelectFrozen(bool rivenMode, out Rectangle rect, string? hint = null)
     {
         var desktop = System.Windows.Forms.SystemInformation.VirtualScreen;
         using var frame = LocalOcrService.CaptureScreenRegion(desktop);
         var window = new ScreenSelectionWindow(rivenMode, desktop, frame);
+        if (hint != null) window.HintText.Text = hint;
         window.ShowDialog();
         rect = Rectangle.Intersect(desktop, window.SelectedScreenRect);
         window.Background = null;

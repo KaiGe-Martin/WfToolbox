@@ -12,7 +12,7 @@
         <Border x:Name="Hint" Canvas.Left="24" Canvas.Top="24" Background="#DD111827" BorderBrush="#38BDF8"
                 BorderThickness="1" CornerRadius="8" Padding="14,8" IsHitTestVisible="False">
             <TextBlock x:Name="HintText" Text="按住鼠标左键框选物品名称或整张紫卡（按 ESC 取消）"
-                       Foreground="#F8FAFC" FontSize="13.5" FontWeight="SemiBold"/>
+                       Foreground="#F8FAFC" FontSize="14" FontWeight="SemiBold"/>
         </Border>
         <Rectangle x:Name="SelectBox" Stroke="#38BDF8" StrokeThickness="2"
                    Fill="#2238BDF8" Visibility="Collapsed" IsHitTestVisible="False"/>

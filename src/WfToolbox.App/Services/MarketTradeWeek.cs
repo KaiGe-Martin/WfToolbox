@@ -6,8 +6,8 @@ public sealed record TradeDay(DateTime Date, int Volume, double Price);
 
 public static class MarketTradeWeek
 {
-    // 使用最近七个已结束的 UTC 日期，和 Market 的 90days 日线时间戳对齐。
-    public static List<TradeDay> Parse(string json, DateTime utcToday, MarketSellOrder? offer)
+    // 使用最近指定数量的已结束的 UTC 日期，和 Market 的 90days 日线时间戳对齐。
+    public static List<TradeDay> Parse(string json, DateTime utcToday, MarketSellOrder? offer, int dayCount = 7)
     {
         using var doc = JsonDocument.Parse(json);
         var rows = doc.RootElement.GetProperty("payload").GetProperty("statistics_closed").GetProperty("90days");
@@ -15,7 +15,7 @@ public static class MarketTradeWeek
         foreach (var row in rows.EnumerateArray())
         {
             var date = row.GetProperty("datetime").GetDateTimeOffset().UtcDateTime.Date;
-            if (date < utcToday.Date.AddDays(-7) || date >= utcToday.Date) continue;
+            if (date < utcToday.Date.AddDays(-dayCount) || date >= utcToday.Date) continue;
             int? Number(string key) => row.TryGetProperty(key, out var n) && n.TryGetInt32(out int value) ? value : null;
             var subtype = row.TryGetProperty("subtype", out var type) ? type.GetString() : null;
             if ((subtype ?? "regular") != (offer?.Subtype ?? "regular") ||

@@ -118,7 +118,7 @@ public partial class MarketOrdersView
         {
             case "edit":
                 var item = bySlug.Values.FirstOrDefault(i => i.Id == order.ItemId);
-                var dialog = new EditOrderWindow(order, item, row.Name, row.Visual, AccountName)
+                var dialog = new EditOrderWindow(order, item, row.Name, row.Visual, AccountName, _market)
                     { Owner = Window.GetWindow(this) };
                 if (await dialog.ShowSecondary() && synchronized && _ownRows.Contains(row))
                     await RunAsync(() => WriteAsync(() => account.EditOrderAsync(order.Id,

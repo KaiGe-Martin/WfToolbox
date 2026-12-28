@@ -10,6 +10,8 @@ public class MarketItemEntry
     public string NameEn { get; set; } = "";
     public string NameZh { get; set; } = "";
     public int Ducats { get; set; }
+    // 同一件可能在不同遗物中占用不同稀有度槽，不能从杜卡德反推。
+    public List<string> RelicGrades { get; } = [];
     public bool Vaulted { get; set; }
     public List<string> Tags { get; set; } = new();
     public int? MaxRank { get; set; }
@@ -98,6 +100,9 @@ public class MarketService
     public IReadOnlyList<MarketItemEntry> Items => _items;
     public IReadOnlyList<RelicInfoEntry> Relics => _relics;
 
+    internal IReadOnlyList<string> GradesFor(string? slug) =>
+        !string.IsNullOrEmpty(slug) && _bySlug.TryGetValue(slug, out var item) ? item.RelicGrades : [];
+
     public MarketService()
     {
         LoadItems();
@@ -108,6 +113,12 @@ public class MarketService
             {
                 if (ResolvePartItem(reward.PartEn) is { Slug.Length: > 0 } part)
                 {
+                    var grade = reward.Rarity[..1];
+                    if (!part.RelicGrades.Contains(grade))
+                    {
+                        part.RelicGrades.Add(grade);
+                        part.RelicGrades.Sort((a, b) => "金银铜".IndexOf(a) - "金银铜".IndexOf(b));
+                    }
                     _partVaultedByRelics[part.Slug] = relic.Vaulted && _partVaultedByRelics.GetValueOrDefault(part.Slug, true);
                     if (!_relicsByPart.TryGetValue(part.Slug, out var sources)) _relicsByPart[part.Slug] = sources = [];
                     if (!sources.Contains(relic)) sources.Add(relic);

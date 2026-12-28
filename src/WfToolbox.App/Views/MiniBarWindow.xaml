@@ -39,19 +39,19 @@
                                       StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
                                       Data="M2,14 L18,14 M5,11 A5,5 0 0 1 15,11 M10,2 L10,4 M2,6 L4,7 M18,6 L16,7"/>
                                 <StackPanel Grid.Column="1" Margin="3,0,0,0">
-                                    <TextBlock Text="{Binding Zone}" FontSize="10.5" FontWeight="SemiBold" TextAlignment="Center"/>
+                                    <TextBlock Text="{Binding Zone}" FontSize="11" FontWeight="SemiBold" TextAlignment="Center"/>
                                     <Grid x:Name="CycleViewport" ClipToBounds="True">
                                         <Grid x:Name="CycleTrack">
                                             <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
-                                                <TextBlock Text="{Binding StateName}" Foreground="#DFE5EC" FontSize="10.5" VerticalAlignment="Center"/>
+                                                <TextBlock Text="{Binding StateName}" Foreground="#DFE5EC" FontSize="11" VerticalAlignment="Center"/>
                                                 <TextBlock Text="{Binding Countdown}" FontFamily="Consolas" FontSize="12" FontWeight="Bold" VerticalAlignment="Center" Margin="5,0,0,0"/>
                                             </StackPanel>
                                             <StackPanel x:Name="NextMood" Orientation="Horizontal" HorizontalAlignment="Center" Visibility="Collapsed">
                                                 <StackPanel.RenderTransform>
                                                     <TranslateTransform Y="{x:Static views:MiniBarWindow.DuviriMoodRowHeight}"/>
                                                 </StackPanel.RenderTransform>
-                                                <TextBlock Text="NEXT" FontSize="10.5" FontWeight="SemiBold" VerticalAlignment="Center"/>
-                                                <TextBlock Text="{Binding NextStateName}" Foreground="#DFE5EC" FontSize="10.5" VerticalAlignment="Center" Margin="6,0,0,0"/>
+                                                <TextBlock Text="NEXT" FontSize="11" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                                <TextBlock Text="{Binding NextStateName}" Foreground="#DFE5EC" FontSize="11" VerticalAlignment="Center" Margin="6,0,0,0"/>
                                             </StackPanel>
                                         </Grid>
                                     </Grid>

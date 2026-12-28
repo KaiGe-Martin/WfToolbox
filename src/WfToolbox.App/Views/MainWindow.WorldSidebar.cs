@@ -35,7 +35,7 @@ public partial class MainWindow
         WorldSidebarRow TaskRow(TaskLine task, string? statusSuffix = null)
         {
             WatchBoundary(task.End);
-            var parts = task.Rewards.Prepend(task.Detail).Where(text => text.Length > 0);
+            var parts = world.ShowTaskRewards(task, journal, player).Prepend(task.Detail).Where(text => text.Length > 0);
             if (!string.IsNullOrEmpty(statusSuffix)) parts = parts.Append(statusSuffix);
             string detail = string.Join(" · ", parts);
             return new(world.ShowTaskTitle(task, journal, player), detail, task.End == DateTime.MaxValue ? null : task);

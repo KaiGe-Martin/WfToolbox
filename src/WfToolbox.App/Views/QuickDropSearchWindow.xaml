@@ -16,22 +16,22 @@
             <!-- 顶部输入栏 -->
             <DockPanel>
                 <Border Background="Transparent" Cursor="SizeAll" MouseLeftButtonDown="DragHandle_MouseLeftButtonDown" Padding="0,0,10,0">
-                    <TextBlock Text="📖" FontSize="18" VerticalAlignment="Center"/>
+                    <TextBlock Text="📖" FontSize="{DynamicResource FontSizePageTitle}" VerticalAlignment="Center"/>
                 </Border>
                 <Button DockPanel.Dock="Right" Content="🌐 灰机 Wiki (Ctrl+W)" Style="{StaticResource PillBtn}"
                         Margin="8,0,0,0" Click="WikiBtn_Click"/>
-                <TextBox x:Name="QueryBox" Style="{StaticResource DarkInput}" FontSize="15" Padding="10,7"
+                <TextBox x:Name="QueryBox" Style="{StaticResource DarkInput}" FontSize="{DynamicResource FontSizeCardTitle}" Padding="10,7"
                          TextChanged="QueryBox_TextChanged"/>
             </DockPanel>
 
             <Border Background="Transparent" Cursor="SizeAll" MouseLeftButtonDown="DragHandle_MouseLeftButtonDown" Padding="30,6,0,0">
                 <TextBlock Text="输入物品名查出处 · ↑↓ 选择候选 · 点击波浪线词条继续查 · 拖动此处移动 · Esc 关闭"
-                           FontSize="11.5" Foreground="#94A3B8"/>
+                           FontSize="{DynamicResource FontSizeMeta}" Foreground="#94A3B8"/>
             </Border>
 
             <!-- 联想候选列表 -->
             <ListBox x:Name="CandidatesList" MaxHeight="145" Margin="0,8,0,0" Visibility="Collapsed"
-                     FontSize="12.5" DisplayMemberPath="DisplayTitle"
+                     FontSize="{DynamicResource FontSizeMeta}" DisplayMemberPath="DisplayTitle"
                      SelectionChanged="CandidatesList_SelectionChanged"
                      PreviewMouseLeftButtonUp="CandidatesList_MouseLeftButtonUp"/>
 

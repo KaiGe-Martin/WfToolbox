@@ -33,11 +33,12 @@ public class ModalComponentVm : INotifyPropertyChanged
     }
 
     public Visibility SetTagVisibility => IsSetRow ? Visibility.Visible : Visibility.Collapsed;
-    public string OwnedStatusText => IsSetRow
+    public string? ComponentStock { get; init; }
+    public string OwnedStatusText => ComponentStock ?? (IsSetRow
         ? (OwnedCount > 0 ? $"可凑整套 ×{OwnedCount}" : "整套交易")
         : (RequiredCount > 0
             ? $"{FormatCompactCount(OwnedCount)} / {RequiredCount} 已拥有{(IsComplete ? " ✔" : "")}"
-            : $"已拥有 ×{FormatCompactCount(OwnedCount)}");
+            : $"已拥有 ×{FormatCompactCount(OwnedCount)}"));
 
     public Brush OwnedStatusBrush => (IsComplete || (IsSetRow && OwnedCount > 0))
         ? ModalBrushes.GreenText
@@ -61,6 +62,7 @@ public class ModalDropRowVm : INotifyPropertyChanged
         set { _sourceIcon = value; PropertyChanged?.Invoke(this, new(nameof(SourceIcon))); }
     }
     public string PlaceTitleZh { get; init; } = "";
+    public IReadOnlyList<string> Grades { get; init; } = [];
     public string ChanceText { get; init; } = "";
     private List<RelicNodeRow>? _nodes;
     public List<RelicNodeRow>? Nodes
@@ -225,6 +227,7 @@ public partial class ItemDetailsWindow : Window
                 TitleEn = s.PartNameEn,
                 IsResource = s.IsResource,
                 OwnedCount = s.OwnedTotalForCraft,
+                ComponentStock = s.ComponentStock,
                 RequiredCount = s.RequiredCount,
                 Ducats = s.Ducats
             };
@@ -262,6 +265,11 @@ public partial class ItemDetailsWindow : Window
         _wikiKeyword = titleZh;
         HeaderTitleText.Text = titleZh;
         HeaderCategoryBadge.Text = categoryLabel;
+        HeaderGrades.ItemsSource = _market.GradesFor(slug);
+        ComponentHeader.Visibility = Visibility.Collapsed;
+        ComponentActions.Children.Remove(BtnModalTrade);
+        BtnModalTrade.Margin = new Thickness(0, 0, 8, 0);
+        HeaderActions.Children.Insert(0, BtnModalTrade);
         HeaderSubtitleText.Text = $"{titleEn}  ·  当前持有 ×{ownedCount}";
 
         bool mastered = _market != null && titleEn.Contains("Prime", StringComparison.OrdinalIgnoreCase);
@@ -408,6 +416,7 @@ public partial class ItemDetailsWindow : Window
                 var row = new ModalDropRowVm
                 {
                     PlaceTitleZh = $"{x.Relic.FullNameZh} 遗物 ({x.Relic.FullNameEn})",
+                    Grades = [x.Hit.Rarity[..1]],
                     ChanceText = chance,
                     RelicEraEn = x.Relic.EraEn,
                     RelicCode = x.Relic.Code,

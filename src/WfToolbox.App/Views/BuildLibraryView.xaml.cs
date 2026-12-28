@@ -113,31 +113,17 @@ public partial class BuildLibraryView : System.Windows.Controls.UserControl
 
     private void RefreshRecommendedBuilds()
     {
-        static System.Windows.Media.SolidColorBrush Brush(byte a, byte r, byte g, byte b)
-        {
-            var br = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromArgb(a, r, g, b));
-            br.Freeze();
-            return br;
-        }
-
-        var ownedBg = Brush(46, 22, 66, 54);
-        var ownedBd = Brush(140, 52, 211, 153);
-        var ownedTop = Brush(230, 52, 211, 153);
-        var ownedFg = Brush(255, 226, 248, 238);
-
-        var missBg = Brush(54, 78, 28, 38);
-        var missBd = Brush(155, 251, 113, 133);
-        var missTop = Brush(230, 251, 113, 133);
-        var missFg = Brush(255, 254, 215, 220);
-
-        var slotBg = Brush(255, 21, 31, 46);
-        var slotBd = Brush(255, 44, 62, 88);
-        var slotTop = Brush(220, 229, 184, 92);
-        var slotFg = Brush(255, 238, 243, 248);
-
-        var extraBg = Brush(40, 192, 132, 252);
-        var extraBd = Brush(120, 192, 132, 252);
-        var extraFg = Brush(255, 233, 213, 255);
+        System.Windows.Media.Brush ThemeBrush(string key) => (System.Windows.Media.Brush)FindResource(key);
+        var ownedBg = ThemeBrush("AccentGreenSoft");
+        var ownedBd = ThemeBrush("AccentGreen");
+        var missBg = ThemeBrush("AccentRedSoft");
+        var missBd = ThemeBrush("AccentRed");
+        var slotBg = ThemeBrush("BgSubtle");
+        var slotBd = ThemeBrush("BorderStrong");
+        var slotTop = ThemeBrush("AccentGold");
+        var slotFg = ThemeBrush("TextPrimary");
+        var extraBg = ThemeBrush("AccentPurpleSoft");
+        var extraBd = ThemeBrush("AccentPurple");
 
         bool hasStock = _inventory?.HasUpgradeInventory == true && _stockByName != null;
         var ownedSlugs = hasStock
@@ -148,14 +134,14 @@ public partial class BuildLibraryView : System.Windows.Controls.UserControl
         {
             if (ownedSlugs == null)
                 return isArcane || prefixOverride.Length > 0
-                    ? new RecModSlotVm(modName, prefixOverride.Length > 0 ? prefixOverride : "◈", "", extraBg, extraBd, slotTop, extraFg, extraFg)
+                    ? new RecModSlotVm(modName, prefixOverride.Length > 0 ? prefixOverride : "◈", "", extraBg, extraBd, slotTop, slotFg, slotFg)
                     : new RecModSlotVm(modName, "", "", slotBg, slotBd, slotTop, slotFg, slotFg);
 
             var key = BuildModCatalog.Key(modName);
             bool owned = _stockByName![(key, isArcane)].Any(item => ownedSlugs.Contains(item.Slug));
             return owned
-                ? new RecModSlotVm(modName, prefixOverride.Length > 0 ? prefixOverride : "✓", "✓ 已拥有", ownedBg, ownedBd, ownedTop, ownedFg, ownedTop)
-                : new RecModSlotVm(modName, prefixOverride.Length > 0 ? prefixOverride : "✕", "✕ 缺失", missBg, missBd, missTop, missFg, missTop);
+                ? new RecModSlotVm(modName, prefixOverride.Length > 0 ? prefixOverride : "✓", "✓ 已拥有", ownedBg, ownedBd, ownedBd, slotFg, ownedBd)
+                : new RecModSlotVm(modName, prefixOverride.Length > 0 ? prefixOverride : "✕", "✕ 缺失", missBg, missBd, missBd, slotFg, missBd);
         }
 
         var filtered = _activeRecStage == "全部"
@@ -167,9 +153,9 @@ public partial class BuildLibraryView : System.Windows.Controls.UserControl
         {
             var (stBg, stBd, stFg) = t.Stage switch
             {
-                "萌新开荒" => (Brush(44, 52, 211, 153), Brush(130, 52, 211, 153), Brush(255, 110, 231, 183)),
-                "剧情神兵" => (Brush(44, 229, 184, 92), Brush(140, 229, 184, 92), Brush(255, 244, 207, 118)),
-                _ => (Brush(44, 192, 132, 252), Brush(130, 192, 132, 252), Brush(255, 216, 180, 254))
+                "萌新开荒" => (ownedBg, ownedBd, ownedBd),
+                "剧情神兵" => (ThemeBrush("AccentGoldSoft"), slotTop, slotTop),
+                _ => (extraBg, extraBd, extraBd)
             };
 
             var extras = new List<RecModSlotVm>();

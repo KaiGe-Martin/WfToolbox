@@ -229,7 +229,6 @@ public class CoreVerificationTests
     public void MixedContextAndCustomHud_DoNotConfirmWarframeWithoutLocalActor()
     {
         var settings = AppSettings.CreateDefault();
-        settings.AutoSwitchByWarframe = false;
         var catalog = new WarframeCatalog();
         using var watcher = new EeLogWatcherService("nonexistent.log");
         var detector = new WarframeDetector(settings, catalog, watcher, new LocalOcrService());
@@ -259,7 +258,6 @@ public class CoreVerificationTests
     public void OwnedWarframeFamilyIgnoresPrimeResourcesAndConflictingHud()
     {
         var settings = AppSettings.CreateDefault();
-        settings.AutoSwitchByWarframe = false;
         using var watcher = new EeLogWatcherService("nonexistent.log");
         var detector = new WarframeDetector(settings, new WarframeCatalog(), watcher, new LocalOcrService());
         watcher.ProcessLine("Sys [Info]: Logged in Local");
@@ -277,10 +275,9 @@ public class CoreVerificationTests
     }
 
     [Fact]
-    public void WarframeFamilyNormalizesVersionsForDisplayAndExistingMacroBindings()
+    public void WarframeFamilyNormalizesVersionsForDisplay()
     {
         var settings = AppSettings.CreateDefault();
-        settings.AutoSwitchByWarframe = false;
         var catalog = new WarframeCatalog();
         using var watcher = new EeLogWatcherService("nonexistent.log", catalog);
         var detector = new WarframeDetector(settings, catalog, watcher, new LocalOcrService());

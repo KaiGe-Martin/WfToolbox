@@ -103,6 +103,18 @@ public partial class MarketOrdersView : System.Windows.Controls.UserControl
         empty.Visibility = list.Visibility == Visibility.Visible ? Visibility.Collapsed : Visibility.Visible;
     }
 
+    private void Offers_Click(object sender, System.Windows.Input.MouseButtonEventArgs e)
+    {
+        if (sender is not System.Windows.Controls.ListBox list ||
+            e.OriginalSource is not DependencyObject source ||
+            ItemsControl.ContainerFromElement(list, source) is not ListBoxItem { DataContext: Offer offer })
+            return;
+        if (offer.Order.Platinum <= 0) return;
+        long amount = Math.Clamp((long)offer.Order.Platinum * _batchSize, 1, 900000);
+        Price.Text = amount.ToString();
+        Price.CaretIndex = Price.Text.Length;
+    }
+
     private async void Offers_DoubleClick(object sender, System.Windows.Input.MouseButtonEventArgs e)
     {
         if (sender is System.Windows.Controls.ListBox { SelectedItem: Offer offer } list &&
@@ -245,7 +257,12 @@ public partial class MarketOrdersView : System.Windows.Controls.UserControl
         UpdateControls();
         DisplayOffers(null);
         OfferTitle.Text = $"{item.NameZh} · 正在查询在线报价…";
-        await History.LoadQuoteAsync(_market, item, rank, DisplayOffers, spec, capturedQuote);
+        await History.LoadQuoteAsync(_market, item, rank, result =>
+        {
+            DisplayOffers(result);
+            OfferTitle.Text = $"{item.NameZh}  ·  " + (result == null ? "查价失败，请重新查询" :
+                capturedQuote != null ? "框选报价" : $"{DateTime.Now:HH:mm:ss} 更新");
+        }, spec, capturedQuote);
     }
 
     private OrderItem? Chosen => selectedItem == null ? null : bySlug.GetValueOrDefault(selectedItem.Slug);
@@ -350,6 +367,7 @@ public partial class MarketOrdersView : System.Windows.Controls.UserControl
             visual.IconSource = _visuals?.GetImmediateOrCachedImage(item?.Slug, english, icon => visual.IconSource = icon);
             return new Row(o, local?.NameZh ?? english, english, $"×{o.Quantity}", specText, visual);
         }).ToList();
+        _ordersReadUtc = DateTime.UtcNow;
         synchronized = true;
         ShowOwnOrders();
         StatusMessage = $"已刷新，共 {orders.Count} 笔挂单。";

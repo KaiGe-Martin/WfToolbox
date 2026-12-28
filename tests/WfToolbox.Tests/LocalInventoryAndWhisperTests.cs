@@ -99,7 +99,7 @@ public class LocalInventoryAndWhisperTests
         Assert.False(def.AutoInventorySyncEnabled);
         Assert.Equal(30, def.AutoInventorySyncMinutes);
         Assert.True(def.EnableWhisperAlert);
-        Assert.True(def.WhisperAlertOnlyInBackground);
+        Assert.Null(def.WhisperChatRegion);
 
         Assert.True(HotkeyHelper.TryParse(def.WikiHotkey, out uint mods, out uint vk, out string norm));
         Assert.Equal(HotkeyHelper.MOD_CONTROL | HotkeyHelper.MOD_ALT, mods);
@@ -301,9 +301,12 @@ public class LocalInventoryAndWhisperTests
             // 验证 Braton Prime 已凑齐整套，Ash Prime 差 1 件且开核桃提示命中 Ash Prime Systems
             var bratonSet = Assert.Single(svc.PrimeSets, s => s.EquipmentEn == "Braton Prime");
             var rewards = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "Braton Prime Blueprint", "Atlas Prime Systems" };
-            Assert.Same(bratonSet, Assert.Single(svc.GetGuideSets(false, false, rewards)));
-            Assert.Empty(svc.GetGuideSets(true, false, rewards));
-            Assert.Equal("Atlas Prime", Assert.Single(svc.GetGuideSets(true, true, rewards)).EquipmentEn);
+            Assert.Same(bratonSet, Assert.Single(svc.GetGuideSets("武器", false, rewards)));
+            Assert.Empty(svc.GetGuideSets("战甲", false, rewards));
+            Assert.Equal("Atlas Prime", Assert.Single(svc.GetGuideSets("战甲", true, rewards)).EquipmentEn);
+            rewards.Add("Nautilus Prime Blueprint");
+            Assert.Equal("Nautilus Prime", Assert.Single(svc.GetGuideSets("其他", true, rewards)).EquipmentEn);
+            Assert.DoesNotContain(svc.GetGuideSets("武器", true, rewards), set => set.EquipmentEn == "Nautilus Prime");
             Assert.Equal(1, bratonSet.TradableSetCount);
             Assert.Equal(0, bratonSet.MissingForTradableSet);
 

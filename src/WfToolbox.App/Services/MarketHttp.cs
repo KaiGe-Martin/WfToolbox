@@ -6,9 +6,11 @@ namespace WfToolbox.App.Services;
 
 public enum MarketRequestPriority
 {
-    High = 0,       // 游戏内即时浮窗：框选查价、开核桃 4 选 1、快捷查价
-    Normal = 1,     // 界面主动点击查价、挂单操作、紫卡拍卖
-    Background = 2  // 后台批量刷价：我的库存、精通白金快照、行情盯盘
+    Relic,       // 四选一
+    Interactive, // 市场实时盘口
+    High,        // 框选与快捷查价
+    Normal,
+    Background
 }
 
 internal static class MarketHttp
@@ -51,7 +53,7 @@ internal static class MarketHttp
     }
 
     // 遵循 warframe.market 官方 3 req/s 限流：
-    // 1. 三级优先级调度（High > Normal > Background），浮窗查价自动抢占并让后台批量刷价让路；
+    // 1. 按开遗物、手动查价、框选、普通、后台排序，浮窗查价自动抢占并让后台批量刷价让路；
     // 2. 自适应令牌桶（初始突发 3 个令牌，每 340ms 补充 1 个 ≈ 2.94 req/s），首屏前 3 张卡秒发；
     // 3. 若触发 429/509，遵循 Retry-After 暂停并切入保守模式（突发降为 1）持续 2 分钟。
     private sealed class PacedHandler : DelegatingHandler
@@ -67,7 +69,7 @@ internal static class MarketHttp
         }
 
         private readonly object _sync = new();
-        private readonly Queue<Waiter>[] _queues = [new(), new(), new()];
+        private readonly Queue<Waiter>[] _queues = Enum.GetValues<MarketRequestPriority>().Select(_ => new Queue<Waiter>()).ToArray();
         private readonly SemaphoreSlim _signal = new(0);
         private double _tokens = 3.0;
         private long _lastRefill = Environment.TickCount64;
@@ -95,6 +97,7 @@ internal static class MarketHttp
         {
             var priority = request.Options.TryGetValue(PriorityOption, out var p) ? p : MarketRequestPriority.Normal;
             var waiter = new Waiter(priority);
+            bool queued = false;
             using var reg = token.Register(() =>
             {
                 bool wasHigh = false;
@@ -103,7 +106,7 @@ internal static class MarketHttp
                     if (!waiter.Canceled)
                     {
                         waiter.Canceled = true;
-                        if (priority == MarketRequestPriority.High) wasHigh = true;
+                        if (queued && priority <= MarketRequestPriority.High) wasHigh = true;
                     }
                 }
                 if (wasHigh) Interlocked.Decrement(ref _highQueued);
@@ -114,7 +117,8 @@ internal static class MarketHttp
             {
                 if (token.IsCancellationRequested) throw new OperationCanceledException(token);
                 _queues[(int)priority].Enqueue(waiter);
-                if (priority == MarketRequestPriority.High)
+                queued = true;
+                if (priority <= MarketRequestPriority.High)
                 {
                     Interlocked.Increment(ref _highQueued);
                     Volatile.Write(ref _lastHighActivityTick, Environment.TickCount64);
@@ -136,7 +140,7 @@ internal static class MarketHttp
                 return paused;
             }
 
-            if (priority == MarketRequestPriority.High)
+            if (priority <= MarketRequestPriority.High)
             {
                 Interlocked.Increment(ref _highInFlight);
                 Volatile.Write(ref _lastHighActivityTick, Environment.TickCount64);
@@ -157,7 +161,7 @@ internal static class MarketHttp
             }
             finally
             {
-                if (priority == MarketRequestPriority.High)
+                if (priority <= MarketRequestPriority.High)
                 {
                     Volatile.Write(ref _lastHighActivityTick, Environment.TickCount64);
                     Interlocked.Decrement(ref _highInFlight);
@@ -177,7 +181,7 @@ internal static class MarketHttp
                 lock (_sync)
                 {
                     PruneCanceledLocked();
-                    if (_queues[0].Count == 0 && _queues[1].Count == 0 && _queues[2].Count == 0)
+                    if (_queues.All(q => q.Count == 0))
                     {
                         _pumpRunning = false;
                         return;
@@ -192,21 +196,15 @@ internal static class MarketHttp
                         _lastRefill = now;
                     }
 
-                    int chosenQueue = -1;
-                    if (_queues[0].Count > 0) chosenQueue = 0;
-                    else if (_queues[1].Count > 0) chosenQueue = 1;
-                    else if (_queues[2].Count > 0)
+                    int chosenQueue = Array.FindIndex(_queues, q => q.Count > 0);
+                    if (chosenQueue == (int)MarketRequestPriority.Background)
                     {
-                        if (Volatile.Read(ref _highInFlight) > 0)
+                        var lastHigh = Volatile.Read(ref _lastHighActivityTick);
+                        var grace = lastHigh > 0 ? HighGraceMs - (now - lastHigh) : 0;
+                        if (Volatile.Read(ref _highInFlight) > 0 || grace > 0)
                         {
+                            chosenQueue = -1;
                             waitMs = 150;
-                        }
-                        else
-                        {
-                            long lastHigh = Volatile.Read(ref _lastHighActivityTick);
-                            long graceLeft = lastHigh > 0 ? HighGraceMs - (now - lastHigh) : 0;
-                            if (graceLeft > 0) waitMs = (int)Math.Min(graceLeft, 250);
-                            else chosenQueue = 2;
                         }
                     }
 
@@ -246,7 +244,7 @@ internal static class MarketHttp
 
         private void PruneCanceledLocked()
         {
-            for (int i = 0; i < 3; i++)
+            for (int i = 0; i < _queues.Length; i++)
                 while (_queues[i].Count > 0 && _queues[i].Peek().Canceled)
                     _queues[i].Dequeue();
         }
@@ -258,7 +256,7 @@ internal static class MarketHttp
                 var w = _queues[q].Dequeue();
                 if (w.Canceled) continue;
                 w.Canceled = true; // 标记已出队，避免取消回调重复递减 _highQueued
-                if (q == 0) Interlocked.Decrement(ref _highQueued);
+                if (q <= (int)MarketRequestPriority.High) Interlocked.Decrement(ref _highQueued);
                 return w;
             }
             return null;

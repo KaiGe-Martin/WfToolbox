@@ -52,9 +52,15 @@ public partial class MainWindow
     private void UpdateTrader()
     {
         var trader = _worldState.Trader;
-        TraderTitle.Text = trader == null ? "虚空商人" : $"虚空商人　·　{trader.Relay}";
+        TraderTitle.Text = trader == null ? "虚空商人" : $"虚空商人 · {trader.Relay}";
         TraderClock.Text = trader?.Countdown(DateTime.UtcNow) ??
             (_worldState.LastUpdated == default ? "等待世界状态更新" : "暂无到访时间");
+        if (BottomTraderText != null)
+        {
+            BottomTraderText.Text = trader == null
+                ? "虚空商人：待更新"
+                : $"虚空商人 · {trader.Countdown(DateTime.UtcNow)}";
+        }
     }
 
     private void OpenHome_Click(object sender, RoutedEventArgs e) => SwitchToTab(12);
@@ -174,7 +180,7 @@ public partial class MainWindow
         bool home = Page12.Visibility == Visibility.Visible;
         bool exchanges = Page14.Visibility == Visibility.Visible;
         if (!home && !exchanges && Page11.Visibility != Visibility.Visible) return;
-        var page = home ? Page12 : exchanges ? Page14 : Page11;
+        FrameworkElement page = home ? Page12 : exchanges ? Page14 : Page11;
         // 首次显示时由 SizeChanged 按实际宽度生成卡片，避免先排成一列再整体重建。
         if (page.ActualWidth <= 0) return;
         // Reserve the scrollbar width so changes in card height cannot cause the columns to alternate.
@@ -224,6 +230,7 @@ public partial class MainWindow
         static bool IsNatahgasa(TaskLine task) => task.Key.EndsWith("/natahgasa/reminder", StringComparison.Ordinal);
         var list = home ? HomeTasks : exchanges ? ExchangeTasks : RecommendedTasks;
         double tileWidth = Math.Max(1,Math.Floor(width/columns)-7);
+        bool pendingOnly = home && _tasksPendingOnly;
         List<TaskSection> sections;
         if (exchanges)
         {
@@ -231,7 +238,7 @@ public partial class MainWindow
             _exchangeResetAt = currentWeek.Rows[0].End;
             sections = [currentWeek];
         }
-        else if (home)
+        else if (pendingOnly)
         {
             sections = BuildHomeSections(_worldState, _settings, now,
                 task => Status(task).Done, kahl?.Mission, OrderManager.GetWatchSnapshot);
@@ -240,15 +247,32 @@ public partial class MainWindow
                 .Append(_worldState.Trader?.End ?? DateTime.MaxValue).Where(end => end > now).DefaultIfEmpty(DateTime.MaxValue).Min();
         }
         else
+        {
             sections = CombineRecommendedTasks(now, _worldState.Recommended, _worldState.Weekly, kahl?.Mission);
+            if (_worldState.Trader is { } trader && trader.End > now && sections.All(s => s.Name != WorldStateService.AlertsAndEventsSection))
+                sections.Insert(0, new(WorldStateService.AlertsAndEventsSection, []));
+            if (_settings.MarketWatches.Count > 0)
+                sections.Add(new("交易市场 · 我的关注", BuildWatchRows(_settings, OrderManager.GetWatchSnapshot)));
+            if (WorldStateService.HasFissureWatchSelection(_settings.FissureWatch))
+            {
+                var fissures = _worldState.Fissures.Where(f => f.IsWatchedHighlight && f.ExpiryUtc > now)
+                    .Select(f => new TaskLine(f.MissionTypeZh, $"{f.TierZh} · {f.ModeTag}　{f.Location}",
+                        Mode: "fissure", End: f.ExpiryUtc)).ToList();
+                if (fissures.Count > 0) sections.Add(new("关注的裂隙", fissures));
+            }
+            _homeWatchRows = sections.FirstOrDefault(s => s.Name == "交易市场 · 我的关注")?.Rows ?? [];
+            _homeTasksRefreshAt = sections.SelectMany(section => section.Rows).Select(task => task.End)
+                .Append(_worldState.Trader?.End ?? DateTime.MaxValue).Where(end => end > now).DefaultIfEmpty(DateTime.MaxValue).Min();
+        }
 
-        if (sections.Count == 0) sections = [new("世界任务", [new(home ? "当前暂无待办任务" : "等待刷新任务数据")])];
+        if (sections.Count == 0) sections = [new("世界任务", [new(pendingOnly ? "当前暂无待办任务" : "等待刷新任务数据")])];
+        if (!exchanges) sections = FilterTaskSections(sections);
         var cards = sections.Select(section =>
         {
             bool alertsAndEvents = section.Name == WorldStateService.AlertsAndEventsSection;
             var rows = alertsAndEvents
                 ? section.Rows.Where(task => task.Start <= now && task.End > now).ToList()
-                : home || exchanges ? section.Rows : section.Rows.Where(task => task.MatchesWatch(_settings)).ToList();
+                : pendingOnly || exchanges ? section.Rows : section.Rows.Where(task => task.MatchesWatch(_settings)).ToList();
             var period = rows.FirstOrDefault();
             var sectionClock = !alertsAndEvents && period != null && period.Mode is not ("arbitration" or "fissure") &&
                 period.End != default && period.End != DateTime.MaxValue && rows.All(r => r.End == period.End) ? period : null;
@@ -263,7 +287,7 @@ public partial class MainWindow
             bool allDone = rowCount > 0 && done == rowCount;
             var calendarTasks = states.Where(row => row.Task.Mode == "calendar" && row.Task.Rewards.Length == 0).ToList();
             bool completionDone = period?.Mode == "calendar" ? calendarTasks.Count > 0 && calendarTasks.All(row => row.Status.Done) : allDone;
-            string completion = home ? "" : period?.Mode switch
+            string completion = pendingOnly ? "" : period?.Mode switch
             {
                 "icebind" when allDone => "已完成",
                 "calendar" when calendarTasks.Count > 0 => $"已完成 {calendarTasks.Count(row => row.Status.Done)}/{calendarTasks.Count}",
@@ -271,7 +295,7 @@ public partial class MainWindow
                 _ => ""
             };
             TaskSectionExpansion? expansion = null;
-            if (!home)
+            if (!pendingOnly)
             {
                 var key = (list, section.Name, player);
                 if (!_taskSectionExpansion.TryGetValue(key, out expansion))
@@ -298,7 +322,7 @@ public partial class MainWindow
                 "无尽回廊" => "设置关注",
                 _ => ""
             };
-            return new { section.Name, Expansion=expansion, Collapsible=!home, IsExchangeSection=exchanges, Completion=completion, CompletionVisibility=Visible(completion.Length>0),
+            return new { section.Name, Expansion=expansion, Collapsible=!pendingOnly, IsExchangeSection=exchanges, Completion=completion, CompletionVisibility=Visible(completion.Length>0),
                 CompletionColor=FindResource(completionDone ? "AccentGreen" : "TextSecondary"),
                 SectionClock=sectionClock, Action=action, ActionVisibility=Visible(action.Length>0),
                 Trader=trader, ShardIcon=shardIcon, ShardLabel=shardLabel, ShardVisibility=Visible(shardIcon!=null),
@@ -324,13 +348,15 @@ public partial class MainWindow
                             Connector=Visible(index>0), Color=FindResource(state.Done ? "AccentGreen" : "TextSecondary"),
                             CanMark=player.Length>0 && (!state.Done || state.Manual) && stage.Start<=now };
                     }).ToArray();
-                    return new {Task=task, Steps=steps, StepsVisibility=Visible(steps!=null), TaskClock=showClock?task:null,Title=_worldState.ShowTaskTitle(task, _logWatcher.TaskJournal, player),task.Detail,task.Rewards, Tier=watched ? "★" : task.Tier, TierTip=watched ? "已关注" : null, task.Condition,
+                    return new {Task=task, Steps=steps, StepsVisibility=Visible(steps!=null), TaskClock=showClock?task:null,Title=_worldState.ShowTaskTitle(task, _logWatcher.TaskJournal, player),task.Detail,
+                        Rewards=_worldState.ShowTaskRewards(task, _logWatcher.TaskJournal, player), Tier=watched ? "★" : task.Tier, TierTip=watched ? "已关注" : null, task.Condition,
                         TileWidth=cardWidth, ContentWidth=Math.Max(1,cardWidth-26),
                         WideExchange=wide, PossibleRewards=wide ? WeeklyExchanges.NatahgasaRewards : null,
                         RewardColumns=Math.Max(1, Math.Min(5, (int)((cardWidth-24)/160))),
                         GradeVisibility=Visible(watched || task.Tier.Length>0),ConditionVisibility=Visible(task.Condition.Length>0),
-                        DetailVisibility=Visible(!arbitration && task.Detail.Length>0), Edge=exchange ? (completed ? "#32564E" : "#A27C45") : completed?"#3E8C70":watched?"#C7A052":"#364457",
-                        GradeColor=watched?"#80591D":task.Tier=="S"?"#8950B3":task.Tier=="A+"?"#26758B":"#386388",
+                        DetailVisibility=Visible(!arbitration && task.Detail.Length>0),
+                        Edge = FindResource(exchange ? (completed ? "AccentGreen" : "AccentGold") : completed ? "AccentGreen" : watched ? "AccentGold" : "BorderSubtle"),
+                        GradeColor=watched?"#9A6B1C":task.Tier=="S"?"#7C44A8":task.Tier=="A+"?"#1E6F88":"#2F5B84",
                         Accent=FindResource(completed?"AccentGreen":watched || task.Priority?"AccentGold":"TextPrimary"),
                         Status=market?"查看报价":status.Manual && !exchange ? "已完成" : status.Text,
                         StatusColor=FindResource(completed ? "AccentGreen" : exchange ? "AccentGold" : "TextPrimary"),
@@ -361,23 +387,33 @@ public partial class MainWindow
         bool invasion = button.Tag as string == "入侵";
         var choices = invasion ? _settings.InvasionRewards : _settings.ArbitrationMissions;
         string[] options = invasion ? WorldStateService.InvasionCategories : ["防御", "镜像防御", "生存", "拦截", "中断"];
+        var anchor = button.TranslatePoint(new System.Windows.Point(0, button.ActualHeight + 4), this);
         var menu = new System.Windows.Controls.ContextMenu
         {
-            PlacementTarget = button, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom,
-            VerticalOffset = 4, Style = (Style)FindResource("TaskWatchMenu")
+            PlacementTarget = this,
+            Placement = System.Windows.Controls.Primitives.PlacementMode.Relative,
+            PlacementRectangle = new Rect(anchor, new System.Windows.Size(0, 0)),
+            Style = (Style)FindResource("TaskWatchMenu")
         };
         foreach (string key in options)
         {
-            var item=new MenuItem {Header=key,IsCheckable=true,IsChecked=choices.Contains(key),Style=(Style)FindResource("TaskWatchItem"),StaysOpenOnClick=true};
-            item.Click+=(_,_)=>SaveWatch(choices,key,item.IsChecked);
+            var item = new MenuItem
+            {
+                Header = key,
+                IsCheckable = true,
+                IsChecked = choices.Contains(key),
+                Style = (Style)FindResource("TaskWatchItem"),
+                StaysOpenOnClick = true
+            };
+            item.Click += (_, _) =>
+            {
+                SaveWatch(choices, key, item.IsChecked);
+                InvalidateTaskPages();
+                RefreshWorldSidebar(DateTime.UtcNow);
+            };
             menu.Items.Add(item);
         }
-        menu.Closed += (_, _) =>
-        {
-            InvalidateTaskPages();
-            RefreshWorldSidebar(DateTime.UtcNow);
-        };
-        menu.IsOpen=true;
+        menu.IsOpen = true;
     }
 
     private void BuildCircuitChoices()

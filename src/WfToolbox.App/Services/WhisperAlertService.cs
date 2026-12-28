@@ -40,10 +40,17 @@ public sealed class WhisperAlertService
     public IReadOnlyList<string> RecentHistory => _history;
     public event Action? HistoryUpdated;
 
-    public WhisperAlertService(AppSettings settings, EeLogWatcherService logWatcher, OverlayToastWindow toast)
+    private readonly MarketService _market;
+    private readonly LocalOcrService _ocr;
+    private readonly SemaphoreSlim _scan = new(1, 1);
+
+    public WhisperAlertService(AppSettings settings, EeLogWatcherService logWatcher, OverlayToastWindow toast,
+        MarketService market, LocalOcrService ocr)
     {
         _settings = settings;
         _toast = toast;
+        _market = market;
+        _ocr = ocr;
 
         logWatcher.DetectionRaised += ev =>
         {
@@ -61,15 +68,10 @@ public sealed class WhisperAlertService
 
     private void OnWhisperDetected(string senderName, bool isManualTest)
     {
+        bool notify = isManualTest || (_settings.EnableWhisperAlert && !IsWarframeInForeground());
         if (!isManualTest)
         {
-            if (!_settings.EnableWhisperAlert)
-                return;
-
-            // 忽略本机玩家自己的名字
-            if (_settings.WhisperAlertOnlyInBackground && IsWarframeInForeground())
-                return;
-
+            if (!notify && !_settings.WhisperTradeOcr) return;
             var nowUtc = DateTime.UtcNow;
             if (_recentAlertBySender.TryGetValue(senderName, out var prevUtc) &&
                 (nowUtc - prevUtc).TotalSeconds < 5)
@@ -82,13 +84,13 @@ public sealed class WhisperAlertService
         var line = $"[{DateTime.Now:HH:mm:ss}] 收到玩家 {senderName} 的私聊会话{(isManualTest ? " (测试)" : "")}";
         System.Windows.Application.Current?.Dispatcher.InvokeAsync(() =>
         {
-            if (!isManualTest && !_settings.EnableWhisperAlert) return;
-            _history.Insert(0, line);
-            if (_history.Count > 30)
-                _history.RemoveAt(_history.Count - 1);
-            HistoryUpdated?.Invoke();
-
-            NotificationSound.Play(CrystalChimeWav, _settings.NotificationVolume);
+            if (notify)
+            {
+                _history.Insert(0, line);
+                if (_history.Count > 30) _history.RemoveAt(_history.Count - 1);
+                HistoryUpdated?.Invoke();
+                NotificationSound.Play(CrystalChimeWav, _settings.NotificationVolume);
+            }
 
             var workArea = System.Windows.Forms.Screen.PrimaryScreen?.WorkingArea
                            ?? new System.Drawing.Rectangle(0, 0, 1920, 1080);
@@ -102,18 +104,57 @@ public sealed class WhisperAlertService
                 ? "声音与弹窗工作正常！当游戏切到后台且有人私聊你买东西时，将弹出此提示。"
                 : $"时间 {DateTime.Now:HH:mm:ss} · 检测到新私聊标签，买家可能正在联系购买物品！";
 
-            _toast.ShowResult(
-                title,
-                body,
-                x,
-                y,
-                whisperCmd: $"/invite {senderName}",
-                accentHex: "#10B981",
-                autoHideSeconds: 20,
-                copyButtonLabel: $"📋 复制 /invite {senderName}",
-                primaryActionLabel: "🎮 切回游戏",
-                onPrimaryAction: BringWarframeToForeground);
+            var update = notify ? _toast.ShowWhisper(title, body, senderName, x, y) : null;
+            if (!isManualTest && _settings.WhisperTradeOcr)
+                _ = ReadTradeAsync(senderName, trade =>
+                {
+                    if (update != null) update(trade);
+                    else _toast.ShowWhisper(title, body, senderName, x, y, trade);
+                });
         });
+    }
+
+    private async Task ReadTradeAsync(string sender, Action<MarketWhisper> update)
+    {
+        try
+        {
+            var window = RivenOverlayService.FindGameWindow();
+            if (window == IntPtr.Zero) return;
+            var started = Stopwatch.StartNew();
+            MarketWhisper? previous = null;
+            for (int attempt = 0; attempt < 3; attempt++)
+            {
+                await Task.Delay(attempt == 0 ? 300 : 420);
+                if (!_settings.WhisperTradeOcr ||
+                    started.ElapsedMilliseconds > 4500 || window != RivenOverlayService.FindGameWindow()) return;
+                if (!await _scan.WaitAsync(600)) return;
+                MarketWhisper? match;
+                try
+                {
+                    match = await Task.Run(async () =>
+                    {
+                        using var image = WhisperVision.Capture(window, _settings.WhisperChatRegion);
+                        if (image == null) return null;
+                        return WhisperVision.Match(ScreenTextOcr.ReadWithBounds(image), sender, _market)
+                            ?? WhisperVision.Match(await _ocr.RecognizeBitmapAsync(image, preferEnglish: true), sender, _market);
+                    });
+                }
+                finally { _scan.Release(); }
+                if (match == null) continue;
+                if (previous == match)
+                {
+                    if (_settings.WhisperTradeOcr && started.ElapsedMilliseconds < 6000)
+                        update(match);
+                    return;
+                }
+                previous = match;
+            }
+        }
+        catch (Exception ex)
+        {
+            // Optional recognition must not suppress or repeat the original notification.
+            Debug.WriteLine($"Whisper recognition unavailable: {ex.GetType().Name}");
+        }
     }
 
     public static bool IsWarframeInForeground() => ForegroundGameWindow(includeToolbox: false) != IntPtr.Zero;

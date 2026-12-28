@@ -866,12 +866,55 @@ public class WeeklyTaskTests
         string Feed(long expiry) => JsonSerializer.Serialize(new { activation=now-60, expiry,
             invasions=new[]{new {id="id", node="SolNode181",ally="FC_GRINEER",missions=new[]{"Capture","Defense"}}}});
         ws.ParseOfficialWorldState(official,null,Feed(now+60));
-        var inv=ws.Recommended.Single(s=>s.Name=="入侵").Rows;
-        Assert.Equal("FC_GRINEER",inv[0].Side);
-        Assert.True(inv[0].Priority);
-        Assert.Contains("待更新",inv[1].Title);
+        var inv = Assert.Single(ws.Recommended.Single(s => s.Name == "入侵").Rows);
+        Assert.True(inv.Priority);
+        Assert.Contains("待更新", Assert.Single(inv.InvasionChoices, c => c.Side == "FC_CORPUS").Title);
+        Assert.True(Assert.Single(inv.InvasionChoices, c => c.Side == "FC_GRINEER").Priority);
         ws.ParseOfficialWorldState(official,null,Feed(now-1));
         Assert.All(ws.Recommended.Single(s=>s.Name=="入侵").Rows,x=>Assert.False(x.Priority));
+    }
+
+    [Fact]
+    public void InvasionChoicesShareOneTaskNoticeAndProgress()
+    {
+        var settings = AppSettings.CreateDefault();
+        using var world = new WorldStateService(settings);
+        world.ParseOfficialWorldState("""
+        {"Invasions":[{"_id":{"$oid":"choice"},"Node":"SolNode131","Faction":"FC_CORPUS","DefenderFaction":"FC_GRINEER",
+          "AttackerReward":{"countedItems":[{"ItemType":"/Lotus/Types/Recipes/Components/UtilityUnlockerBlueprint","ItemCount":1}]},
+          "DefenderReward":{"countedItems":[{"ItemType":"/Lotus/Types/Recipes/Components/FormaBlueprint","ItemCount":1}]}}]}
+        """);
+        var task = Assert.Single(world.Recommended.Single(s => s.Name == "入侵").Rows);
+        Assert.Contains("二选一", task.Title);
+        Assert.Contains("支援科普斯：战甲特殊功能槽连接器 蓝图", task.Rewards[0]);
+        Assert.Contains("支援克隆尼：Forma 蓝图", task.Rewards[1]);
+        foreach (string kind in new[] { "Forma", "特殊功能槽连接器" })
+        {
+            settings.InvasionRewards = [kind];
+            Assert.True(task.NoticeDue(settings, DateTime.UtcNow));
+            Assert.Single(MainWindow.BuildWorldSidebar(world, settings, DateTime.UtcNow).Groups.Single(g => g.Title == "关注的入侵").Rows);
+        }
+        settings.InvasionRewards = ["武器部件"];
+        Assert.False(task.NoticeDue(settings, DateTime.UtcNow));
+        var dir = Directory.CreateTempSubdirectory();
+        try
+        {
+            var path = Path.Combine(dir.FullName, "journal.json");
+            var runs = Enumerable.Range(1, 3).Select(i => new LoggedRun("Tenno", DateTime.UtcNow.AddMinutes(-i),
+                DateTime.UtcNow, task.Node, "invasion", task.Id, "FC_GRINEER")).ToList();
+            File.WriteAllText(path, JsonSerializer.Serialize(new { Runs = runs, Marks = Array.Empty<TaskMark>() }));
+            var journal = new MissionRunJournal(path);
+            Assert.True(journal.Status(task, "Tenno").Done);
+            runs.Add(runs[0] with { Started = DateTime.UtcNow, Side = "FC_CORPUS" });
+            File.WriteAllText(path, JsonSerializer.Serialize(new { Runs = runs, Marks = Array.Empty<TaskMark>() }));
+            journal = new MissionRunJournal(path);
+            Assert.Contains("克隆尼 2/3", journal.Status(task, "Tenno").Text);
+            journal.Toggle(task.InvasionChoices[0], "Tenno");
+            Assert.True(journal.Status(task, "Tenno").Manual);
+            journal.Toggle(task, "Tenno");
+            Assert.False(journal.Status(task, "Tenno").Done);
+        }
+        finally { dir.Delete(true); }
     }
 
     [Fact]

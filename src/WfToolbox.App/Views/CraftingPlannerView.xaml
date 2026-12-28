@@ -1,109 +1,74 @@
 <UserControl x:Class="WfToolbox.App.Views.CraftingPlannerView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <UserControl.Resources>
+        <Style x:Key="SearchHint" TargetType="TextBlock">
+            <Setter Property="IsHitTestVisible" Value="False"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextMuted}"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="FontSize" Value="{DynamicResource FontSizeMeta}"/>
+            <Setter Property="Margin" Value="9,0"/>
+            <Setter Property="Visibility" Value="Collapsed"/>
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding Text}" Value="">
+                    <Setter Property="Visibility" Value="Visible"/>
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+    </UserControl.Resources>
     <DockPanel>
-        <!-- 页头 -->
-        <DockPanel DockPanel.Dock="Top" Margin="0,0,0,12">
-            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                <TextBlock Text="规划" FontSize="22" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" VerticalAlignment="Center"/>
-                <TextBlock x:Name="PlannerSummaryText" Text="" FontSize="12" Foreground="{StaticResource TextSecondary}" VerticalAlignment="Center" Margin="12,3,0,0"/>
-            </StackPanel>
+        <DockPanel DockPanel.Dock="Top" Margin="0,0,0,10">
+            <Button DockPanel.Dock="Right" Style="{StaticResource PrimaryBtn}" Content="＋ 添加目标" Click="NewGoal_Click"/>
+            <TextBlock Text="刷取与制作规划" FontSize="{DynamicResource FontSizePageTitle}" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center" Margin="0,0,16,0"/>
+            <WrapPanel x:Name="GoalTabs" VerticalAlignment="Center"/>
         </DockPanel>
-
-        <!-- 主体两栏：左「我的收藏」 + 右「汇总材料与部件」 -->
         <Grid>
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="242"/>
                 <ColumnDefinition Width="*"/>
             </Grid.ColumnDefinitions>
-
-            <!-- 左栏：我的收藏 -->
-            <Border Grid.Column="0" Style="{StaticResource CardBox}" Padding="10" Margin="0,0,12,0">
+            <Border Style="{StaticResource CardBox}" Padding="10" Margin="0,0,12,0">
                 <DockPanel>
-                    <TextBlock DockPanel.Dock="Top" Text="我的收藏" FontSize="13.5" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" Margin="2,0,0,8"/>
-
-                    <Button x:Name="BtnToggleAddFavorite" DockPanel.Dock="Top" Content="＋ 添加收藏"
-                            Style="{StaticResource ActionBtn}" Height="32" Margin="0,0,0,8" Click="ToggleAddFavorite_Click"/>
-
-                    <!-- 内联快速搜索添加面板 -->
-                    <Border x:Name="AddFavoritePanel" DockPanel.Dock="Top" Visibility="Collapsed"
-                            Background="#161D2A" BorderBrush="#3360CDFF" BorderThickness="1" CornerRadius="7" Padding="8" Margin="0,0,0,8">
-                        <StackPanel>
-                            <TextBox x:Name="AddFavoriteSearchBox" Style="{StaticResource DarkInput}" Padding="7,4" FontSize="12"
-                                     TextChanged="AddFavoriteSearch_Changed" ToolTip="输入战甲、武器或同伴的中英文名快速添加"/>
-                            <ListBox x:Name="AddFavoriteResultsList" MaxHeight="185" Margin="0,6,0,0"
-                                     Background="Transparent" BorderThickness="0"
-                                     ScrollViewer.HorizontalScrollBarVisibility="Disabled"
-                                     MouseLeftButtonUp="AddFavoriteResult_Click">
-                                <ListBox.ItemContainerStyle>
-                                    <Style TargetType="ListBoxItem">
-                                        <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
-                                        <Setter Property="Padding" Value="6,4"/>
-                                        <Setter Property="Cursor" Value="Hand"/>
-                                        <Setter Property="Background" Value="Transparent"/>
-                                        <Setter Property="Template">
-                                            <Setter.Value>
-                                                <ControlTemplate TargetType="ListBoxItem">
-                                                    <Border x:Name="ItemBg" Background="{TemplateBinding Background}" CornerRadius="5" Padding="{TemplateBinding Padding}">
-                                                        <ContentPresenter/>
-                                                    </Border>
-                                                    <ControlTemplate.Triggers>
-                                                        <Trigger Property="IsMouseOver" Value="True">
-                                                            <Setter TargetName="ItemBg" Property="Background" Value="#2460CDFF"/>
-                                                        </Trigger>
-                                                    </ControlTemplate.Triggers>
-                                                </ControlTemplate>
-                                            </Setter.Value>
-                                        </Setter>
-                                    </Style>
-                                </ListBox.ItemContainerStyle>
-                                <ListBox.ItemTemplate>
-                                    <DataTemplate>
-                                        <DockPanel>
-                                            <TextBlock DockPanel.Dock="Right" Text="{Binding ActionLabel}" FontSize="11" Foreground="{Binding ActionBrush}" VerticalAlignment="Center" Margin="6,0,0,0"/>
-                                            <StackPanel>
-                                                <TextBlock Text="{Binding NameZh}" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" TextTrimming="CharacterEllipsis"/>
-                                                <TextBlock Text="{Binding Category}" FontSize="10.5" Foreground="{StaticResource TextMuted}"/>
-                                            </StackPanel>
-                                        </DockPanel>
-                                    </DataTemplate>
-                                </ListBox.ItemTemplate>
-                            </ListBox>
-                        </StackPanel>
-                    </Border>
-
-                    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                    <DockPanel DockPanel.Dock="Top" Margin="0,0,0,9">
+                        <ComboBox x:Name="GoalFilter" DockPanel.Dock="Right" Width="80" Height="31" FontSize="{DynamicResource FontSizeMeta}"
+                                  Margin="6,0,0,0" SelectionChanged="GoalFilter_Changed"/>
+                        <Grid>
+                            <TextBox x:Name="GoalSearch" Style="{StaticResource DarkInput}" Padding="8,4" FontSize="{DynamicResource FontSizeMeta}"
+                                     TextChanged="GoalFilter_Changed" ToolTip="搜索中英文目标名称"/>
+                            <TextBlock Style="{StaticResource SearchHint}" Text="搜索目标" DataContext="{Binding ElementName=GoalSearch}"/>
+                        </Grid>
+                    </DockPanel>
+                    <ScrollViewer x:Name="TargetScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                         <StackPanel>
                             <TextBlock x:Name="EmptyFavoritesHint" Visibility="Collapsed"
-                                       Text="暂无收藏装备&#x0a;&#x0a;点上方「＋ 添加收藏」，或在「精通助手」点击卡片左上角 ☆ 即可加入规划。"
-                                       FontSize="12" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap" Margin="4,10,4,0"/>
+                                       FontSize="{DynamicResource FontSizeMeta}" Foreground="{DynamicResource TextMuted}" TextWrapping="Wrap" Margin="4,10,4,0"/>
                             <ItemsControl x:Name="FavoritesListControl">
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate>
                                         <Border Margin="0,0,0,7" Padding="8,7" CornerRadius="8" Cursor="Hand"
                                                 Background="{Binding CardBg}" BorderBrush="{Binding CardBorder}" BorderThickness="1.2"
-                                                Tag="{Binding}" MouseLeftButtonUp="FavoriteCard_Click">
+                                                Tag="{Binding}" ToolTip="{Binding NameZh}" MouseLeftButtonUp="FavoriteCard_Click">
                                             <Grid>
                                                 <Grid.ColumnDefinitions>
                                                     <ColumnDefinition Width="46"/>
                                                     <ColumnDefinition Width="*"/>
                                                 </Grid.ColumnDefinitions>
                                                 <Grid Grid.Column="0" Width="42" Height="42" Margin="0,0,6,0" VerticalAlignment="Center">
-                                                    <Border Background="#182233" BorderBrush="#24FFFFFF" BorderThickness="1" CornerRadius="6" Padding="2">
+                                                    <Border Background="{DynamicResource BgIconWell}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1" CornerRadius="6" Padding="2">
                                                         <Image Source="{Binding EquipmentImage}" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality"/>
                                                     </Border>
                                                     <Button Width="18" Height="18" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="-4,-4,0,0"
                                                             Background="Transparent" BorderThickness="0" Cursor="Hand"
-                                                            Tag="{Binding}" ToolTip="取消收藏" Click="RemoveFavoriteBtn_Click">
+                                                            Visibility="{Binding StarVisibility}" Tag="{Binding}" ToolTip="取消收藏" Click="RemoveFavoriteBtn_Click">
                                                         <Button.Template>
                                                             <ControlTemplate TargetType="Button">
-                                                                <Border x:Name="StarPill" Background="#DD111827" CornerRadius="9">
-                                                                    <TextBlock Text="★" Foreground="{StaticResource AccentGold}" FontSize="12"
+                                                                <Border x:Name="StarPill" Background="{DynamicResource CountBadgeBg}" CornerRadius="9">
+                                                                    <TextBlock Text="★" Foreground="{DynamicResource AccentGold}" FontSize="{DynamicResource FontSizeMeta}"
                                                                                HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,-1,0,0"/>
                                                                 </Border>
                                                                 <ControlTemplate.Triggers>
                                                                     <Trigger Property="IsMouseOver" Value="True">
-                                                                        <Setter TargetName="StarPill" Property="Background" Value="#DD3B1D26"/>
+                                                                        <Setter TargetName="StarPill" Property="Background" Value="{DynamicResource AccentRedSoft}"/>
                                                                     </Trigger>
                                                                 </ControlTemplate.Triggers>
                                                             </ControlTemplate>
@@ -111,10 +76,9 @@
                                                     </Button>
                                                 </Grid>
                                                 <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="{Binding TitleRightMargin}">
-                                                    <TextBlock Text="{Binding NameZh}" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" TextTrimming="CharacterEllipsis"/>
-                                                    <TextBlock Text="{Binding StatusText}" FontSize="11.5" Foreground="{Binding StatusBrush}" Margin="0,3,0,0" TextTrimming="CharacterEllipsis"/>
+                                                    <TextBlock Text="{Binding NameZh}" FontSize="{DynamicResource FontSizeBody}" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}" TextTrimming="CharacterEllipsis"/>
+                                                    <TextBlock Text="{Binding StatusText}" FontSize="{DynamicResource FontSizeMeta}" Foreground="{Binding StatusBrush}" Margin="0,3,0,0" TextTrimming="CharacterEllipsis"/>
                                                 </StackPanel>
-                                                <!-- 右上角出入库状态锁图标（复用库存/精通页同款绿开锁与红闭锁） -->
                                                 <Border Grid.ColumnSpan="2" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,-1,-1,0"
                                                         Width="20" Height="20" CornerRadius="5"
                                                         Background="{Binding VaultBadgeBg}" BorderBrush="{Binding VaultBadgeBorder}" BorderThickness="1"
@@ -131,18 +95,34 @@
                 </DockPanel>
             </Border>
 
-            <!-- 右栏：汇总材料与部件清单 -->
             <DockPanel Grid.Column="1">
-                <!-- 顶栏：搜索 + 排序 + 全部/仍需获取切换 -->
+                <DockPanel x:Name="CraftHeader" DockPanel.Dock="Top" Margin="0,0,0,10" Visibility="Collapsed">
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                        <Button x:Name="BtnCombined" Content="合并清单" ToolTip="汇总当前列表中的收藏装备" Click="Combined_Click" Margin="6,0,0,0"/>
+                        <Button x:Name="BtnRoutes" Content="刷取出处" Click="CraftRoutes_Click" Margin="6,0,0,0"/>
+                    </StackPanel>
+                    <TextBlock x:Name="CraftTitle" FontSize="{DynamicResource FontSizeSectionTitle}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"
+                               Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center"/>
+                </DockPanel>
+                <Grid>
+                    <ScrollViewer x:Name="GoalScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                        <StackPanel x:Name="GoalRows" Margin="0,0,6,0"/>
+                    </ScrollViewer>
+                    <TextBlock x:Name="EmptyDetail" TextWrapping="Wrap" HorizontalAlignment="Center" VerticalAlignment="Center"
+                               Foreground="{DynamicResource TextSecondary}" FontSize="{DynamicResource FontSizeCardTitle}" Margin="24" TextAlignment="Center"/>
+                    <DockPanel x:Name="CraftPane" Visibility="Collapsed">
                 <StackPanel DockPanel.Dock="Top" Margin="0,0,0,10">
                     <DockPanel Margin="0,0,0,8">
                         <ComboBox x:Name="MaterialSortCombo" DockPanel.Dock="Right" Width="136" Height="32" Margin="8,0,0,0"
                                   SelectionChanged="MaterialFilter_Changed"/>
-                        <TextBox x:Name="MaterialSearchBox" Style="{StaticResource DarkInput}" Height="32" Padding="10,5" FontSize="12.5"
-                                 TextChanged="MaterialFilter_Changed" ToolTip="搜索材料、部件中文/英文名或关联目标装备"/>
+                        <Grid>
+                            <TextBox x:Name="MaterialSearchBox" Style="{StaticResource DarkInput}" Height="32" Padding="10,5" FontSize="{DynamicResource FontSizeMeta}"
+                                     TextChanged="MaterialFilter_Changed" ToolTip="搜索材料、部件中文/英文名或关联目标装备"/>
+                            <TextBlock Style="{StaticResource SearchHint}" Text="搜索部件或材料" DataContext="{Binding ElementName=MaterialSearchBox}"/>
+                        </Grid>
                     </DockPanel>
                     <DockPanel>
-                        <TextBlock x:Name="InventorySourceHint" DockPanel.Dock="Right" FontSize="11" Foreground="{StaticResource TextMuted}" VerticalAlignment="Center"/>
+                        <TextBlock x:Name="InventorySourceHint" DockPanel.Dock="Right" FontSize="{DynamicResource FontSizeBadge}" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center"/>
                         <StackPanel Orientation="Horizontal">
                             <Button x:Name="BtnFilterAllMaterials" Content="全部" Style="{StaticResource SegPillBtn}" Margin="0,0,6,0" Tag="all" Click="MaterialModeBtn_Click"/>
                             <Button x:Name="BtnFilterNeededMaterials" Content="仍需获取" Style="{StaticResource SegPillActiveBtn}" Tag="needed" Click="MaterialModeBtn_Click"/>
@@ -150,7 +130,6 @@
                     </DockPanel>
                 </StackPanel>
 
-                <!-- 列表表头 -->
                 <Grid DockPanel.Dock="Top" Margin="10,0,18,6">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*"/>
@@ -161,15 +140,14 @@
                             <ColumnDefinition Width="1.8*"/>
                             <ColumnDefinition Width="0.72*"/>
                         </Grid.ColumnDefinitions>
-                        <TextBlock Grid.Column="0" Text="部件 / 所需材料与遗物" FontSize="11.5" Foreground="{StaticResource TextMuted}"/>
-                        <TextBlock Grid.Column="1" Text="拥有进度" FontSize="11.5" Foreground="{StaticResource TextMuted}" HorizontalAlignment="Center"/>
+                        <TextBlock Grid.Column="0" Text="部件 / 所需材料与遗物" FontSize="{DynamicResource FontSizeMeta}" Foreground="{DynamicResource TextMuted}"/>
+                        <TextBlock Grid.Column="1" Text="拥有进度" FontSize="{DynamicResource FontSizeMeta}" Foreground="{DynamicResource TextMuted}" HorizontalAlignment="Center"/>
                     </Grid>
-                    <TextBlock Grid.Column="1" Text="白金参考" FontSize="11.5" Foreground="{StaticResource TextMuted}" HorizontalAlignment="Center"/>
+                    <TextBlock Grid.Column="1" Text="白金参考" FontSize="{DynamicResource FontSizeMeta}" Foreground="{DynamicResource TextMuted}" HorizontalAlignment="Center"/>
                 </Grid>
 
-                <!-- 部件卡片列表（普通材料与 Prime 遗物内嵌于各部件卡片中） -->
                 <Grid x:Name="PartsContainerGrid" SizeChanged="PartsContainerGrid_SizeChanged">
-                    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                    <ScrollViewer x:Name="PartsScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                         <ItemsControl x:Name="MaterialsListControl">
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate>
@@ -180,9 +158,7 @@
                                                 <ColumnDefinition Width="92"/>
                                             </Grid.ColumnDefinitions>
 
-                                            <!-- 左侧主体：部件标题 + 进度 + 单行内嵌材料 + Prime 遗物条 -->
                                             <StackPanel Grid.Column="0" Margin="0,0,10,0">
-                                                <!-- 顶部行：部件图标名称 + 紧凑拥有进度 -->
                                                 <Grid>
                                                     <Grid.ColumnDefinitions>
                                                         <ColumnDefinition Width="1.8*"/>
@@ -190,26 +166,25 @@
                                                     </Grid.ColumnDefinitions>
 
                                                     <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
-                                                        <Border Width="36" Height="36" CornerRadius="7" Background="#161D2A" BorderBrush="#22FFFFFF" BorderThickness="1" Padding="3" Margin="0,0,10,0">
+                                                        <Border Width="36" Height="36" CornerRadius="7" Background="{DynamicResource BgIconWell}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1" Padding="3" Margin="0,0,10,0">
                                                             <Image Source="{Binding MaterialImage}" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality"/>
                                                         </Border>
                                                         <StackPanel VerticalAlignment="Center">
-                                                            <TextBlock Text="{Binding NameZh}" FontSize="13.5" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" TextTrimming="CharacterEllipsis"/>
-                                                            <TextBlock Text="{Binding GoalsSummaryText}" FontSize="11" Foreground="{StaticResource TextMuted}" Margin="0,1.5,0,0" TextTrimming="CharacterEllipsis"/>
+                                                            <StackPanel Orientation="Horizontal"><TextBlock Text="{Binding NameZh}" FontSize="{DynamicResource FontSizeBody}" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}" TextTrimming="CharacterEllipsis"/><ItemsControl Style="{StaticResource RelicGrades}" ItemsSource="{Binding Grades}" Margin="5,0,0,0"/></StackPanel>
+                                                            <TextBlock Text="{Binding GoalsSummaryText}" FontSize="{DynamicResource FontSizeBadge}" Foreground="{DynamicResource TextMuted}" Margin="0,1.5,0,0" TextTrimming="CharacterEllipsis"/>
                                                         </StackPanel>
                                                     </StackPanel>
 
                                                     <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="8,0,4,0">
-                                                        <TextBlock Text="{Binding ProgressText}" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" HorizontalAlignment="Center" Margin="0,0,0,4"/>
+                                                        <TextBlock Text="{Binding ProgressText}" FontSize="{DynamicResource FontSizeMeta}" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}" HorizontalAlignment="Center" Margin="0,0,0,4"/>
                                                         <ProgressBar Height="5" Minimum="0" Maximum="100" Value="{Binding ProgressPercent}"
-                                                                     Background="#22FFFFFF" Foreground="{Binding ProgressBrush}" BorderThickness="0"/>
+                                                                     Background="{DynamicResource ProgressTrack}" Foreground="{Binding ProgressBrush}" BorderThickness="0"/>
                                                     </StackPanel>
                                                 </Grid>
 
-                                                <!-- 内嵌所需材料药丸（仅显示所需数量，绿足红缺，悬停看拥有/需要，点击查 Wiki） -->
-                                                <Border Visibility="{Binding HasSubMaterialsVisibility}" BorderBrush="#12FFFFFF" BorderThickness="0,1,0,0" Margin="0,7,0,0" Padding="0,6,0,0">
+                                                <Border Visibility="{Binding HasSubMaterialsVisibility}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="0,1,0,0" Margin="0,7,0,0" Padding="0,6,0,0">
                                                     <DockPanel>
-                                                        <TextBlock DockPanel.Dock="Left" Text="所需材料" FontSize="11" Foreground="{StaticResource TextMuted}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                                                        <TextBlock DockPanel.Dock="Left" Text="所需材料" FontSize="{DynamicResource FontSizeBadge}" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center" Margin="0,0,6,0"/>
                                                         <ItemsControl ItemsSource="{Binding SubMaterials}">
                                                             <ItemsControl.ItemsPanel>
                                                                 <ItemsPanelTemplate>
@@ -225,13 +200,13 @@
                                                                                 <Border x:Name="ChipBg" Background="{Binding ChipBg}" BorderBrush="{Binding ChipBorder}" BorderThickness="1" CornerRadius="5" Padding="6,2">
                                                                                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                                                                         <Ellipse Width="5" Height="5" Fill="{Binding DotBrush}" Margin="0,0,4,0" VerticalAlignment="Center"/>
-                                                                                        <TextBlock Text="{Binding NameZh}" FontSize="11" Foreground="{Binding NameBrush}" VerticalAlignment="Center"/>
-                                                                                        <TextBlock Text="{Binding CountText}" FontSize="11" FontWeight="SemiBold" Foreground="{Binding CountBrush}" Margin="4,0,0,0" VerticalAlignment="Center"/>
+                                                                                        <TextBlock Text="{Binding NameZh}" FontSize="{DynamicResource FontSizeBadge}" Foreground="{Binding NameBrush}" VerticalAlignment="Center"/>
+                                                                                        <TextBlock Text="{Binding CountText}" FontSize="{DynamicResource FontSizeBadge}" FontWeight="SemiBold" Foreground="{Binding CountBrush}" Margin="4,0,0,0" VerticalAlignment="Center"/>
                                                                                     </StackPanel>
                                                                                 </Border>
                                                                                 <ControlTemplate.Triggers>
                                                                                     <Trigger Property="IsMouseOver" Value="True">
-                                                                                        <Setter TargetName="ChipBg" Property="BorderBrush" Value="{StaticResource AccentCyan}"/>
+                                                                                        <Setter TargetName="ChipBg" Property="BorderBrush" Value="{DynamicResource AccentPrimary}"/>
                                                                                     </Trigger>
                                                                                 </ControlTemplate.Triggers>
                                                                             </ControlTemplate>
@@ -243,10 +218,9 @@
                                                     </DockPanel>
                                                 </Border>
 
-                                                <!-- Prime 所属遗物条（按宽度动态列数 + 超出收拢为“更多 ›”） -->
-                                                <Border Visibility="{Binding HasRelicsVisibility}" BorderBrush="#12FFFFFF" BorderThickness="0,1,0,0" Margin="0,5,0,0" Padding="0,6,0,0">
+                                                <Border Visibility="{Binding HasRelicsVisibility}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="0,1,0,0" Margin="0,5,0,0" Padding="0,6,0,0">
                                                     <DockPanel>
-                                                        <TextBlock DockPanel.Dock="Left" Text="所属遗物" FontSize="11" Foreground="{StaticResource TextMuted}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                                                        <TextBlock DockPanel.Dock="Left" Text="所属遗物" FontSize="{DynamicResource FontSizeBadge}" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center" Margin="0,0,6,0"/>
                                                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                                             <ItemsControl ItemsSource="{Binding VisibleRelics}">
                                                                 <ItemsControl.ItemsPanel>
@@ -262,15 +236,15 @@
                                                                                 <ControlTemplate TargetType="Button">
                                                                                     <Border x:Name="RelicBg" Background="{Binding ChipBg}" BorderBrush="{Binding ChipBorder}" BorderThickness="1" CornerRadius="5" Padding="6,2">
                                                                                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                                                                            <TextBlock Text="{Binding RelicNameZh}" FontSize="11" FontWeight="SemiBold" Foreground="{Binding NameBrush}" VerticalAlignment="Center"/>
-                                                                                            <Border Background="#44000000" CornerRadius="3" Padding="4,0.5" Margin="4,0,0,0" VerticalAlignment="Center">
-                                                                                                <TextBlock Text="{Binding StockText}" FontSize="10" FontWeight="SemiBold" Foreground="{Binding StockBrush}"/>
+                                                                                            <TextBlock Text="{Binding RelicNameZh}" FontSize="{DynamicResource FontSizeBadge}" FontWeight="SemiBold" Foreground="{Binding NameBrush}" VerticalAlignment="Center"/>
+                                                                                            <Border Background="{DynamicResource BgChip}" CornerRadius="3" Padding="4,0.5" Margin="4,0,0,0" VerticalAlignment="Center">
+                                                                                                <TextBlock Text="{Binding StockText}" FontSize="{DynamicResource FontSizeBadge}" FontWeight="SemiBold" Foreground="{Binding StockBrush}"/>
                                                                                             </Border>
                                                                                         </StackPanel>
                                                                                     </Border>
                                                                                     <ControlTemplate.Triggers>
                                                                                         <Trigger Property="IsMouseOver" Value="True">
-                                                                                            <Setter TargetName="RelicBg" Property="BorderBrush" Value="{StaticResource AccentCyan}"/>
+                                                                                            <Setter TargetName="RelicBg" Property="BorderBrush" Value="{DynamicResource AccentPrimary}"/>
                                                                                         </Trigger>
                                                                                     </ControlTemplate.Triggers>
                                                                                 </ControlTemplate>
@@ -283,12 +257,12 @@
                                                                     Tag="{Binding}" ToolTip="前往「我的遗物」查看该部件全部可出遗物与库存" Click="MoreRelicsBtn_Click">
                                                                 <Button.Template>
                                                                     <ControlTemplate TargetType="Button">
-                                                                        <Border x:Name="MoreBg" Background="#223654" BorderBrush="#6660CDFF" BorderThickness="1" CornerRadius="5" Padding="7,2">
-                                                                            <TextBlock Text="{Binding MoreRelicsText}" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource AccentCyan}" VerticalAlignment="Center"/>
+                                                                        <Border x:Name="MoreBg" Background="{DynamicResource AccentSoft}" BorderBrush="{DynamicResource AccentBorder}" BorderThickness="1" CornerRadius="5" Padding="7,2">
+                                                                            <TextBlock Text="{Binding MoreRelicsText}" FontSize="{DynamicResource FontSizeBadge}" FontWeight="SemiBold" Foreground="{DynamicResource AccentPrimary}" VerticalAlignment="Center"/>
                                                                         </Border>
                                                                         <ControlTemplate.Triggers>
                                                                             <Trigger Property="IsMouseOver" Value="True">
-                                                                                <Setter TargetName="MoreBg" Property="Background" Value="#314F7A"/>
+                                                                                <Setter TargetName="MoreBg" Property="Background" Value="{DynamicResource BgHover}"/>
                                                                             </Trigger>
                                                                         </ControlTemplate.Triggers>
                                                                     </ControlTemplate>
@@ -299,26 +273,24 @@
                                                 </Border>
                                             </StackPanel>
 
-                                            <!-- 最右列：白金参考立体按钮（整张卡片上下居中，白金图标+数值，不加多余单位 p） -->
-                                            <Border Grid.Column="1" BorderBrush="#12FFFFFF" BorderThickness="1,0,0,0" Padding="8,0,0,0">
+                                            <Border Grid.Column="1" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1,0,0,0" Padding="8,0,0,0">
                                                 <Grid VerticalAlignment="Center">
                                                     <Button Visibility="{Binding TradablePriceVisibility}" Padding="0" Background="Transparent" BorderThickness="0"
                                                             Cursor="Hand" HorizontalAlignment="Stretch" Tag="{Binding}" ToolTip="{Binding PriceTooltip}" Click="MaterialPriceBtn_Click">
                                                         <Button.Template>
                                                             <ControlTemplate TargetType="Button">
-                                                                <Border x:Name="PlatBtnBg" Background="#1BF7C948" BorderBrush="#55F7C948" BorderThickness="1" CornerRadius="8" Padding="6,9">
+                                                                <Border x:Name="PlatBtnBg" Background="{DynamicResource AccentGoldSoft}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1" CornerRadius="8" Padding="6,9">
                                                                     <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
                                                                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
                                                                             <Image Source="{StaticResource IconPlatinum}" Width="16" Height="16" Margin="0,0,4,0" VerticalAlignment="Center"/>
-                                                                            <TextBlock Text="{Binding PriceText}" FontSize="16" FontWeight="Bold" Foreground="{Binding PriceBrush}" VerticalAlignment="Center"/>
+                                                                            <TextBlock Text="{Binding PriceText}" FontSize="{DynamicResource FontSizeSectionTitle}" FontWeight="Bold" Foreground="{Binding PriceBrush}" VerticalAlignment="Center"/>
                                                                         </StackPanel>
-                                                                        <TextBlock Text="查市场 ›" FontSize="10.5" Foreground="#B8F7C948" HorizontalAlignment="Center" Margin="0,3,0,0"/>
+                                                                        <TextBlock Text="查市场 ›" FontSize="{DynamicResource FontSizeBadge}" Foreground="{DynamicResource AccentGold}" HorizontalAlignment="Center" Margin="0,3,0,0"/>
                                                                     </StackPanel>
                                                                 </Border>
                                                                 <ControlTemplate.Triggers>
                                                                     <Trigger Property="IsMouseOver" Value="True">
-                                                                        <Setter TargetName="PlatBtnBg" Property="Background" Value="#30F7C948"/>
-                                                                        <Setter TargetName="PlatBtnBg" Property="BorderBrush" Value="#BBF7C948"/>
+                                                                        <Setter TargetName="PlatBtnBg" Property="BorderBrush" Value="{DynamicResource AccentGold}"/>
                                                                     </Trigger>
                                                                 </ControlTemplate.Triggers>
                                                             </ControlTemplate>
@@ -328,16 +300,16 @@
                                                             Cursor="Hand" HorizontalAlignment="Stretch" Tag="{Binding}" ToolTip="前往离线 Wiki 查看该部件获取来源" Click="MaterialDetailsBtn_Click">
                                                         <Button.Template>
                                                             <ControlTemplate TargetType="Button">
-                                                                <Border x:Name="WikiBtnBg" Background="#0DFFFFFF" BorderBrush="#26FFFFFF" BorderThickness="1" CornerRadius="8" Padding="6,9">
+                                                                <Border x:Name="WikiBtnBg" Background="{DynamicResource BgSubtle}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1" CornerRadius="8" Padding="6,9">
                                                                     <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
-                                                                        <TextBlock Text="不可交易" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource TextSecondary}" HorizontalAlignment="Center"/>
-                                                                        <TextBlock Text="查来源 ›" FontSize="10.5" Foreground="{StaticResource AccentCyan}" HorizontalAlignment="Center" Margin="0,3,0,0"/>
+                                                                        <TextBlock Text="不可交易" FontSize="{DynamicResource FontSizeMeta}" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondary}" HorizontalAlignment="Center"/>
+                                                                        <TextBlock Text="查来源 ›" FontSize="{DynamicResource FontSizeBadge}" Foreground="{DynamicResource AccentPrimary}" HorizontalAlignment="Center" Margin="0,3,0,0"/>
                                                                     </StackPanel>
                                                                 </Border>
                                                                 <ControlTemplate.Triggers>
                                                                     <Trigger Property="IsMouseOver" Value="True">
-                                                                        <Setter TargetName="WikiBtnBg" Property="Background" Value="#1B60CDFF"/>
-                                                                        <Setter TargetName="WikiBtnBg" Property="BorderBrush" Value="#7760CDFF"/>
+                                                                        <Setter TargetName="WikiBtnBg" Property="Background" Value="{DynamicResource AccentSoft}"/>
+                                                                        <Setter TargetName="WikiBtnBg" Property="BorderBrush" Value="{DynamicResource AccentBorder}"/>
                                                                     </Trigger>
                                                                 </ControlTemplate.Triggers>
                                                             </ControlTemplate>
@@ -354,7 +326,9 @@
 
                     <TextBlock x:Name="EmptyMaterialsHint" Visibility="Collapsed"
                                Text="当前筛选下暂无待获取的材料或部件。"
-                               FontSize="13" Foreground="{StaticResource TextMuted}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                               FontSize="{DynamicResource FontSizeBody}" Foreground="{DynamicResource TextMuted}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                </Grid>
+                    </DockPanel>
                 </Grid>
             </DockPanel>
         </Grid>

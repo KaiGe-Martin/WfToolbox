@@ -15,12 +15,18 @@ public sealed class PlannerFavoriteCardVm : INotifyPropertyChanged
     private Func<Action<ImageSource>, ImageSource?>? _imageLoader;
     internal Func<Action<ImageSource>, ImageSource?>? ImageLoader { init => _imageLoader = value; }
 
-    public MasteryCatalogItem Equipment { get; init; } = null!;
+    internal PlannerGoalSummary? Craft { get; init; }
+    internal FarmingGoal? Goal { get; init; }
+    internal long? Stock { get; init; }
+    internal bool Done => Craft?.IsOwnedBuilt ?? (Goal!.Collected || Stock >= Goal.Target);
+    internal string Key => Craft?.Equipment.UniqueName ?? Goal!.Key;
+    internal string English => Craft?.Equipment.NameEn ?? Goal!.English;
+    public Visibility StarVisibility => Craft != null ? Visibility.Visible : Visibility.Collapsed;
     public string NameZh { get; init; } = "";
     public string StatusText { get; init; } = "";
     public Brush StatusBrush { get; init; } = null!;
-    public Brush CardBg { get; init; } = null!;
-    public Brush CardBorder { get; init; } = null!;
+    public Brush CardBg { get; internal set; } = null!;
+    public Brush CardBorder { get; internal set; } = null!;
 
     public ImageSource? VaultIcon { get; init; }
     public string VaultTip { get; init; } = "";
@@ -87,6 +93,7 @@ public sealed class PlannerMaterialRowVm : INotifyPropertyChanged
     private string _moreRelicsText = "";
     private Visibility _hasMoreRelicsVisibility = Visibility.Collapsed;
 
+    public IReadOnlyList<string> Grades { get; init; } = [];
     public AggregatedPlannerPart Data { get; init; } = null!;
     public string NameZh { get; init; } = "";
     public string GoalsSummaryText { get; init; } = "";
@@ -189,47 +196,38 @@ public sealed class PlannerMaterialRowVm : INotifyPropertyChanged
     public event PropertyChangedEventHandler? PropertyChanged;
 }
 
-public sealed class PlannerAddCandidateVm
-{
-    public MasteryCatalogItem Equipment { get; init; } = null!;
-    public string NameZh { get; init; } = "";
-    public string Category { get; init; } = "";
-    public string ActionLabel { get; init; } = "";
-    public Brush ActionBrush { get; init; } = null!;
-}
-
 public partial class CraftingPlannerView : System.Windows.Controls.UserControl
 {
-    private static readonly Brush BrushGreen = CreateFrozen(108, 203, 95);
-    private static readonly Brush BrushEmeraldText = CreateFrozen(110, 231, 183);
-    private static readonly Brush BrushGold = CreateFrozen(247, 201, 72);
-    private static readonly Brush BrushAmber = CreateFrozen(251, 191, 36);
-    private static readonly Brush BrushCyan = CreateFrozen(118, 214, 198);
-    private static readonly Brush BrushSky = CreateFrozen(125, 211, 252);
-    private static readonly Brush BrushRose = CreateFrozen(252, 165, 165);
-    private static readonly Brush BrushMuted = CreateFrozen(138, 150, 168);
-    private static readonly Brush BrushCardIdleBg = CreateFrozen(20, 27, 42);
-    private static readonly Brush BrushCardIdleBorder = CreateFrozen(36, 48, 70);
-    private static readonly Brush BrushCardSelectedBg = CreateFrozen(26, 44, 68);
-    private static readonly Brush BrushCardSelectedBorder = CreateFrozen(96, 205, 255);
+    private static Brush BrushGreen => ThemeManager.IsLightTheme ? CreateFrozen(5, 150, 105) : CreateFrozen(108, 203, 95);
+    private static Brush BrushEmeraldText => ThemeManager.IsLightTheme ? CreateFrozen(4, 120, 87) : CreateFrozen(110, 231, 183);
+    private static Brush BrushGold => ThemeManager.IsLightTheme ? CreateFrozen(180, 112, 9) : CreateFrozen(247, 201, 72);
+    private static Brush BrushAmber => ThemeManager.IsLightTheme ? CreateFrozen(180, 83, 9) : CreateFrozen(251, 191, 36);
+    private static Brush BrushCyan => ThemeManager.IsLightTheme ? CreateFrozen(2, 132, 199) : CreateFrozen(118, 214, 198);
+    private static Brush BrushSky => ThemeManager.IsLightTheme ? CreateFrozen(3, 105, 161) : CreateFrozen(125, 211, 252);
+    private static Brush BrushRose => ThemeManager.IsLightTheme ? CreateFrozen(185, 28, 28) : CreateFrozen(252, 165, 165);
+    private static Brush BrushMuted => ThemeManager.IsLightTheme ? CreateFrozen(100, 116, 139) : CreateFrozen(138, 150, 168);
+    private static Brush BrushCardIdleBg => ThemeManager.IsLightTheme ? CreateFrozen(255, 255, 255) : CreateFrozen(21, 24, 30);
+    private static Brush BrushCardIdleBorder => ThemeManager.IsLightTheme ? CreateFrozenAlpha(28, 15, 23, 42) : CreateFrozenAlpha(28, 255, 255, 255);
+    private static Brush BrushCardSelectedBg => ThemeManager.IsLightTheme ? CreateFrozenAlpha(26, 2, 132, 199) : CreateFrozen(26, 44, 68);
+    private static Brush BrushCardSelectedBorder => ThemeManager.IsLightTheme ? CreateFrozen(2, 132, 199) : CreateFrozen(96, 205, 255);
 
     private static readonly Brush BrushVaultGreenBg = CreateFrozenAlpha(32, 16, 185, 129);
     private static readonly Brush BrushVaultGreenBorder = CreateFrozenAlpha(75, 52, 211, 153);
     private static readonly Brush BrushVaultRedBg = CreateFrozenAlpha(32, 239, 68, 68);
     private static readonly Brush BrushVaultRedBorder = CreateFrozenAlpha(75, 248, 113, 113);
 
-    private static readonly Brush BrushMatOkBg = CreateFrozenAlpha(128, 16, 42, 34);
-    private static readonly Brush BrushMatOkBorder = CreateFrozenAlpha(78, 52, 211, 153);
-    private static readonly Brush BrushMatOkName = CreateFrozen(220, 233, 248);
-    private static readonly Brush BrushMatMissBg = CreateFrozenAlpha(148, 64, 20, 26);
-    private static readonly Brush BrushMatMissBorder = CreateFrozenAlpha(122, 248, 113, 113);
-    private static readonly Brush BrushMatMissDot = CreateFrozen(248, 113, 113);
-    private static readonly Brush BrushMatMissName = CreateFrozen(254, 205, 211);
+    private static Brush BrushMatOkBg => ThemeManager.IsLightTheme ? CreateFrozenAlpha(26, 5, 150, 105) : CreateFrozenAlpha(128, 16, 42, 34);
+    private static Brush BrushMatOkBorder => ThemeManager.IsLightTheme ? CreateFrozenAlpha(72, 5, 150, 105) : CreateFrozenAlpha(78, 52, 211, 153);
+    private static Brush BrushMatOkName => ThemeManager.IsLightTheme ? CreateFrozen(15, 23, 42) : CreateFrozen(220, 233, 248);
+    private static Brush BrushMatMissBg => ThemeManager.IsLightTheme ? CreateFrozenAlpha(24, 220, 38, 38) : CreateFrozenAlpha(148, 64, 20, 26);
+    private static Brush BrushMatMissBorder => ThemeManager.IsLightTheme ? CreateFrozenAlpha(78, 220, 38, 38) : CreateFrozenAlpha(122, 248, 113, 113);
+    private static Brush BrushMatMissDot => ThemeManager.IsLightTheme ? CreateFrozen(220, 38, 38) : CreateFrozen(248, 113, 113);
+    private static Brush BrushMatMissName => ThemeManager.IsLightTheme ? CreateFrozen(153, 27, 27) : CreateFrozen(254, 205, 211);
 
-    private static readonly Brush BrushRelicUnvaultBg = CreateFrozenAlpha(115, 16, 46, 38);
-    private static readonly Brush BrushRelicUnvaultBorder = CreateFrozenAlpha(98, 52, 211, 153);
-    private static readonly Brush BrushRelicVaultBg = CreateFrozenAlpha(105, 50, 22, 28);
-    private static readonly Brush BrushRelicVaultBorder = CreateFrozenAlpha(82, 248, 113, 113);
+    private static Brush BrushRelicUnvaultBg => ThemeManager.IsLightTheme ? CreateFrozenAlpha(24, 5, 150, 105) : CreateFrozenAlpha(115, 16, 46, 38);
+    private static Brush BrushRelicUnvaultBorder => ThemeManager.IsLightTheme ? CreateFrozenAlpha(78, 5, 150, 105) : CreateFrozenAlpha(98, 52, 211, 153);
+    private static Brush BrushRelicVaultBg => ThemeManager.IsLightTheme ? CreateFrozenAlpha(22, 220, 38, 38) : CreateFrozenAlpha(105, 50, 22, 28);
+    private static Brush BrushRelicVaultBorder => ThemeManager.IsLightTheme ? CreateFrozenAlpha(72, 220, 38, 38) : CreateFrozenAlpha(82, 248, 113, 113);
 
     private AppSettings? _settings;
     private AccountMasteryService? _mastery;
@@ -243,7 +241,7 @@ public partial class CraftingPlannerView : System.Windows.Controls.UserControl
     private Action<MarketItemEntry, int>? _openMarketDrawer;
     private Action<string>? _toggleFavorite;
 
-    private string? _selectedGoalUniqueName;
+    private string? _selectedKey;
     private bool _onlyNeeded = true;
     private bool _initialized;
     private int _lastMaxRelicSlots = 3;
@@ -282,7 +280,7 @@ public partial class CraftingPlannerView : System.Windows.Controls.UserControl
         Action<string> jumpToWiki,
         Action<string> jumpToMyRelics,
         Action<MarketItemEntry, int> openMarketDrawer,
-        Action<string> toggleFavorite)
+        Action<string> toggleFavorite, DropCodexService? codex = null)
     {
         _settings = settings;
         _mastery = mastery;
@@ -295,6 +293,18 @@ public partial class CraftingPlannerView : System.Windows.Controls.UserControl
         _jumpToMyRelics = jumpToMyRelics;
         _openMarketDrawer = openMarketDrawer;
         _toggleFavorite = toggleFavorite;
+        _codex = codex;
+        if (codex != null && !codex.IsLoaded)
+            _ = codex.IndexReady.ContinueWith(_ => Dispatcher.InvokeAsync(() => { if (IsVisible) RefreshPlanner(); }));
+        foreach (string name in new[] { "全部", "战甲", "武器", "MOD", "赋能", "材料", "遗物", "其他" })
+        {
+            var tab = new System.Windows.Controls.Button { Content = name, Padding = new Thickness(11, 5, 11, 5),
+                Margin = new Thickness(0, 2, 6, 2), Style = (Style)FindResource(name == _category ? "SegPillActiveBtn" : "SegPillBtn") };
+            tab.Click += (_, _) => SelectCategory(name);
+            GoalTabs.Children.Add(tab);
+        }
+        GoalFilter.ItemsSource = new[] { "全部", "未完成", "已完成" };
+        GoalFilter.SelectedIndex = 0;
         _initialized = true;
         RefreshPlanner();
     }
@@ -343,68 +353,48 @@ public partial class CraftingPlannerView : System.Windows.Controls.UserControl
             goals.Add(_planner.BuildGoalSummary(cat, _settings.ManualCraftCheckedKeys));
         }
 
-        if (_selectedGoalUniqueName != null &&
-            !goals.Any(g => g.Equipment.UniqueName.Equals(_selectedGoalUniqueName, StringComparison.OrdinalIgnoreCase)))
-        {
-            _selectedGoalUniqueName = null;
-        }
-
+        var cards = new List<PlannerFavoriteCardVm>();
+        if (_codex != null) WithStore(() => AddCollectionCards(cards));
         var vaultedIcon = TryFindResource("IconVaultedBadge") as ImageSource;
         var unvaultedIcon = TryFindResource("IconUnvaultedBadge") as ImageSource;
 
-        // 渲染左侧「我的收藏」卡片（Prime 右上角带出库/入库锁图标）
-        EmptyFavoritesHint.Visibility = goals.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-        var favCards = goals.Select(g =>
+        cards.AddRange(goals.Select(g =>
         {
-            bool selected = _selectedGoalUniqueName != null &&
-                            g.Equipment.UniqueName.Equals(_selectedGoalUniqueName, StringComparison.OrdinalIgnoreCase);
             int missingParts = g.Parts?.Count(p => p.OwnedCount < p.RequiredCount) ?? g.MissingMaterialTypes;
             int missingMats = g.Parts?.SelectMany(p => p.SubMaterials).Where(s => s.OwnedCount < s.RequiredCount)
                 .Select(s => s.Key).Distinct(StringComparer.OrdinalIgnoreCase).Count() ?? 0;
 
             string statusText = g.IsOwnedBuilt
                 ? "✅ 已拥有成品"
+                : g.TotalMaterialTypes == 0 ? "查看获取途径"
                 : missingParts > 0
                     ? $"还差 {missingParts} 个部件"
                     : missingMats > 0
                         ? $"还差 {missingMats} 项材料"
                         : "✅ 材料已齐，可制造";
-            var statusBrush = (g.IsOwnedBuilt || (missingParts == 0 && missingMats == 0)) ? BrushGreen : BrushMuted;
+            var statusBrush = (g.IsOwnedBuilt || (g.TotalMaterialTypes > 0 && missingParts == 0 && missingMats == 0)) ? BrushGreen : BrushMuted;
 
             ImageSource? lockImg = g.IsPrimeOrVaultable ? (g.IsVaulted ? vaultedIcon : unvaultedIcon) : null;
 
             return new PlannerFavoriteCardVm
             {
-                Equipment = g.Equipment,
+                Craft = g,
                 NameZh = g.Equipment.NameZh,
                 StatusText = statusText,
                 StatusBrush = statusBrush,
-                CardBg = selected ? BrushCardSelectedBg : BrushCardIdleBg,
-                CardBorder = selected ? BrushCardSelectedBorder : BrushCardIdleBorder,
                 VaultIcon = lockImg,
                 VaultTip = g.IsVaulted ? "已入库 (Vaulted)" : "当前出库 (Unvaulted)",
                 VaultBadgeBg = g.IsVaulted ? BrushVaultRedBg : BrushVaultGreenBg,
                 VaultBadgeBorder = g.IsVaulted ? BrushVaultRedBorder : BrushVaultGreenBorder,
                 ImageLoader = onLoaded => _visuals.GetImmediateOrCachedImage(g.SetSlug, g.Equipment.NameEn, onLoaded)
             };
-        }).ToList();
-        FavoritesListControl.ItemsSource = favCards;
+        }));
 
-        var selectedGoal = _selectedGoalUniqueName != null
-            ? goals.FirstOrDefault(g => g.Equipment.UniqueName.Equals(_selectedGoalUniqueName, StringComparison.OrdinalIgnoreCase))
-            : null;
-
-        // 右侧部件卡片列表（普通材料与 Prime 遗物内嵌于对应部件卡片内）
-        var scopeGoals = selectedGoal != null ? new List<PlannerGoalSummary> { selectedGoal } : goals;
+        var scopeGoals = RenderTargets(cards, goals);
+        if (scopeGoals.Count == 0) return;
         var aggregated = CraftingPlannerService.AggregatePartCards(scopeGoals);
-
-        int totalNeededParts = aggregated.Count(p => !p.IsComplete);
-        PlannerSummaryText.Text = goals.Count == 0
-            ? "点击左侧「＋ 添加收藏」或在「精通助手」点星标添加目标"
-            : $"已收藏 {goals.Count} 件装备 · 仍需获取 {totalNeededParts} 个部件/材料项";
-        InventorySourceHint.Text = _inventory.HasSnapshot
-            ? "进度已实时对接本地库存快照 · 点击材料查 Wiki，点击遗物直达我的遗物"
-            : "未导入库存快照（同步 AlecaFrame 后自动显示实时数量）";
+        InventorySourceHint.Text = _inventory.HasSnapshot ? "已同步库存" : "库存未同步";
+        InventorySourceHint.ToolTip = "点击材料查 Wiki，点击遗物直达我的遗物";
 
         IEnumerable<AggregatedPlannerPart> filtered = aggregated;
         if (_onlyNeeded)
@@ -489,6 +479,7 @@ public partial class CraftingPlannerView : System.Windows.Controls.UserControl
             var row = new PlannerMaterialRowVm
             {
                 Data = p,
+                Grades = _market.GradesFor(p.MarketSlug),
                 NameZh = p.NameZh,
                 GoalsSummaryText = p.GoalNamesZh.Count == 1
                     ? $"1 个目标 · {p.GoalNamesZh[0]}"
@@ -514,12 +505,9 @@ public partial class CraftingPlannerView : System.Windows.Controls.UserControl
         _currentRows = rows;
         MaterialsListControl.ItemsSource = rows;
         EmptyMaterialsHint.Visibility = rows.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-        EmptyMaterialsHint.Text = goals.Count == 0
-            ? "尚未收藏任何装备，请先在左侧添加收藏。"
-            : (_onlyNeeded ? "当前收藏目标所需部件与材料已全部集齐！" : "未找到匹配的部件或材料。");
-
-        if (AddFavoritePanel.Visibility == Visibility.Visible)
-            RefreshAddCandidates();
+        EmptyMaterialsHint.Text = q.Length > 0 ? "未找到匹配的部件或材料。" :
+            aggregated.Count == 0 ? "暂无制作配方，可切换到刷取出处。" :
+            "所需部件与材料已集齐，点击「全部」查看清单。";
 
         if (unpricedSlugs.Count > 0 && IsVisible)
             _ = AutoFetchMissingPricesAsync(unpricedSlugs);
@@ -625,62 +613,6 @@ public partial class CraftingPlannerView : System.Windows.Controls.UserControl
         catch { }
     }
 
-    private void ToggleAddFavorite_Click(object sender, RoutedEventArgs e)
-    {
-        bool opening = AddFavoritePanel.Visibility != Visibility.Visible;
-        AddFavoritePanel.Visibility = opening ? Visibility.Visible : Visibility.Collapsed;
-        if (opening)
-        {
-            AddFavoriteSearchBox.Focus();
-            RefreshAddCandidates();
-        }
-    }
-
-    private void AddFavoriteSearch_Changed(object sender, TextChangedEventArgs e) => RefreshAddCandidates();
-
-    private void RefreshAddCandidates()
-    {
-        if (_mastery == null || _settings == null) return;
-        string q = (AddFavoriteSearchBox.Text ?? "").Trim();
-        var favSet = new HashSet<string>(_settings.MasteryFavorites, StringComparer.OrdinalIgnoreCase);
-
-        IEnumerable<MasteryCatalogItem> src = _mastery.Catalog;
-        if (!string.IsNullOrEmpty(q))
-        {
-            string qCompact = string.Concat(q.Where(c => !char.IsWhiteSpace(c)));
-            src = src.Where(c =>
-                c.NameZh.Contains(q, StringComparison.OrdinalIgnoreCase) ||
-                c.NameEn.Contains(q, StringComparison.OrdinalIgnoreCase) ||
-                string.Concat(c.NameZh.Where(ch => !char.IsWhiteSpace(ch))).Contains(qCompact, StringComparison.OrdinalIgnoreCase) ||
-                string.Concat(c.NameEn.Where(ch => !char.IsWhiteSpace(ch))).Contains(qCompact, StringComparison.OrdinalIgnoreCase));
-        }
-        else
-        {
-            src = _mastery.QueryProgress("全部", "", "未精通").Select(x => x.Item);
-        }
-
-        var list = src.Take(30).Select(c =>
-        {
-            bool fav = favSet.Contains(c.UniqueName);
-            return new PlannerAddCandidateVm
-            {
-                Equipment = c,
-                NameZh = c.NameZh,
-                Category = c.Category,
-                ActionLabel = fav ? "★ 已收藏" : "＋ 添加",
-                ActionBrush = fav ? BrushGold : BrushCyan
-            };
-        }).ToList();
-        AddFavoriteResultsList.ItemsSource = list;
-    }
-
-    private void AddFavoriteResult_Click(object sender, MouseButtonEventArgs e)
-    {
-        if (AddFavoriteResultsList.SelectedItem is not PlannerAddCandidateVm cand) return;
-        _toggleFavorite?.Invoke(cand.Equipment.UniqueName);
-        RefreshAddCandidates();
-    }
-
     private void FavoriteCard_Click(object sender, MouseButtonEventArgs e)
     {
         if (e.OriginalSource is DependencyObject src)
@@ -692,8 +624,9 @@ public partial class CraftingPlannerView : System.Windows.Controls.UserControl
             }
         }
         if (sender is not FrameworkElement fe || fe.Tag is not PlannerFavoriteCardVm vm) return;
-        string un = vm.Equipment.UniqueName;
-        _selectedGoalUniqueName = string.Equals(_selectedGoalUniqueName, un, StringComparison.OrdinalIgnoreCase) ? null : un;
+        if (vm.Key == _selectedKey && !_combined) return;
+        _selectedKey = vm.Key;
+        ResetDetail();
         RefreshPlanner();
     }
 
@@ -701,7 +634,7 @@ public partial class CraftingPlannerView : System.Windows.Controls.UserControl
     {
         e.Handled = true;
         if (sender is not FrameworkElement fe || fe.Tag is not PlannerFavoriteCardVm vm) return;
-        _toggleFavorite?.Invoke(vm.Equipment.UniqueName);
+        if (vm.Craft != null) _toggleFavorite?.Invoke(vm.Craft.Equipment.UniqueName);
     }
 
     private void MaterialModeBtn_Click(object sender, RoutedEventArgs e)
@@ -713,7 +646,10 @@ public partial class CraftingPlannerView : System.Windows.Controls.UserControl
         RefreshPlanner();
     }
 
-    private void MaterialFilter_Changed(object sender, EventArgs e) => RefreshPlanner();
+    private void MaterialFilter_Changed(object sender, EventArgs e)
+    {
+        if (!_resetting) RefreshPlanner();
+    }
 
     private void MaterialPriceBtn_Click(object sender, RoutedEventArgs e)
     {

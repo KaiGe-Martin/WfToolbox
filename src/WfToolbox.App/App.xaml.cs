@@ -75,6 +75,8 @@ public partial class App : System.Windows.Application
         }
 
         _settings = AppPaths.LoadSettings();
+        ThemeManager.ApplyTheme(_settings.ThemeId);
+        UiScaleManager.ApplyScale(_settings.MainWindowScalePercent);
         // 并行预热本地大型 JSON 词库与市场目录，缩短主窗口首屏弹出时间
         var marketTask = Task.Run(() => new MarketService());
         var masteryTask = Task.Run(() => new AccountMasteryService(_settings));
@@ -97,7 +99,7 @@ public partial class App : System.Windows.Application
         _worldState = await worldTask;
         _visuals = await visualsTask;
         _visuals.EnsureVisualIndexAsync();
-        _whisperAlert = new WhisperAlertService(_settings, _logWatcher, _toast);
+        _whisperAlert = new WhisperAlertService(_settings, _logWatcher, _toast, _market, _ocr);
         _relicOverlayWindow = new RelicRewardOverlayWindow();
         _relicOverlay = new RelicOverlayService(_settings, _logWatcher, _ocr, _market, _mastery, _inventory, _relicOverlayWindow);
         _rivenOverlayWindow = new RivenOverlayWindow(_settings);
@@ -334,6 +336,20 @@ public partial class App : System.Windows.Application
                 return;
             }
 
+            if (!rivenOnly && MarketWhisper.TryParse(string.Join(" ", rawTexts), _market, out var message))
+            {
+                if (message == null)
+                    _toast.ShowResult("请核对交易私聊", "请只框选一条完整消息，包含英文物品名和白金价格。", rect.Left, rect.Bottom + 8, selection: rect);
+                else
+                {
+                    var item = message.Item;
+                    string stock = _inventory.GetScreenQuoteDetails(item);
+                    _toast.ShowResult(message.Label, $"{item.NameZh}  ·  {item.NameEn}\n{stock}".TrimEnd(),
+                        rect.Left, rect.Bottom + 8, autoHideSeconds: 15, selection: rect);
+                }
+                return;
+            }
+
             var report = _riven.AnalyzeRivenLines(rawTexts);
             if (!rivenOnly && lines.Count >= 2 && !RivenAnalyzerService.IsConfidentCard(report))
             {
@@ -470,7 +486,7 @@ public partial class App : System.Windows.Application
                 if (row.Mode=="invasion")
                 {
                     title="关注的入侵奖励";
-                    message=string.Join("、",row.Rewards);
+                    message = string.Join(row.InvasionChoices.Length > 0 ? "\n" : "、", row.Rewards);
                 }
                 else
                 {
@@ -495,35 +511,88 @@ public partial class App : System.Windows.Application
             }
     }
 
+    private static Color TrayColor(string key)
+    {
+        var color = ((System.Windows.Media.SolidColorBrush)Current.FindResource(key)).Color;
+        return Color.FromArgb(color.A, color.R, color.G, color.B);
+    }
+
     private sealed class TrayColors : Forms.ProfessionalColorTable
     {
-        public override Color ToolStripDropDownBackground => Color.FromArgb(32,39,53);
+        public override Color ToolStripDropDownBackground => TrayColor("BgCard");
         public override Color ImageMarginGradientBegin => ToolStripDropDownBackground;
         public override Color ImageMarginGradientMiddle => ToolStripDropDownBackground;
         public override Color ImageMarginGradientEnd => ToolStripDropDownBackground;
-        public override Color MenuItemSelected => Color.FromArgb(74,48,94);
-        public override Color MenuItemBorder => Color.FromArgb(136,117,180);
-        public override Color MenuBorder => Color.FromArgb(74,82,102);
-        public override Color SeparatorDark => MenuBorder;
+        public override Color MenuItemSelected => TrayColor("AccentSoft");
+        public override Color MenuItemBorder => TrayColor("AccentBorder");
+        public override Color MenuBorder => TrayColor("BorderStrong");
+        public override Color SeparatorDark => TrayColor("BorderSubtle");
         public override Color SeparatorLight => ToolStripDropDownBackground;
         public override Color CheckBackground => MenuItemSelected;
     }
 
     private sealed class TrayRenderer() : Forms.ToolStripProfessionalRenderer(new TrayColors())
     {
+        private static int VisibleWidth(Forms.ToolStrip? strip, Forms.ToolStripItem item) =>
+            strip == null ? item.Width : Math.Min(item.Width, Math.Max(0, strip.ClientRectangle.Width - item.Bounds.X));
+
         protected override void OnRenderMenuItemBackground(Forms.ToolStripItemRenderEventArgs e)
         {
-            if (!e.Item.Selected || !e.Item.Enabled) { base.OnRenderMenuItemBackground(e); return; }
-            var bounds = new Rectangle(2,1,e.Item.Width-4,e.Item.Height-2);
+            if (!e.Item.Selected || !e.Item.Enabled) return;
+            int width = VisibleWidth(e.ToolStrip, e.Item);
+            if (width <= 20) return;
+            var bounds = new Rectangle(6, 2, width - 12, e.Item.Height - 4);
             using var fill = new SolidBrush(ColorTable.MenuItemSelected);
-            e.Graphics.FillRectangle(fill,bounds);
-            using var accent = new SolidBrush(Color.FromArgb(186,148,218));
-            e.Graphics.FillRectangle(accent,bounds.X,bounds.Y,3,bounds.Height);
+            using var path = new System.Drawing.Drawing2D.GraphicsPath();
+            path.AddArc(bounds.Left, bounds.Top, 10, 10, 180, 90);
+            path.AddArc(bounds.Right - 10, bounds.Top, 10, 10, 270, 90);
+            path.AddArc(bounds.Right - 10, bounds.Bottom - 10, 10, 10, 0, 90);
+            path.AddArc(bounds.Left, bounds.Bottom - 10, 10, 10, 90, 90);
+            path.CloseFigure();
+            var smoothing = e.Graphics.SmoothingMode;
+            e.Graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+            e.Graphics.FillPath(fill, path);
+            e.Graphics.SmoothingMode = smoothing;
+        }
+
+        protected override void OnRenderItemCheck(Forms.ToolStripItemImageRenderEventArgs e)
+        {
+            int size = Math.Min(14, Math.Max(10, e.ImageRectangle.Width));
+            int left = Math.Max(10, e.ImageRectangle.Left + (e.ImageRectangle.Width - size) / 2 + 2);
+            var box = new Rectangle(left, (e.Item.Height - size) / 2, size, size);
+            using var pen = new Pen(TrayColor("AccentPrimary"), Math.Max(1.8f, size / 7.5f))
+            {
+                StartCap = System.Drawing.Drawing2D.LineCap.Round,
+                EndCap = System.Drawing.Drawing2D.LineCap.Round,
+                LineJoin = System.Drawing.Drawing2D.LineJoin.Round
+            };
+            var smoothing = e.Graphics.SmoothingMode;
+            e.Graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+            e.Graphics.DrawLines(pen, new PointF[]
+            {
+                new(box.Left + box.Width * .14f, box.Top + box.Height * .52f),
+                new(box.Left + box.Width * .42f, box.Top + box.Height * .78f),
+                new(box.Left + box.Width * .88f, box.Top + box.Height * .22f)
+            });
+            e.Graphics.SmoothingMode = smoothing;
+        }
+
+        protected override void OnRenderSeparator(Forms.ToolStripSeparatorRenderEventArgs e)
+        {
+            int width = VisibleWidth(e.ToolStrip, e.Item);
+            int y = e.Item.Height / 2;
+            using var pen = new Pen(ColorTable.SeparatorDark);
+            e.Graphics.DrawLine(pen, 10, y, Math.Max(10, width - 10), y);
         }
 
         protected override void OnRenderItemText(Forms.ToolStripItemTextRenderEventArgs e)
         {
-            if (e.Item.Selected && e.Item.Enabled) e.TextColor=Color.White;
+            var rect = e.TextRectangle;
+            int width = VisibleWidth(e.ToolStrip, e.Item);
+            e.TextRectangle = new Rectangle(rect.X, 0, Math.Max(10, width - rect.X - 10), e.Item.Height);
+            e.TextFormat = (e.TextFormat & ~Forms.TextFormatFlags.Bottom & ~Forms.TextFormatFlags.Top)
+                | Forms.TextFormatFlags.VerticalCenter | Forms.TextFormatFlags.SingleLine;
+            e.TextColor = TrayColor(!e.Item.Enabled ? "TextMuted" : e.Item.Selected ? "AccentPrimary" : "TextPrimary");
             base.OnRenderItemText(e);
         }
     }
@@ -532,8 +601,13 @@ public partial class App : System.Windows.Application
     {
         using var stream = GetResourceStream(new Uri("pack://application:,,,/WfToolbox;component/Assets/WT.ico")).Stream;
         using var icon = new System.Drawing.Icon(stream);
-        var menu = new Forms.ContextMenuStrip { Renderer=new TrayRenderer() { RoundedEdges=false },
-            BackColor=Color.FromArgb(32,39,53), ForeColor=Color.WhiteSmoke, ShowImageMargin=true };
+        var menu = new Forms.ContextMenuStrip
+        {
+            Renderer = new TrayRenderer { RoundedEdges = false },
+            ShowImageMargin = false,
+            ShowCheckMargin = true,
+            Padding = new Forms.Padding(2, 5, 2, 5)
+        };
         var startup = new Forms.ToolStripMenuItem("开机启动");
         startup.Click += (_,_) =>
         {
@@ -546,6 +620,8 @@ public partial class App : System.Windows.Application
         };
         menu.Opening += (_,_) =>
         {
+            menu.BackColor = TrayColor("BgCard");
+            menu.ForeColor = TrayColor("TextPrimary");
             try { startup.Checked=LoginStartup.IsEnabled(); startup.Enabled=true; }
             catch (Exception ex) when (ex is COMException or UnauthorizedAccessException)
             { startup.Enabled=false; startup.ToolTipText=ex.Message; }
@@ -560,6 +636,9 @@ public partial class App : System.Windows.Application
         menu.Items.Add(new Forms.ToolStripSeparator());
         menu.Items.Add(startup);
         menu.Items.Add("退出 WfToolbox", null, (_, _) => Dispatcher.Invoke(ExitApplication));
+
+        foreach (Forms.ToolStripMenuItem item in menu.Items.OfType<Forms.ToolStripMenuItem>())
+            item.Padding = new Forms.Padding(4, 6, 12, 6);
 
         _trayIcon = new Forms.NotifyIcon
         {

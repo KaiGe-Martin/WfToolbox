@@ -5,6 +5,7 @@
     <Application.Resources>
         <ResourceDictionary>
             <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="Views/Themes/Theme.Linear.xaml"/>
                 <ResourceDictionary Source="Views/Theme.xaml"/>
                 <ResourceDictionary Source="Views/GameIcons.xaml"/>
                 <ResourceDictionary Source="Views/RewardQuoteCard.xaml"/>

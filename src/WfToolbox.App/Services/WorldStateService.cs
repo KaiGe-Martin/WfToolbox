@@ -436,8 +436,7 @@ public partial class WorldStateService : IDisposable
             StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries) ?? [];
 
     internal static bool HasFissureWatchSelection(FissureWatchFilter filter) =>
-        filter.WatchedModes.Count > 0 && filter.WatchedTiers.Count > 0 &&
-        (filter.WatchedMissionTypes.Count > 0 || ExtraFissureMissions(filter).Length > 0);
+        filter.WatchedModes.Count > 0 && filter.WatchedTiers.Count > 0;
 
     private static string FissureMissionKey(string name) => name == "虚空级联" ? "虚空覆涌" : name;
 
@@ -460,7 +459,8 @@ public partial class WorldStateService : IDisposable
 
     public static bool MatchesWatchFilter(FissureItem f, FissureWatchFilter filter) =>
         filter.WatchedModes.Contains(f.ModeTag) && filter.WatchedTiers.Contains(f.TierZh) &&
-        WatchesFissureMission(filter, f.MissionTypeZh);
+        ((filter.WatchedMissionTypes.Count == 0 && ExtraFissureMissions(filter).Length == 0) ||
+         WatchesFissureMission(filter, f.MissionTypeZh));
 
     public CycleStatusItem[] GetMiniBarCycles() =>
         Cycles.Where(c => _settings.MiniBarWorlds.Contains(c.Zone)).ToArray();

@@ -204,8 +204,8 @@ public sealed class CraftingPlannerService
                 {
                     int craftedComp = isBuilt
                         ? ing.Count
-                        : _inventory.GetRawItemCount(ing.ItemType)
-                          + _inventory.GetCraftedComponentCountByBp(ing.BpItemType)
+                        : Math.Max(_inventory.GetRawItemCount(ing.ItemType),
+                            _inventory.GetCraftedComponentCountByBp(ing.BpItemType))
                           + _inventory.GetFoundryItemCount(ing.BpItemType);
 
                     int unbuiltCount = Math.Max(0, ing.Count - craftedComp);

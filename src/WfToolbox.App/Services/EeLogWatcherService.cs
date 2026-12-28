@@ -133,6 +133,8 @@ public class EeLogWatcherService : IDisposable
     private readonly HashSet<string> _relicRewardPlayers = new(StringComparer.Ordinal);
     internal int RelicRewardCount { get; private set; }
 
+    private readonly DojoTradeReader _dojo = new();
+    internal event Action<DojoTrade, string>? TradeConfirmed;
     public event Action<LogDetectionEvent>? DetectionRaised;
     public MissionRunJournal? TaskJournal { get; init; }
     public event Action? StateUpdated;
@@ -225,6 +227,7 @@ public class EeLogWatcherService : IDisposable
 
     private void ResetStateForRestart()
     {
+        _dojo.Reset();
         Coda.Reset();
         Hunt.ResetSession();
         Thralls.Reset();
@@ -354,6 +357,9 @@ public class EeLogWatcherService : IDisposable
     {
         if (string.IsNullOrWhiteSpace(line)) return;
         TaskJournal?.Observe(line, PlayerName, isReplay);
+        if (!isReplay && _dojo.Observe(line, line.Contains("Dialog.lua: Dialog::Create", StringComparison.Ordinal)
+            ? TaskJournal?.TimeOf(line) ?? default : default, false) is { } trade && PlayerName.Length > 0)
+            TradeConfirmed?.Invoke(trade, PlayerName);
         Coda.Observe(line, PlayerName, TaskJournal, isReplay);
         Hunt.Observe(line, isReplay);
         Thralls.Observe(line, isReplay);

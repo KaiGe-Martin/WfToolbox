@@ -55,6 +55,7 @@ public class EquipmentPartSlotInfo
     public string ShortNameZh { get; init; } = "";
     public int OwnedTradable { get; init; }
     public int OwnedTotalForCraft { get; init; }
+    public string? ComponentStock { get; init; }
     public int RequiredCount { get; init; } = 1;
     public int Ducats { get; init; }
     public bool IsResource { get; init; }
@@ -645,6 +646,7 @@ public sealed class LocalInventoryService : IDisposable
                 {
                     var itemType = ReadString(el, "ItemType");
                     if (string.IsNullOrEmpty(itemType)) continue;
+                    itemType = AccountMasteryService.CanonicalEquipment(itemType);
                     next.OwnedEquipmentGameRefs.Add(itemType);
                     if (eqArrName is "LongGuns" or "Pistols" or "Melee")
                         next.BuiltWeaponsByGameRef[itemType] = next.BuiltWeaponsByGameRef.GetValueOrDefault(itemType, 0) + 1;
@@ -764,6 +766,26 @@ public sealed class LocalInventoryService : IDisposable
             counts[new(item.Slug, Subtype: "radiant")] = relic.Radiant;
         }
         return new(snapshot.SyncedAt, snapshot.Platinum, counts);
+    }
+
+    internal bool ApplyDojoTrade(DojoTrade trade, MarketItemEntry item)
+    {
+        lock (_syncLock)
+        {
+            if (_state == null || _state.SourceFileWriteUtc == DateTime.MinValue ||
+                _state.SyncedAt >= trade.Utc || _state.SourceFileWriteUtc >= trade.Utc ||
+                _state.LocalSlugDeltas.ContainsKey(item.Slug) ||
+                (trade.Sold && GetTradableCountForItem(item) < trade.Quantity)) return false;
+            // Provisional counts are replaced by the next complete inventory, never added to it.
+            int delta = trade.Sold ? -trade.Quantity : trade.Quantity;
+            _state.TradableCountsByGameRef[item.GameRef] = GetTradableCountForItem(item) + delta;
+            _state.RawAllCountsByGameRef[item.GameRef] = Math.Max(0, _state.RawAllCountsByGameRef.GetValueOrDefault(item.GameRef) + delta);
+            _state.Platinum = Math.Max(0, _state.Platinum + (trade.Sold ? trade.Platinum : -trade.Platinum));
+            RebuildDerivedViews();
+            SaveEncryptedCache();
+        }
+        Updated?.Invoke();
+        return true;
     }
 
     public void AdjustLocalPartDelta(string slug, int delta)
@@ -1028,12 +1050,17 @@ public sealed class LocalInventoryService : IDisposable
             .ToList();
     }
 
-    public IEnumerable<PrimeSetProgressRow> GetGuideSets(bool frames, bool resurgence, HashSet<string> rewards)
+    public IEnumerable<PrimeSetProgressRow> GetGuideSets(string category, bool resurgence, HashSet<string> rewards)
     {
         foreach (var spec in _primeSpecs)
         {
-            bool categoryMatches = frames ? spec.TypeRaw == "Warframes" : spec.TypeRaw is "Primary" or "Secondary" or "Melee" or "Arch-Gun" or "Arch-Melee";
-            if (!categoryMatches || (!resurgence && spec.Vaulted) || !spec.Parts.Any(p => rewards.Contains(p.PartEn))) continue;
+            string group = spec.TypeRaw switch
+            {
+                "Warframes" => "战甲",
+                "Primary" or "Secondary" or "Melee" or "Arch-Gun" or "Arch-Melee" or "Weapons" => "武器",
+                _ => "其他"
+            };
+            if (group != category || (!resurgence && spec.Vaulted) || !spec.Parts.Any(p => rewards.Contains(p.PartEn))) continue;
             var owned = _primeSets.FirstOrDefault(s => s.EquipmentEn == spec.NameEn);
             if (owned != null) { yield return owned; continue; }
 
@@ -1050,7 +1077,8 @@ public sealed class LocalInventoryService : IDisposable
     }
 
     public bool IsEquipmentOwnedBuilt(string? uniqueName) =>
-        !string.IsNullOrEmpty(uniqueName) && _state != null && _state.OwnedEquipmentGameRefs.Contains(uniqueName);
+        !string.IsNullOrEmpty(uniqueName) && _state != null && (_state.OwnedEquipmentGameRefs.Contains(AccountMasteryService.CanonicalEquipment(uniqueName)) ||
+            (uniqueName == AccountMasteryService.SunMoonAlias + "Weapon" && _state.OwnedEquipmentGameRefs.Contains(AccountMasteryService.SunMoonAlias)));
 
     public int GetRawItemCount(string? gameRef) =>
         !string.IsNullOrEmpty(gameRef) && _state != null
@@ -1183,7 +1211,8 @@ public sealed class LocalInventoryService : IDisposable
         }
 
         // 3. 常规非 Prime 战甲（如 Atlas、Rhino、Citrine）：生成总图/头部神经光元/机体/系统 + 电池 5 槽
-        if (equip.Category == "战甲" && !equip.NameEn.Contains("Umbra", StringComparison.OrdinalIgnoreCase))
+        if (equip.Category == "战甲" && !equip.NameEn.Contains("Umbra", StringComparison.OrdinalIgnoreCase) &&
+            !_recipes.ContainsKey(equip.UniqueName))
         {
             string leaf = Path.GetFileName(equip.UniqueName);
             string cleanName = equip.NameEn.Replace(" ", "");
@@ -1241,7 +1270,7 @@ public sealed class LocalInventoryService : IDisposable
         if (!string.IsNullOrEmpty(equip.UniqueName) && _recipes.TryGetValue(equip.UniqueName, out var recipe))
         {
             var nonResIngs = recipe.Ingredients.Where(i => !i.IsResource && i.Count > 0).ToList();
-            if (nonResIngs.Count > 0)
+            if (nonResIngs.Count > 0 || !string.IsNullOrWhiteSpace(recipe.BpItemType))
             {
                 var recipeSlots = new List<EquipmentPartSlotInfo>();
                 if (!string.IsNullOrWhiteSpace(recipe.BpItemType))
@@ -1267,24 +1296,32 @@ public sealed class LocalInventoryService : IDisposable
                     string checkRef = ing.IsComponent && !string.IsNullOrWhiteSpace(ing.BpItemType) ? ing.BpItemType! : ing.ItemType;
                     var partMkt = !string.IsNullOrWhiteSpace(ing.MarketSlug) ? _market.FindBySlug(ing.MarketSlug!) : _market.FindByGameRef(checkRef);
                     int tradable = partMkt != null ? GetTradableCountForItem(partMkt) : 0;
-                    int ownedTotal = GetRawItemCount(ing.ItemType)
-                                     + GetBuiltWeaponCount(ing.ItemType)
-                                     + GetFoundryItemCount(ing.ItemType)
-                                     + GetLocalDeltaBySlug(partMkt?.Slug ?? ing.MarketSlug);
+                    int ownedTotal = GetRawItemCount(ing.ItemType) + GetBuiltWeaponCount(ing.ItemType)
+                        + GetFoundryItemCount(ing.ItemType) + GetLocalDeltaBySlug(partMkt?.Slug ?? ing.MarketSlug);
+                    string? stock = null;
                     if (ing.IsComponent && !string.IsNullOrWhiteSpace(ing.BpItemType))
                     {
-                        ownedTotal += GetRawItemCount(ing.BpItemType)
-                                      + GetCraftedComponentCountByBp(ing.BpItemType)
-                                      + GetFoundryItemCount(ing.BpItemType);
+                        string bp = ing.BpItemType;
+                        // 兼容旧快照的展示名前缀，如 AtlasChassisBlueprint。
+                        if (equip.Category == "战甲" && recipe.BpItemType.EndsWith("Blueprint", StringComparison.Ordinal) &&
+                            bp.StartsWith(recipe.BpItemType[..^"Blueprint".Length], StringComparison.Ordinal) &&
+                            GetRawItemCount(bp) + GetFoundryItemCount(bp) + GetCraftedComponentCountByBp(bp) == 0)
+                            bp = "/Lotus/Types/Recipes/WarframeRecipes/" + equip.NameEn.Replace(" ", "") + bp[(recipe.BpItemType.Length - "Blueprint".Length)..];
+                        int made = Math.Max(GetRawItemCount(ing.ItemType), GetCraftedComponentCountByBp(bp));
+                        int prints = Math.Max(tradable, GetRawItemCount(bp) + GetLocalDeltaBySlug(partMkt?.Slug ?? ing.MarketSlug));
+                        int building = GetFoundryItemCount(bp);
+                        ownedTotal = prints + made + building;
+                        stock = $"蓝图 ×{prints} · 已制作 ×{made}" + (building > 0 ? $" · 制作中 ×{building}" : "");
                     }
-                    ownedTotal = Math.Max(tradable, ownedTotal);
+                    else ownedTotal = Math.Max(tradable, ownedTotal);
 
                     recipeSlots.Add(new EquipmentPartSlotInfo
                     {
                         PartSlug = partMkt?.Slug ?? ing.MarketSlug,
                         PartNameZh = ing.NameZh,
                         PartNameEn = ing.NameEn,
-                        ShortNameZh = ShortenPartLabel(ing.NameZh, equip.NameZh, equip.NameEn),
+                        ComponentStock = stock,
+                        ShortNameZh = ShortenPartLabel(ing.NameZh, equip.NameZh, equip.NameEn).Replace(" 蓝图", ""),
                         OwnedTradable = tradable,
                         OwnedTotalForCraft = ownedTotal,
                         RequiredCount = ing.Count,

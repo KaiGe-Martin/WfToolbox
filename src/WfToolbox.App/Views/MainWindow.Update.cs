@@ -74,7 +74,7 @@ public partial class MainWindow
         if (VersionBadgeBorder == null || VersionBadgeText == null || VersionBadgeButton == null) return;
         VersionBadgeBorder.Background = new SolidColorBrush(System.Windows.Media.Color.FromArgb(0x36, 0xF7, 0xC9, 0x48));
         VersionBadgeBorder.BorderBrush = new SolidColorBrush(System.Windows.Media.Color.FromArgb(0xCC, 0xF7, 0xC9, 0x48));
-        VersionBadgeText.Foreground = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0xFF, 0xDF, 0x6B));
+        VersionBadgeText.SetResourceReference(System.Windows.Controls.TextBlock.ForegroundProperty, "AccentGold");
         VersionBadgeText.Text = $"✨ v{newVersion} 可更新";
         VersionBadgeButton.ToolTip = $"发现新版本 v{newVersion}（当前 {Models.AppPaths.AppVersion}），点击查看更新内容并一键升级重启";
 

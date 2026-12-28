@@ -8,26 +8,6 @@ public sealed record ToastPosition(int X,int Y);
 public sealed record QuickDropPosition(int X, int Y);
 public sealed record RivenPanelPosition(double X, double Y);
 
-public enum MacroTriggerMode
-{
-    Toggle,
-    Hold
-}
-
-public class MacroProfileConfig
-{
-    public string Id { get; set; } = "";
-    public string Name { get; set; } = "";
-    public string Description { get; set; } = "";
-    public string HotkeyHint { get; set; } = "鼠标前进侧键 (XButton2)";
-    public string BuiltInKey { get; set; } = "";
-    public string CustomScriptPath { get; set; } = "";
-    public List<string> BoundWarframes { get; set; } = new();
-    public bool ManualOnly { get; set; }
-    public MacroTriggerMode TriggerMode { get; set; } = MacroTriggerMode.Toggle;
-    public bool Enabled { get; set; } = true;
-}
-
 public sealed class BountyWatchFilter
 {
     public List<string> MissionTypes { get; set; } = [];
@@ -64,11 +44,7 @@ public class AppSettings
     public bool NotifyArbEnd { get; set; } = true;
     public bool NotifyMarket { get; set; } = true;
     public bool NotifyMarketHigh { get; set; } = true;
-    public string AhkExecutablePath { get; set; } = "";
     public string EeLogPath { get; set; } = "";
-    public bool AutoSwitchByWarframe { get; set; } = true;
-    public bool AutoResetOnMissionEnd { get; set; } = true;
-    public bool ShowInGameMacroTooltip { get; set; } = true;
 
     // 核桃助手自动选奖浮窗开关（内置自 WFCD/WFInfo Apache-2.0）
     public bool EnableRelicAutoOverlay { get; set; } = true;
@@ -110,9 +86,16 @@ public class AppSettings
 
     // 后台私聊交易提醒配置
     public bool EnableWhisperAlert { get; set; } = true;
-    public bool WhisperAlertOnlyInBackground { get; set; } = true;
+    public bool WhisperTradeOcr { get; set; } = false;
+    public double[]? WhisperChatRegion { get; set; }
 
     public int MainWindowScalePercent { get; set; } = 100;
+    public string ThemeId { get; set; } = "linear";
+    public bool NavExpanded { get; set; } = true;
+    public bool InventoryCompactView { get; set; }
+    public bool MasteryCompactView { get; set; }
+    public bool RelicCompactView { get; set; }
+    public bool TasksPendingOnly { get; set; } = true;
     public double? MainWindowWidth { get; set; }
     public double? MainWindowHeight { get; set; }
     public bool MainWindowMaximized { get; set; }
@@ -133,10 +116,11 @@ public class AppSettings
     public double MiniBarLeft { get; set; } = -1;
     public double MiniBarTop { get; set; } = 14;
 
+    public double? OrderEditLeft { get; set; }
+    public double? OrderEditTop { get; set; }
     public string PlayerAccountGid { get; set; } = "";
     public DateTime ProfileRetryUtc { get; set; }
 
-    public List<MacroProfileConfig> MacroProfiles { get; set; } = new();
     public FissureWatchFilter FissureWatch { get; set; } = new();
     public BountyWatchFilter BountyWatch { get; set; } = new();
     public ReservedInventoryStore ReservedInventory { get; set; } = new();
@@ -155,7 +139,6 @@ public static class AppPaths
     public static string WorkspaceRoot { get; } = ResolveRoot();
     public static string AssetsDir => Path.Combine(WorkspaceRoot, "assets");
     public static string DataDir => Path.Combine(AssetsDir, "data");
-    public static string AhkDir => Path.Combine(AssetsDir, "ahk");
     public static string HudTemplatesDir => Path.Combine(AssetsDir, "hud_templates");
     public static string ConfigDir => Path.Combine(WorkspaceRoot, "config");
     public static string SettingsFile => Path.Combine(ConfigDir, "settings.json");
@@ -180,8 +163,7 @@ public static class AppPaths
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
         while (dir != null)
         {
-            if (File.Exists(Path.Combine(dir.FullName, "WfToolbox.sln")) ||
-                Directory.Exists(Path.Combine(dir.FullName, "assets", "ahk")))
+            if (File.Exists(Path.Combine(dir.FullName, "WfToolbox.sln")))
             {
                 return dir.FullName;
             }
@@ -217,7 +199,6 @@ public static class AppPaths
             {
                 var loaded = JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(candidate), JsonOpts)
                     ?? throw new JsonException();
-                loaded.MacroProfiles ??= [];
                 loaded.WeeklyExchanges ??= [];
                 loaded.MasteryFavorites ??= [];
                 const string oldOrion = "/Lotus/Powersuits/SiriusOrion/OrionSuit";

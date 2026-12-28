@@ -528,8 +528,9 @@ public partial class LichView : System.Windows.Controls.UserControl
             var row = new DockPanel();
             if (option != null)
             {
-                var tag = new TextBlock { Text = option.Element, FontSize = 11.5, Margin = new Thickness(5, 0, 0, 0),
+                var tag = new TextBlock { Text = option.Element, Margin = new Thickness(5, 0, 0, 0),
                     VerticalAlignment = VerticalAlignment.Center, Foreground = (Brush)FindResource(option.ColorKey) };
+                tag.SetResourceReference(TextBlock.FontSizeProperty, UiScaleManager.FontSizeMetaKey);
                 DockPanel.SetDock(tag, Dock.Right);
                 row.Children.Add(tag);
             }
@@ -645,7 +646,7 @@ public partial class LichView : System.Windows.Controls.UserControl
     {
         var panel = new StackPanel();
         var header = new DockPanel();
-        var close = new Button { Content = "×", Style = (Style)FindResource("PillBtn") };
+        var close = new Button { Style = (Style)FindResource("DialogCloseButton"), Width = 26, Height = 26 };
         close.Click += (_, _) => _overlay?.Close();
         DockPanel.SetDock(close, Dock.Right);
         header.Children.Add(close);

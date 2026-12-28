@@ -5,7 +5,52 @@ namespace WfToolbox.App.Views;
 
 public partial class MarketOrdersView
 {
+    private DateTime _ordersReadUtc;
+    private DateTime _lastDojoUtc;
     private TradeStock? _tradeStock;
+
+    internal async Task SyncDojoAsync(DojoTrade trade, string player, AppSettings settings, EeLogWatcherService log,
+        LocalInventoryService inventory, Action<string> status)
+    {
+        bool SameAccount() => settings.InventorySyncEnabled && settings.SyncMarketTrades && Connected &&
+            player.Length > 0 && player.Equals(log.PlayerName, StringComparison.OrdinalIgnoreCase) &&
+            LocalAvatarLoadout.PlayerKey(AccountName).Equals(player, StringComparison.OrdinalIgnoreCase);
+        if (!SameAccount() || _market == null || trade.Utc <= _lastDojoUtc ||
+            (DateTime.UtcNow - trade.Utc).TotalSeconds is < -3 or > 60 || trade.Resolve(_market) is not { } item) return;
+
+        // The next snapshot can already contain this trade. Never apply its difference twice.
+        _lastDojoUtc = trade.Utc;
+        ResetTradeSync();
+        string detail = $"{(trade.Sold ? "售出" : "买入")} {trade.Name} ×{trade.Quantity} · {trade.Platinum}p";
+        bool newerSnapshot = inventory.SyncedAt >= trade.Utc;
+        bool applied = inventory.ApplyDojoTrade(trade, item);
+        string stock = applied ? "库存已暂记" : "库存以最新快照为准";
+        if (!synchronized || !IsEnabled || newerSnapshot || _ordersReadUtc >= trade.Utc ||
+            !bySlug.TryGetValue(item.Slug, out var catalog) ||
+            trade.Match(_ownRows.Select(row => row.Order), catalog.Id) is not { } order)
+        {
+            status($"{detail} · {stock}。挂单未唯一匹配或已变动，请核对。");
+            return;
+        }
+        var expected = _ownRows.Select(r => r.Order).ToList();
+        var source = _ownRows;
+        bool Current() => SameAccount() && _lastDojoUtc == trade.Utc && ReferenceEquals(source, _ownRows) && synchronized;
+        await RunAsync(async () =>
+        {
+            bool closed;
+            try { closed = await account.CloseMatchedOrderAsync(order, trade.Quantity, Current, expected); }
+            catch
+            {
+                synchronized = false;
+                status($"{detail} · 登记结果不明，请刷新挂单核对，不会重试。");
+                throw;
+            }
+            status(closed ? $"{detail} · {stock} · WFM 已登记，剩余 {order.Quantity - trade.Quantity} 件。" :
+                $"{detail} · 挂单已变化，未重复登记。");
+            if (SameAccount()) await RefreshAsync();
+        });
+    }
+
     private readonly HashSet<string> _changedOrders = [];
 
     internal void ResetTradeSync()
@@ -27,6 +72,7 @@ public partial class MarketOrdersView
                 status(!SameAccount() ? "请确认游戏与 WFM 已登录同一账号，并开启库存同步。" : "等待下一次完整库存同步建立对照。");
             return;
         }
+        if (current.Time <= _lastDojoUtc) return;
         var previous = _tradeStock;
         if (previous != null && current.Time <= previous.Time) return;
         _tradeStock = current;

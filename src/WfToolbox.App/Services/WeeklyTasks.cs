@@ -33,6 +33,8 @@ public record TaskLine(string Title, string Detail = "", bool Priority = false, 
     public TaskLine[] Stages { get; init; } = [];
     public string[] CalendarChallenges { get; init; } = [];
     public string? CalendarTaskKey { get; init; }
+    public TaskLine[] InvasionChoices { get; init; } = [];
+    internal bool MatchesMark(string key) => Key == key || InvasionChoices.Any(side => side.Key == key);
     public string? InvasionLocation { get; init; }
     public string InvasionRole { get; init; } = "";
     public bool IsSingleSidedInvasion { get; init; }
@@ -109,6 +111,17 @@ public partial class WorldStateService
             !_missionTypes.TryGetValue(logged, out var mission)) return task.Title;
         return $"{location}　·　{mission}（实战）";
     }
+    internal string[] ShowTaskRewards(TaskLine task, MissionRunJournal? journal, string player)
+    {
+        if (task.InvasionChoices.Length == 0) return task.Rewards;
+        return task.InvasionChoices.Select((choice, index) =>
+        {
+            string mission = journal?.LoggedInvasionType(choice, player) is { } logged &&
+                _missionTypes.TryGetValue(logged, out var actual) ? $"{actual}（实战）" : choice.Title;
+            return mission == "任务类型待更新" ? task.Rewards[index] : $"{task.Rewards[index]} · {mission}";
+        }).ToArray();
+    }
+
     private string[] RewardLabels(JsonElement reward)
     {
         var items = Rows(reward,"countedItems").Select(x => $"{TaskName(Str(x,"ItemType"))} ×{Str(x,"ItemCount")}").ToList();
@@ -340,16 +353,24 @@ public partial class WorldStateService
                 .Where(s => s.Rewards.Length > 0)
                 .ToArray();
             bool singleSided = activeSides.Length == 1;
+            var choices = new List<TaskLine>(2);
+            var location = Place(node);
             foreach(var (side, infoKey, role, payout, reward) in activeSides)
             {
                 var ally=Str(x,side);
                 var forecast = missions.GetValueOrDefault((id,node,ally));
                 bool predicted = !string.IsNullOrEmpty(forecast);
                 var mission = TaskName(predicted ? forecast! : Str(Prop(x,infoKey),"missionType"));
-                var location = Place(node);
+                string faction = ally switch
+                {
+                    "FC_CORPUS" => "科普斯",
+                    "FC_GRINEER" => "克隆尼",
+                    "FC_INFESTATION" => "感染者",
+                    _ => TaskName(ally)
+                };
                 var label = mission.Length == 0 ? "任务类型待更新" : predicted ? $"{mission}（预测）" : mission;
-                invasions.Add(Line(x,"invasion",ally,$"{location}　·　{label}",
-                    $"支援 {TaskName(ally)}",node,ally) with
+                choices.Add(Line(x, "invasion", ally, singleSided ? $"{location}　·　{label}" : label,
+                    $"支援{faction}", node, ally) with
                 {
                     InvasionLocation = location,
                     InvasionRole = role,
@@ -357,6 +378,17 @@ public partial class WorldStateService
                     Priority = mission is "歼灭" or "捕获" or "破坏",
                     Rewards = reward,
                     RewardKinds = Rows(payout,"countedItems").Select(r=>RewardCategory(Str(r,"ItemType"))).Concat(Rows(payout,"items").Select(r=>RewardCategory(r.ToString()))).Distinct().ToArray()
+                });
+            }
+            if (singleSided) invasions.Add(choices[0]);
+            else if (choices.Count == 2)
+            {
+                invasions.Add(Line(x, "invasion", node, $"{location} · 奖励二选一", node: node) with
+                {
+                    InvasionChoices = choices.ToArray(),
+                    Priority = choices.Any(c => c.Priority),
+                    Rewards = choices.Select(c => $"{c.Detail}：{string.Join("、", c.Rewards)}").ToArray(),
+                    RewardKinds = choices.SelectMany(c => c.RewardKinds).Distinct().ToArray()
                 });
             }
         }
