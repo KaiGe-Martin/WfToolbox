@@ -10,7 +10,7 @@ internal sealed record UpdatePackage(string Version, string Notes, string Lite, 
     internal const string Releases = "https://github.com/KaiGe-Martin/WfToolbox/releases";
     private const string PublicKey = "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEZHl4f9F9nKLzAoW3wFCDXao6JaT1hCAYB/0AhOHALqei+gbMWcxZt5M5I0nPbP/Pm5bN2uzuxmj+FbEeUWphYw==";
     internal static System.Version Current => typeof(UpdatePackage).Assembly.GetName().Version!;
-    internal string Url(bool standalone) => $"{Releases}/download/v{Version}/WfToolbox_v{Version}{(standalone ? "_win-x64_standalone" : "")}.zip";
+    internal string DownloadPath(bool standalone) => $"/download/v{Version}/WfToolbox_v{Version}{(standalone ? "_win-x64_standalone" : "")}.zip";
 
     internal static UpdatePackage Read(string envelope)
     {
