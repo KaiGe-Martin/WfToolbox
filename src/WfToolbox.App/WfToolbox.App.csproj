@@ -15,6 +15,7 @@
     <InformationalVersion>1.1.2</InformationalVersion>
   </PropertyGroup>
   <ItemGroup>
+    <AssemblyMetadata Include="CnbRepository" Value="kaige-wftoolbox/wftoolbox" />
     <InternalsVisibleTo Include="WfToolbox.Tests" />
     <PackageReference Include="Microsoft.ML.OnnxRuntime" Version="1.32.0" GeneratePathProperty="true" />
     <Content Include="$(PkgMicrosoft_ML_OnnxRuntime)/LICENSE" Link="Assets/RivenOcr/ONNX-Runtime-LICENSE.txt" CopyToPublishDirectory="PreserveNewest" />
