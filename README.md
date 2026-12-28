@@ -35,6 +35,8 @@
 
 ## 安装与使用
 
+**[国内下载与安装说明（腾讯 CNB）](https://cnb.cool/kaige-wftoolbox/wftoolbox)**　如果自动更新或 GitHub 下载较慢，可以从这里获取同版本的正式包。
+
 1. 前往 **[在线新手引导页](https://kaige-martin.github.io/WfToolbox/)** 或本仓库右侧 **[Releases](../../releases)** 页面，按需选择以下任一版本下载（**普通玩家无需安装 .NET SDK**）：
    - **`WfToolbox_v1.1.2_win-x64_standalone.zip`（推荐 · 绿色独立版，约 93 MB）**：已内置 `.NET 8.0` 运行库，解压即用、零环境依赖。
      - GitHub 直链：[点击下载](https://github.com/KaiGe-Martin/WfToolbox/releases/download/v1.1.2/WfToolbox_v1.1.2_win-x64_standalone.zip)
