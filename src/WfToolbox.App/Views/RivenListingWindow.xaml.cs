@@ -20,7 +20,9 @@ public partial class RivenListingWindow : Window
         InitializeComponent();
         _riven = riven;
         _market = market;
-        Account.Text = market.Connected ? $"Warframe Market　·　{market.AccountName}" : "未登录，请先在账号设置登录 Warframe Market";
+        Account.Text = market.Connected
+            ? (StreamerModeState.IsEnabled ? "Warframe Market　·　已登录（直播隐藏）" : $"Warframe Market　·　{market.AccountName}")
+            : "未登录，请先在账号设置登录 Warframe Market";
         Rank.ItemsSource = Enumerable.Range(0, 9);
         Rank.SelectedIndex = rank;
         Mastery.Text = details.Mastery?.ToString() ?? "";

@@ -12,6 +12,7 @@ public class MarketItemEntry
     public int Ducats { get; set; }
     // 同一件可能在不同遗物中占用不同稀有度槽，不能从杜卡德反推。
     public List<string> RelicGrades { get; } = [];
+    internal string? FormerName { get; set; }
     public bool Vaulted { get; set; }
     public List<string> Tags { get; set; } = new();
     public int? MaxRank { get; set; }
@@ -141,6 +142,11 @@ public class MarketService
             if (loaded == null) return;
             foreach (var it in loaded)
             {
+                if (ArcaneNames.Resolve(it.NameEn) is { } names)
+                {
+                    it.NameZh = names.Current;
+                    it.FormerName = names.Former;
+                }
                 _items.Add(it);
                 if (!string.IsNullOrEmpty(it.NameEn))
                     _byEnLower[it.NameEn] = it;
@@ -275,7 +281,7 @@ public class MarketService
             var nzShort = nz.EndsWith("蓝图") && !nz.EndsWith("prime蓝图") ? nz[..^2] : nz;
 
             int score = 0;
-            if (norm == nz || norm == ne || (nzShort.Length >= 4 && norm == nzShort))
+            if (norm == nz || norm == ne || (it.FormerName != null && norm == NormalizeForCompare(it.FormerName)) || (nzShort.Length >= 4 && norm == nzShort))
                 score = 100 + nz.Length;
             else if (nz.Length >= 4 && norm.Contains(nz, StringComparison.OrdinalIgnoreCase))
                 score = 75 + nz.Length;
@@ -301,7 +307,7 @@ public class MarketService
 
     private static int ScoreMatch(MarketItemEntry it, string q, string[] tokens)
     {
-        if (it.NameZh.Equals(q, StringComparison.OrdinalIgnoreCase) ||
+        if (it.FormerName == q || it.NameZh.Equals(q, StringComparison.OrdinalIgnoreCase) ||
             it.NameEn.Equals(q, StringComparison.OrdinalIgnoreCase) ||
             it.Slug.Equals(q, StringComparison.OrdinalIgnoreCase))
             return 100;

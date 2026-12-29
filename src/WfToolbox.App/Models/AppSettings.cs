@@ -21,7 +21,6 @@ public class FissureWatchFilter
     public List<string> WatchedTiers { get; set; } = new() { "古纪", "前纪", "中纪", "后纪", "全能" };
     public List<string> WatchedMissionTypes { get; set; } = new() { "歼灭", "捕获", "破坏", "虚空级联" };
     public string ExtraCustomTypes { get; set; } = "";
-    public bool HighlightExterminateBounties { get; set; } = true;
 }
 
 /// <summary>
@@ -95,7 +94,7 @@ public class AppSettings
     public bool InventoryCompactView { get; set; }
     public bool MasteryCompactView { get; set; }
     public bool RelicCompactView { get; set; }
-    public bool TasksPendingOnly { get; set; } = true;
+    public string HomeTaskCategory { get; set; } = "focus";
     public double? MainWindowWidth { get; set; }
     public double? MainWindowHeight { get; set; }
     public bool MainWindowMaximized { get; set; }
@@ -120,6 +119,7 @@ public class AppSettings
     public double? OrderEditTop { get; set; }
     public string PlayerAccountGid { get; set; } = "";
     public DateTime ProfileRetryUtc { get; set; }
+    public bool StreamerMode { get; set; }
 
     public FissureWatchFilter FissureWatch { get; set; } = new();
     public BountyWatchFilter BountyWatch { get; set; } = new();

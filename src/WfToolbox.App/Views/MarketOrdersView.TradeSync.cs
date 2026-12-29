@@ -38,7 +38,7 @@ public partial class MarketOrdersView
         await RunAsync(async () =>
         {
             bool closed;
-            try { closed = await account.CloseMatchedOrderAsync(order, trade.Quantity, Current, expected); }
+            try { closed = await CloseAndRecordAsync(order, trade.Quantity, Current, expected); }
             catch
             {
                 synchronized = false;
@@ -126,7 +126,7 @@ public partial class MarketOrdersView
                 bool closed;
                 try
                 {
-                    closed = await account.CloseMatchedOrderAsync(order, quantity, StillCurrent, expected);
+                    closed = await CloseAndRecordAsync(order, quantity, StillCurrent, expected);
                 }
                 catch
                 {

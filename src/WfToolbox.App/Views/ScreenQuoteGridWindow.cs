@@ -52,7 +52,10 @@ internal sealed class ScreenQuoteGridWindow : Window
             var r = names[i];
             var row = names.Where(o => Math.Abs(o.Bottom - r.Bottom) <= unit / 2).OrderBy(Mid).ToArray();
             int gap = row.Zip(row.Skip(1), (a, b) => Mid(b) - Mid(a)).DefaultIfEmpty(width + 20).Min();
-            int w = Math.Min(screen.Width, Math.Min(width, Math.Max(96, gap - 20)));
+            // 赋能背包的物品边框约为列距的 89%，报价卡两侧再留出间隙。
+            int limit = hits[i].Item.Tags.Contains("arcane_enhancement")
+                ? Math.Min(210, (int)(gap * .84)) : Math.Max(96, gap - 20);
+            int w = Math.Min(screen.Width, Math.Min(width, Math.Max(1, limit)));
             int h = (int)Math.Round(w * .53);
             int x = Math.Clamp(Mid(r) - w / 2, screen.Left, screen.Right - w);
             int y = row.Min(o => o.Top) - h - 6;

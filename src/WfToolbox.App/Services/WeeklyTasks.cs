@@ -12,6 +12,8 @@ public record TaskLine(string Title, string Detail = "", bool Priority = false, 
     public string Condition { get; init; } = "";
     public string Tier { get; init; } = "";
     public string ArbitrationMission { get; init; } = "";
+    public string ArbitrationLocation { get; init; } = "";
+    public FissureItem? Fissure { get; init; }
     public bool MatchesWatch(AppSettings settings) => Mode switch
     {
         "invasion" => settings.InvasionRewards.Count == 0 || RewardKinds.Any(settings.InvasionRewards.Contains),
@@ -34,8 +36,10 @@ public record TaskLine(string Title, string Detail = "", bool Priority = false, 
     public string[] CalendarChallenges { get; init; } = [];
     public string? CalendarTaskKey { get; init; }
     public TaskLine[] InvasionChoices { get; init; } = [];
-    internal bool MatchesMark(string key) => Key == key || InvasionChoices.Any(side => side.Key == key);
+    public string? CalendarRewardKey { get; init; }
+    internal bool MatchesMark(string key) => Key == key || CalendarRewardKey == key || InvasionChoices.Any(side => side.Key == key);
     public string? InvasionLocation { get; init; }
+    public string? InvasionMissionLabel { get; init; }
     public string InvasionRole { get; init; } = "";
     public bool IsSingleSidedInvasion { get; init; }
 }
@@ -111,16 +115,9 @@ public partial class WorldStateService
             !_missionTypes.TryGetValue(logged, out var mission)) return task.Title;
         return $"{location}　·　{mission}（实战）";
     }
-    internal string[] ShowTaskRewards(TaskLine task, MissionRunJournal? journal, string player)
-    {
-        if (task.InvasionChoices.Length == 0) return task.Rewards;
-        return task.InvasionChoices.Select((choice, index) =>
-        {
-            string mission = journal?.LoggedInvasionType(choice, player) is { } logged &&
-                _missionTypes.TryGetValue(logged, out var actual) ? $"{actual}（实战）" : choice.Title;
-            return mission == "任务类型待更新" ? task.Rewards[index] : $"{task.Rewards[index]} · {mission}";
-        }).ToArray();
-    }
+    internal string InvasionMission(TaskLine choice, MissionRunJournal? journal, string player) =>
+        journal?.LoggedInvasionType(choice, player) is { } logged && _missionTypes.TryGetValue(logged, out var actual)
+            ? $"{actual}（实战）" : choice.InvasionMissionLabel ?? choice.Title;
 
     private string[] RewardLabels(JsonElement reward)
     {
@@ -178,10 +175,10 @@ public partial class WorldStateService
             var end = start.AddHours(1);
             bool current = timestamp == currentHour;
             string location = planet.Length == 0 ? name : $"{planet} · {name}";
-            yield return new TaskLine($"{location}　·　{mission}",
+            yield return new TaskLine($"{mission}　·　{location}",
                 $"{(current ? "当前开放　" : "")}{start.ToLocalTime():MM-dd HH:mm}–{end.ToLocalTime():HH:mm}　·　{mission}",
                 current, node, "arbitration", Start: start.UtcDateTime, End: end.UtcDateTime,
-                Key: $"arb/{timestamp}/{node}") { Tier = tier, GuideOrder = order, ArbitrationMission = mission.Contains("生存") ? "生存" : mission };
+                Key: $"arb/{timestamp}/{node}") { Tier = tier, GuideOrder = order, ArbitrationLocation = location, ArbitrationMission = mission.Contains("生存") ? "生存" : mission };
         }
     }
 
@@ -373,6 +370,7 @@ public partial class WorldStateService
                     $"支援{faction}", node, ally) with
                 {
                     InvasionLocation = location,
+                    InvasionMissionLabel = label,
                     InvasionRole = role,
                     IsSingleSidedInvasion = singleSided,
                     Priority = mission is "歼灭" or "捕获" or "破坏",

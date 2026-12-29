@@ -356,14 +356,17 @@ public partial class MainWindow
 
     private void UpdateSidebarAccountCard()
     {
-        var displayName = !string.IsNullOrWhiteSpace(_mastery.DisplayName)
-            ? _mastery.DisplayName
-            : (!string.IsNullOrWhiteSpace(_logWatcher.PlayerName) ? _logWatcher.PlayerName : "Tenno");
+        bool streamer = StreamerModeState.IsEnabled;
+        var displayName = streamer
+            ? "Tenno"
+            : (!string.IsNullOrWhiteSpace(_mastery.DisplayName)
+                ? _mastery.DisplayName
+                : (!string.IsNullOrWhiteSpace(_logWatcher.PlayerName) ? _logWatcher.PlayerName : "Tenno"));
         SideAccountNameText.Text = displayName;
         var rank = _mastery.PlayerMasteryRank;
         bool enabled = _settings.InventorySyncEnabled;
-        var identity = (rank,_inventory.ActiveGlyph ?? "",enabled);
-        if (!Equals(SideRankIcon.Tag,identity) || DateTime.UtcNow >= _retryGlyph)
+        var identity = (rank, streamer ? "" : (_inventory.ActiveGlyph ?? ""), enabled, streamer);
+        if (!Equals(SideRankIcon.Tag, identity) || (!streamer && DateTime.UtcNow >= _retryGlyph))
             ShowAccountIcon(identity);
         var visibility = enabled ? Visibility.Visible : Visibility.Collapsed;
         SideLastSyncText.Visibility = InvConnectionInfo.Visibility = BtnSidebarQuickSync.Visibility = visibility;
@@ -382,10 +385,17 @@ public partial class MainWindow
     }
 
     private DateTime _retryGlyph;
-    private async void ShowAccountIcon((int Rank,string Glyph,bool Enabled) identity)
+    private async void ShowAccountIcon((int Rank, string Glyph, bool Enabled, bool Streamer) identity)
     {
         SideRankIcon.Tag = identity;
         _retryGlyph = DateTime.MaxValue;
+        if (identity.Streamer)
+        {
+            SideRankIcon.Source = null;
+            SideMrBadgeText.Text = "T";
+            SideMrBadgeText.Visibility = Visibility.Visible;
+            return;
+        }
         SideRankIcon.Source = identity.Rank is >= 0 and <= 36 ? new System.Windows.Media.Imaging.BitmapImage(
             new Uri($"pack://application:,,,/WfToolbox;component/Assets/MasteryRanks/{identity.Rank}.png")) : null;
         SideMrBadgeText.Text = identity.Rank > 0 ? $"MR{identity.Rank}" : "—";
@@ -1138,7 +1148,9 @@ public partial class MainWindow
             : 0;
         MasterySummaryBadge.Text = string.IsNullOrEmpty(_mastery.DisplayName)
             ? $"已满级精通 {_mastery.TotalMasteredCount} / {_mastery.TotalCatalogCount} 件装备"
-            : $"{_mastery.DisplayName} (段位 MR.{_mastery.PlayerMasteryRank})  ·  已满级精通 {_mastery.TotalMasteredCount} / {_mastery.TotalCatalogCount} 件";
+            : StreamerModeState.IsEnabled
+                ? $"段位 MR.{_mastery.PlayerMasteryRank}  ·  已满级精通 {_mastery.TotalMasteredCount} / {_mastery.TotalCatalogCount} 件"
+                : $"{_mastery.DisplayName} (段位 MR.{_mastery.PlayerMasteryRank})  ·  已满级精通 {_mastery.TotalMasteredCount} / {_mastery.TotalCatalogCount} 件";
         MasteryOverallPercentText.Text = _mastery.HasMasteryXpEstimate
             ? $"{_mastery.RankProgressPercent:0.0}%"
             : $"{totalPct:0.0}%";
@@ -1448,7 +1460,10 @@ public partial class MainWindow
 
         var roleText = _quoteShowingBuyOrders ? "买家" : "卖家";
         MarketOrdersBox.ItemsSource = orders.Take(5).Select(o =>
-            $"{o.Platinum} 白金 (×{o.Quantity})  ·  {roleText}: {o.SellerName} [{o.Status}]  (双击复制 /w)").ToList();
+        {
+            string seller = StreamerModeState.MaskSellerName(o.SellerName, OrderManager.AccountName, _mastery.DisplayName, _logWatcher.PlayerName);
+            return $"{o.Platinum} 白金 (×{o.Quantity})  ·  {roleText}: {seller} [{o.Status}]  (双击复制 /w)";
+        }).ToList();
         MarketOrdersBox.Tag = orders;
     }
 

@@ -89,6 +89,7 @@ internal static class ScreenQuoteGrid
             }
             var nz = MarketService.NormalizeForCompare(item.NameZh);
             Add(exactIndex, item.NameZh);
+            if (item.FormerName != null) Add(exactIndex, item.FormerName);
             Add(exactIndex, item.NameEn);
             if (nz.Contains("prime", StringComparison.Ordinal))
                 primeKeys.Add((nz, item));
@@ -159,6 +160,13 @@ internal static class ScreenQuoteGrid
                 used.Add(line);
             }
         }
+        // 重复框选时，上一轮报价卡的标题夹在库存与最低白金之间。
+        // 只去掉卡内标题，不合并背包里同名的不同等级。
+        if (lines.Any(l => l.Text == "最低白金"))
+            result.RemoveAll(hit => lines.Any(l => l.Text.StartsWith("库存") && Below(l.Bounds, hit.Bounds)
+                    && Math.Abs(l.Bounds.Left - hit.Bounds.Left) < hit.Bounds.Height)
+                && lines.Any(l => l.Text == "最低白金" && Below(hit.Bounds, l.Bounds)
+                    && Math.Abs(l.Bounds.Left - hit.Bounds.Left) < hit.Bounds.Height));
         return result;
     }
 }

@@ -184,11 +184,12 @@
 
     <!-- Minimal Segmented Filter Pill (No Heavy Borders on Idle) -->
     <Style x:Key="SegPillBtn" TargetType="Button">
-        <Setter Property="Background" Value="Transparent"/>
+        <Setter Property="Background" Value="{DynamicResource BgCard}"/>
         <Setter Property="Foreground" Value="{DynamicResource TextSecondary}"/>
         <Setter Property="BorderBrush" Value="{DynamicResource BorderSubtle}"/>
-        <Setter Property="BorderThickness" Value="1"/>
+        <Setter Property="BorderThickness" Value="0"/>
         <Setter Property="Padding" Value="11,5"/>
+        <Setter Property="FontWeight" Value="Normal"/>
         <Setter Property="HorizontalContentAlignment" Value="Center"/>
         <Setter Property="Cursor" Value="Hand"/>
         <Setter Property="FontSize" Value="{DynamicResource FontSizeMeta}"/>
@@ -221,6 +222,29 @@
     </Style>
 
     <!-- Borderless Sub-Tab Button for Top Secondary Navigation Strip -->
+    <Thickness x:Key="WorkspaceInset">18,14,16,14</Thickness>
+    <Style x:Key="WorkspaceHeader" TargetType="Border">
+        <Setter Property="DockPanel.Dock" Value="Top"/>
+        <Setter Property="Background" Value="{DynamicResource BgSubtle}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource BorderSubtle}"/>
+        <Setter Property="BorderThickness" Value="0,0,0,1"/>
+        <Setter Property="Padding" Value="18,8,16,8"/>
+        <Setter Property="MinHeight" Value="48"/>
+    </Style>
+    <Style x:Key="WorkspaceTitle" TargetType="TextBlock">
+        <Setter Property="VerticalAlignment" Value="Center"/>
+        <Setter Property="FontSize" Value="{DynamicResource FontSizeSectionTitle}"/>
+        <Setter Property="FontWeight" Value="Bold"/>
+        <Setter Property="Foreground" Value="{DynamicResource TextPrimary}"/>
+    </Style>
+    <Style x:Key="WorkspaceDivider" TargetType="Border">
+        <Setter Property="Width" Value="1"/>
+        <Setter Property="Height" Value="16"/>
+        <Setter Property="Background" Value="{DynamicResource BorderSubtle}"/>
+        <Setter Property="VerticalAlignment" Value="Center"/>
+        <Setter Property="Margin" Value="14,0,12,0"/>
+    </Style>
+
     <Style x:Key="SubTabBtn" TargetType="Button">
         <Setter Property="Background" Value="Transparent"/>
         <Setter Property="Foreground" Value="{DynamicResource NavTextIdle}"/>

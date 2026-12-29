@@ -185,6 +185,7 @@ public class DropCodexService
             }
 
         ApplyCategories(entries, market);
+        CompleteSources(entries);
         foreach (var entry in entries)
         {
             entry.NormalizedZh = entry.NameZh.ToLowerInvariant();
@@ -207,6 +208,104 @@ public class DropCodexService
             }
         }
         return new CodexIndex(entries, byEn, byZh, blueprints);
+    }
+
+    private static void CompleteSources(List<DropCodexEntry> entries)
+    {
+        var blueprints = new Dictionary<string, DropCodexEntry>(StringComparer.OrdinalIgnoreCase);
+        foreach (var entry in entries)
+        {
+            if (ArcaneNames.Resolve(entry.NameEn) is { } names)
+            {
+                entry.Aliases = [.. entry.Aliases, names.Former];
+                entry.NameZh = names.Current;
+            }
+            if (entry.NameEn.EndsWith(" Blueprint", StringComparison.OrdinalIgnoreCase))
+                blueprints.TryAdd(entry.NameEn[..^10], entry);
+            foreach (var row in entry.Sources)
+            {
+                row.Where = row.Where switch
+                {
+                    "Sister Of Parvos (Ascension Mode Steel Path)" => "帕尔沃斯的姐妹（扬升 · 钢铁之路）",
+                    "Sister Of Parvos (Ascension Mode)" => "帕尔沃斯的姐妹（扬升 · 普通）",
+                    _ => row.Where
+                };
+                // 掉落表将 Corpus 比邻星域的不同任务一律标成了前哨战。
+                var node = row.Kind == "星图节点" ? entry.NameEn : row.Target;
+                string? mode = node switch
+                {
+                    "Venus / Luckless Expanse" or "Neptune / Enkidu Ice Drifts" or "Pluto / Fenton's Field" or "Veil Proxima / Lu-Yan" => "生存",
+                    "Venus / Falling Glory" or "Neptune / Arva Vector" or "Pluto / Obol Crossing" or "Veil Proxima / Arc Silver" => "防御",
+                    "Venus / Bifrost Echo" or "Neptune / Nu-Gua Mines" or "Pluto / Seven Sirens" or "Veil Proxima / Calabash" => "歼灭",
+                    "Venus / Beacon Shield Ring" or "Neptune / Sovereign Grasp" or "Pluto / Profit Margin" or "Veil Proxima / Numina" => "爆发",
+                    "Venus / Orvin-Haarc" or "Neptune / Brom Cluster" or "Pluto / Peregrine Axis" or "Veil Proxima / Sabmir Cloud" => "间谍",
+                    "Venus / Vesper Strait" or "Neptune / Mammon's Prospect" or "Pluto / Khufu Envoy" or "Veil Proxima / Erato" => "奥影",
+                    _ => null
+                };
+                if (mode == null) continue;
+                row.Where = row.Where.Replace("前哨战", mode);
+                row.Detail = row.Detail.Replace("前哨战", mode);
+                if (row.Where.Contains("比邻星域") || row.LinkText == null) continue;
+                row.Where = row.Where.Replace(" - ", "比邻星域 - ");
+                row.LinkText = row.LinkText.Replace(" - ", "比邻星域 - ");
+            }
+        }
+
+        // 仅从同名蓝图补充普通装备的获取路线，保留原有配方与节点链接。
+        foreach (var item in entries)
+        {
+            if (item.NameEn.Contains(" Prime", StringComparison.OrdinalIgnoreCase)) continue;
+            if (!blueprints.TryGetValue(item.NameEn, out var blueprint))
+            {
+                if (item.Sources.Count > 0 && item.Sources.All(r => r.Kind is "制作材料" or "制作费用")
+                    && PartSource(item.NameEn) is { } source)
+                    item.Sources.Insert(0, source);
+                continue;
+            }
+            if (item.Category != "装备与蓝图") continue;
+            var routes = blueprint.Sources.Where(r => r.Kind is not ("制作材料" or "制作费用")
+                && !item.Sources.Any(x => x.Where == r.Where && x.Detail == r.Detail));
+            item.Sources.InsertRange(0, routes.Select(r => new DropSourceRecord
+            {
+                Kind = "蓝图来源", Where = r.Where, Detail = r.Detail, Target = r.Target, LinkText = r.LinkText
+            }).ToArray());
+        }
+    }
+
+    // 部分部件的蓝图不在掉落表中。只对没有获取记录的配方使用已核对的途径。
+    private static DropSourceRecord? PartSource(string name)
+    {
+        int split = name.LastIndexOf(' ');
+        if (split < 0) return null;
+        string part = name[(split + 1)..];
+        static DropSourceRecord Source(string where, string detail, string? target = null) =>
+            new() { Kind = "蓝图来源", Where = where, Detail = detail, Target = target };
+        return name[..split] switch
+        {
+            "Banshee" or "Nezha" or "Volt" or "Wukong" or "Zephyr" or "Elytron" or "Itzal" or "Amesha"
+                => Source("氏族道场 · Tenno 实验室", "研究完成后复制部件蓝图"),
+            "Dagath" => Source("氏族道场 · Dagath 的空阁", "复制部件蓝图"),
+            "Ghoulsaw" => Source("氏族道场 · 通风小子的拼装实验室", "研究完成后复制部件蓝图"),
+            "Atlas" => Source("阋神星 - Jordas 魔像 刺杀", "完成「Jordas 枢律」解锁任务", "Eris / Jordas Golem Assassinate"),
+            "Mesa" => Source("阋神星 - 异融 Alad V 刺杀", "使用异融阿拉德 V 刺杀钥匙", "Eris / Mutalist Alad V Assassinate"),
+            "Chroma" => Source(part == "Neuroptics" ? "天王星接合点" : part == "Chassis" ? "海王星接合点" : "冥王星接合点",
+                "首次完成接合点奖励"),
+            "Grendel" => Source("欧罗巴 · Grendel 部件任务",
+                "在中继站仲裁商店用 25 生息精华兑换对应部件定位器，完成解锁的任务"),
+            "Odonata" => Source("系列任务 · 曲翼", "推进任务并完成挖掘"),
+            "Titania" => Source("系列任务 · 落银树庭", "推进任务获得部件蓝图"),
+            "Mirage" => Source("系列任务 · 被隐藏的信息", "解谜并完成对应任务"),
+            "Limbo" => Source("系列任务 · Limbo 定理", "完成对应部件的挖掘任务"),
+            "Inaros" => Source("系列任务 · Inaros 之沙", "推进任务获得部件蓝图"),
+            "Baruuk" => Source("福尔图娜 · 小鸭子", "索拉里斯之声声望兑换"),
+            "Kompressa" => Source("福尔图娜 · 通风小子", "通风小子声望兑换"),
+            "Styanax" => Source("漂泊者营地 · 切片哥", "使用卡尔任务获得的存货储备兑换"),
+            "Lavos" or "Zymos" or "Sepulcrum" or "Trumna" or "Keratinos"
+                => Source("火卫二 · 殁世幽都 · 父亲", "英择谛声望兑换"),
+            "EFV-5 Jupiter" or "EFV-8 Mars" or "Dual Viciss"
+                => Source("霍瓦尼亚中央商场 · 米尼娃", "六人组达到第 5 级后用声望兑换"),
+            _ => null
+        };
     }
 
     private static void ApplyCategories(List<DropCodexEntry> entries, MarketService? market)

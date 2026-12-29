@@ -19,7 +19,7 @@ public partial class EditOrderWindow : Window
     {
         InitializeComponent();
         DataContext = visual;
-        var spec = new MarketWatchItem(order.ItemId, item?.Slug ?? "", name, order.Rank,
+        var spec = new MarketWatchItem(order.ItemId, item?.Slug ?? "", market?.FindBySlug(item?.Slug ?? "")?.NameEn ?? name, order.Rank,
             order.Subtype, order.Charges, order.AmberStars, order.CyanStars);
         _buying = order.Type == "buy";
         _canBulk = item?.BulkTradable == true || order.PerTrade > 1;
@@ -108,7 +108,7 @@ public partial class EditOrderWindow : Window
             SellEmpty.Text = sell.Length == 0 ? "暂无同规格出售订单" : "";
             BuyEmpty.Text = buy.Length == 0 ? "暂无同规格求购订单" : "";
             Hint.Text = sell.Length + buy.Length == 0 ? "暂无同规格在线挂单，可手动定价" :
-                $"{DateTime.Now:HH:mm:ss} 更新  ·  同规格在线挂单  ·  点击带入单价";
+                $"{DateTime.Now:HH:mm:ss} 更新  ·  同规格在线挂单  ·  单击填价 · 双击复制私聊";
         }
         catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or JsonException
             or InvalidOperationException or KeyNotFoundException or FormatException)
@@ -151,6 +151,14 @@ public partial class EditOrderWindow : Window
         Save.IsEnabled = error == null;
         Summary.Foreground = (System.Windows.Media.Brush)FindResource(error == null ? "TextPrimary" : "AccentRed");
         Summary.Text = error ?? $"共 {count / _size} 笔    ·    预计{(_buying ? "支出" : "收入")}  {(long)price * (count / _size):N0} 白金";
+    }
+
+    private async void Reference_Press(object sender, MouseButtonEventArgs e)
+    {
+        if (e.ClickCount != 2 || ((FrameworkElement)sender).DataContext is not OrderReference row) return;
+        e.Handled = true;
+        Hint.Text = row.Own ? "这是自己的挂单" :
+            await WhisperClipboard.CopyAsync(row.WhisperCommand) ? $"已复制给 {row.Player} 的私聊指令" : WhisperClipboard.Busy;
     }
 
     private void Reference_Click(object sender, RoutedEventArgs e)

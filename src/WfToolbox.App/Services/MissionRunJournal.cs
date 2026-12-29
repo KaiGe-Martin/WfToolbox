@@ -432,8 +432,12 @@ public sealed class MissionRunJournal
         }
     }
 
-    public (string Text, bool Manual, bool Done) Status(TaskLine task, string player)
+    public (string Text, bool Manual, bool Done) Status(TaskLine task, string player) =>
+        Status(task, player, out _);
+
+    internal (string Text, bool Manual, bool Done) Status(TaskLine task, string player, out int invasionProgress)
     {
+        invasionProgress = 0;
         if (task.Mode is "arbitration" or "event") return ("", false, false);
         lock (_gate)
         {
@@ -487,10 +491,11 @@ public sealed class MissionRunJournal
                 }
                 if (task.InvasionChoices.Length == 2 && count != 0)
                 {
+                    invasionProgress = count;
                     string side = task.InvasionChoices[count > 0 ? 0 : 1].Detail;
                     return ($"{(active ? "进行中 · " : "")}{side} {Math.Abs(count)}/3", false, Math.Abs(count) == 3);
                 }
-                count = Math.Max(0, count);
+                invasionProgress = count = Math.Max(0, count);
                 return (active ? $"进行中 · {count}/3" : $"日志 {count}/3", false, count == 3);
             }
             return runs.Any() ? ("日志已完成", false, true) : (active ? "进行中" : "待确认", false, false);

@@ -20,8 +20,15 @@ public partial class MarketOrdersView
         if (!Connected) return;
         string label = StatusChoices.FirstOrDefault(s => s.Value == _presence?.Status).Label ??
             (_presence?.Status == "offline" ? "离线" : "状态待连接");
-        PresenceLabel.Text = $"{AccountName} · {label} ▾";
-        PresenceButton.ToolTip = $"{AccountName} · {label}";
+        string name = Services.StreamerModeState.IsEnabled ? "WFM" : AccountName;
+        PresenceLabel.Text = $"{name} · {label} ▾";
+        PresenceButton.ToolTip = Services.StreamerModeState.IsEnabled ? $"Warframe Market · {label}" : $"{AccountName} · {label}";
+    }
+
+    public void RefreshPrivacyDisplay()
+    {
+        RefreshPresenceLabel();
+        DisplayOffers(_quote);
     }
 
     internal void StopPresence() => ResetPresence();
@@ -55,7 +62,8 @@ public partial class MarketOrdersView
 
     private void Presence_Click(object sender, RoutedEventArgs e)
     {
-        var menu = new System.Windows.Controls.ContextMenu { PlacementTarget = PresenceButton, Placement = PlacementMode.Bottom };
+        var menu = new System.Windows.Controls.ContextMenu { PlacementTarget = PresenceButton, Placement = PlacementMode.Bottom,
+            Style = (Style)FindResource("PresenceMenu"), ItemContainerStyle = (Style)FindResource("TaskWatchItem") };
         foreach (var (status,label) in StatusChoices)
         {
             var item = new MenuItem { Header = label, IsCheckable = true, IsChecked = _presence?.Status == status };
@@ -138,7 +146,7 @@ public partial class MarketOrdersView
                 if (AppDialog.Show(Window.GetWindow(this), prompt, delete ? "删除挂单" : "确认成交",
                     MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes) return;
                 if (!synchronized || !_ownRows.Contains(row)) return;
-                await RunAsync(() => WriteAsync(() => delete ? account.DeleteOrderAsync(order.Id) : account.CloseOrderAsync(order.Id, step)));
+                await RunAsync(() => WriteAsync(() => delete ? account.DeleteOrderAsync(order.Id) : CloseAndRecordAsync(order, step)));
                 break;
         }
     }

@@ -17,12 +17,14 @@
         </Style>
     </UserControl.Resources>
     <DockPanel>
-        <DockPanel DockPanel.Dock="Top" Margin="0,0,0,10">
-            <Button DockPanel.Dock="Right" Style="{StaticResource PrimaryBtn}" Content="＋ 添加目标" Click="NewGoal_Click"/>
-            <TextBlock Text="刷取与制作规划" FontSize="{DynamicResource FontSizePageTitle}" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center" Margin="0,0,16,0"/>
-            <WrapPanel x:Name="GoalTabs" VerticalAlignment="Center"/>
-        </DockPanel>
-        <Grid>
+        <Border Style="{StaticResource WorkspaceHeader}">
+            <DockPanel>
+                <Button DockPanel.Dock="Right" Style="{StaticResource PrimaryBtn}" Padding="12,5" Content="＋ 添加目标" Click="NewGoal_Click"/>
+                <TextBlock Text="刷取与制作规划" Style="{StaticResource WorkspaceTitle}"/>
+            </DockPanel>
+        </Border>
+        <WrapPanel x:Name="GoalTabs" DockPanel.Dock="Top" Margin="18,12,16,0"/>
+        <Grid Margin="{StaticResource WorkspaceInset}">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="242"/>
                 <ColumnDefinition Width="*"/>

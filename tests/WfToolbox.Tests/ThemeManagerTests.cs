@@ -16,6 +16,8 @@ public sealed class ThemeManagerTests
     [InlineData("Orokin", ThemeManager.OrokinId)]
     [InlineData("porcelain", ThemeManager.PorcelainId)]
     [InlineData("PORCELAIN", ThemeManager.PorcelainId)]
+    [InlineData("dusk", ThemeManager.DuskId)]
+    [InlineData(" DUSK ", ThemeManager.DuskId)]
     public void NormalizeId_MapsValidAndFallbackThemes(string? input, string expected)
     {
         Assert.Equal(expected, ThemeManager.NormalizeId(input));
@@ -24,8 +26,10 @@ public sealed class ThemeManagerTests
     [Fact]
     public void AvailableThemes_AreRegisteredWithUniqueIdsAndDisplayNames()
     {
-        Assert.Equal(3, ThemeManager.AvailableThemes.Count);
-        Assert.Equal(3, ThemeManager.AvailableThemes.Select(t => t.Id).Distinct(StringComparer.OrdinalIgnoreCase).Count());
+        Assert.Equal(4, ThemeManager.AvailableThemes.Count);
+        Assert.Equal(4, ThemeManager.AvailableThemes.Select(t => t.Id).Distinct(StringComparer.OrdinalIgnoreCase).Count());
+        Assert.Equal("暖纸白", Assert.Single(ThemeManager.AvailableThemes, t => t.IsLight).Name);
+        Assert.Contains(ThemeManager.AvailableThemes, t => t.Id == ThemeManager.DuskId && t.Name == "暮色棕" && !t.IsLight);
         Assert.All(ThemeManager.AvailableThemes, t =>
         {
             Assert.False(string.IsNullOrWhiteSpace(t.Id));
@@ -43,14 +47,14 @@ public sealed class ThemeManagerTests
         Assert.False(defaults.InventoryCompactView);
         Assert.False(defaults.MasteryCompactView);
         Assert.False(defaults.RelicCompactView);
-        Assert.True(defaults.TasksPendingOnly);
+        Assert.Equal("focus", defaults.HomeTaskCategory);
 
         defaults.ThemeId = ThemeManager.PorcelainId;
         defaults.NavExpanded = false;
         defaults.InventoryCompactView = true;
         defaults.MasteryCompactView = true;
         defaults.RelicCompactView = true;
-        defaults.TasksPendingOnly = false;
+        defaults.HomeTaskCategory = "1999";
 
         var json = JsonSerializer.Serialize(defaults);
         var restored = JsonSerializer.Deserialize<AppSettings>(json);
@@ -61,6 +65,6 @@ public sealed class ThemeManagerTests
         Assert.True(restored.InventoryCompactView);
         Assert.True(restored.MasteryCompactView);
         Assert.True(restored.RelicCompactView);
-        Assert.False(restored.TasksPendingOnly);
+        Assert.Equal("1999", restored.HomeTaskCategory);
     }
 }

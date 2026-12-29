@@ -54,11 +54,18 @@ public partial class MarketOrdersView : System.Windows.Controls.UserControl
         _tab = tab;
         ContentScroll?.ScrollToTop();
         bool personal = tab is "mySell" or "myBuy";
-        foreach (var button in new[] { Buying, Selling, MySelling, MyBuying, Watching })
+        foreach (var button in new[] { Buying, Selling, MySelling, MyBuying, Watching, LedgerTab })
             button.Style = (Style)FindResource((string)button.Tag == tab ? "SegPillActiveBtn" : "SegPillBtn");
         PersonalPanel.Visibility = personal ? Visibility.Visible : Visibility.Collapsed;
         QuotePanel.Visibility = History.Visibility = CreatePanel.Visibility = personal ? Visibility.Collapsed : Visibility.Visible;
         WatchPanel.Visibility = tab == "watch" ? Visibility.Visible : Visibility.Collapsed;
+        LedgerPanel.Visibility = tab == "ledger" ? Visibility.Visible : Visibility.Collapsed;
+        if (tab == "ledger")
+        {
+            QuotePanel.Visibility = History.Visibility = CreatePanel.Visibility = Visibility.Collapsed;
+            RenderLedger();
+            return;
+        }
         if (tab == "watch")
         {
             QuotePanel.Visibility = History.Visibility = CreatePanel.Visibility = Visibility.Collapsed;
@@ -89,13 +96,13 @@ public partial class MarketOrdersView : System.Windows.Controls.UserControl
         ShowOfferColumn(BuyerOffers, BuyerOffersEmpty, result?.TopBuyOrders);
     }
 
-    private static void ShowOfferColumn(System.Windows.Controls.ListBox list, TextBlock empty, List<MarketSellOrder>? orders)
+    private void ShowOfferColumn(System.Windows.Controls.ListBox list, TextBlock empty, List<MarketSellOrder>? orders)
     {
         var visible = orders?.Take(5).Select(o => new Offer(
             o,
             $"{o.Platinum}p",
             $"×{o.Quantity}",
-            o.SellerName,
+            StreamerModeState.MaskSellerName(o.SellerName, AccountName),
             o.Rank.HasValue ? $"等级 {o.Rank}" : "",
             o.Rank.HasValue ? Visibility.Visible : Visibility.Collapsed)).ToList();
         list.ItemsSource = visible;
@@ -140,6 +147,7 @@ public partial class MarketOrdersView : System.Windows.Controls.UserControl
 
     public bool Connected => account.Connected;
     internal Task ListRivenAsync(RivenListing listing) => account.ListRivenAsync(listing);
+    internal Task ListLichAsync(LichListing listing) => account.ListLichAsync(listing);
     public string AccountName { get; private set; } = "";
     public string StatusMessage { get; private set; } = "登录后可以管理自己的挂单。";
     public event Action? SessionUpdated;
@@ -193,10 +201,20 @@ public partial class MarketOrdersView : System.Windows.Controls.UserControl
         _searchTimer.Start();
     }
 
+    private void Market_Wheel(object sender, System.Windows.Input.MouseWheelEventArgs e)
+    {
+        // 搜索结果独占滚轮，包括已经到顶或到底时，避免外层平滑滚动接管。
+        if (e.Delta == 0 || e.OriginalSource is not DependencyObject target ||
+            (target != MatchScroll && !MatchScroll.IsAncestorOf(target))) return;
+        e.Handled = true;
+        MatchScroll.ScrollToVerticalOffset(MatchScroll.VerticalOffset - e.Delta * 0.5);
+    }
+
     private void RefreshMatches()
     {
         _searchTimer.Stop();
         var hits = _market?.SearchItems(ItemSearch.Text, 24);
+        MatchScroll.ScrollToTop();
         Matches.ItemsSource = hits;
         Matches.Visibility = hits?.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         SearchFeedback.Visibility = hits?.Count == 0 && !string.IsNullOrWhiteSpace(ItemSearch.Text) ? Visibility.Visible : Visibility.Collapsed;
@@ -387,6 +405,7 @@ public partial class MarketOrdersView : System.Windows.Controls.UserControl
             _ownRows.Clear();
             ShowOwnOrders();
         }
+        if (_tab == "ledger") RenderLedger();
         RefreshPresenceLabel();
         SessionUpdated?.Invoke();
     }

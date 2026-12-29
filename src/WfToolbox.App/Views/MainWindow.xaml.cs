@@ -15,6 +15,7 @@ namespace WfToolbox.App.Views;
 
 public class SelectableTagVm
 {
+    public bool Selected { get; init; }
     public string Key { get; set; } = "";
     public bool IsEnabled { get; set; } = true;
     public string? Hint { get; set; }
@@ -68,7 +69,6 @@ public partial class MainWindow : Window
 {
     private static readonly string[] AllModes = { "普通", "钢铁", "风暴" };
     private static readonly string[] AllTiers = { "古纪", "前纪", "中纪", "后纪", "安魂", "全能" };
-    private static readonly string[] CoreMissions = { "歼灭", "捕获", "破坏", "防御", "虚空覆涌", "生存", "中断" };
 
     private readonly AppSettings _settings;
     private readonly WarframeCatalog _catalog;
@@ -289,9 +289,6 @@ public partial class MainWindow : Window
         ChkRivenMode.IsChecked = _settings.RivenScanMode;
 
         LoopMinutesInput.Text = _settings.LoopReminderMinutes.ToString();
-        ExtraMissionInput.Text = _settings.FissureWatch.ExtraCustomTypes ?? "";
-        if (!string.IsNullOrWhiteSpace(ExtraMissionInput.Text))
-            ExtraMissionPanel.Visibility = Visibility.Visible;
 
         MasteryCategoryCombo.ItemsSource = new[] { "全部", "战甲", "主武器", "副武器", "近战武器", "同伴与守护", "曲翼与机甲", "增幅器与滑板" };
         MasteryCategoryCombo.SelectedIndex = 0;
@@ -471,7 +468,9 @@ public partial class MainWindow : Window
         LoginForm.Visibility = connected ? Visibility.Collapsed : Visibility.Visible;
         DisconnectButton.Visibility = connected ? Visibility.Visible : Visibility.Collapsed;
         MarketAccountCard.IsEnabled = OrderManager.IsEnabled;
-        Identity.Text = connected ? $"Warframe Market · {OrderManager.AccountName}" : "Warframe Market 账号";
+        Identity.Text = connected
+            ? (StreamerModeState.IsEnabled ? "Warframe Market · 已登录（直播隐藏）" : $"Warframe Market · {OrderManager.AccountName}")
+            : "Warframe Market 账号";
         MarketAccountButton.Content = "登录市场账号";
         MarketAccountButton.Visibility = connected ? Visibility.Collapsed : Visibility.Visible;
         MarketStatus.Text = connected ? OrderManager.StatusMessage : "";
@@ -608,6 +607,7 @@ public partial class MainWindow : Window
         {
             Key = key,
             Label = label ?? key,
+            Selected = selected,
             BgBrush = bg,
             BdBrush = bd,
             FgBrush = fg
@@ -621,12 +621,13 @@ public partial class MainWindow : Window
         foreach (var button in QuickTiers.Children.OfType<System.Windows.Controls.Button>().Concat(QuickMissions.Children.OfType<System.Windows.Controls.Button>()))
         {
             if (button.Tag is not string key) continue;
-            bool active = fw.WatchedTiers.Contains(key) || fw.WatchedMissionTypes.Contains(key);
+            bool active = fw.WatchedTiers.Contains(key) || WorldStateService.WatchesFissureMission(fw, key);
             button.Style = (Style)FindResource(active ? "SegPillActiveBtn" : "SegPillBtn");
         }
         ModeTagsPanel.ItemsSource = AllModes.Select(m => BuildTagVm(m, fw.WatchedModes.Contains(m), win11Cyan)).ToList();
         TierTagsPanel.ItemsSource = AllTiers.Select(t => BuildTagVm(t, fw.WatchedTiers.Contains(t), win11Cyan)).ToList();
-        MissionTagsPanel.ItemsSource = CoreMissions.Select(c => BuildTagVm(c, WorldStateService.WatchesFissureMission(fw, c), win11Cyan)).ToList();
+        MissionTagsPanel.ItemsSource = _worldState.FissureMissionOptions(fw).Select(c => BuildTagVm(c, WorldStateService.WatchesFissureMission(fw, c), win11Cyan)).ToList();
+        if (_worldSubTab == "fissures") RefreshWorldWatchRows();
     }
 
     private void RefreshBountyTagButtons()
@@ -655,6 +656,7 @@ public partial class MainWindow : Window
             return tag;
         }).ToList();
         RefreshBountyWatchStatus();
+        if (_worldSubTab == "bounties") RefreshWorldWatchRows();
     }
 
     private void RefreshBountyWatchStatus()
@@ -716,7 +718,7 @@ public partial class MainWindow : Window
         ToggleListItem(choices, key);
         AppPaths.SaveSettings(_settings);
         RefreshBountyTagButtons();
-        RefreshWorldSidebar(DateTime.UtcNow);
+        _worldState.ReapplyFilterLocally();
     }
 
     private static void ToggleListItem(List<string> list, string item)
@@ -749,25 +751,8 @@ public partial class MainWindow : Window
     {
         if (sender is not System.Windows.Controls.Button btn || btn.Tag is not string key) return;
         WorldStateService.ToggleFissureMission(_settings.FissureWatch, key);
-        ExtraMissionInput.Text = _settings.FissureWatch.ExtraCustomTypes;
         AppPaths.SaveSettings(_settings);
         RefreshFissureTagButtons();
-        _worldState.ReapplyFilterLocally();
-    }
-
-    private void ToggleOtherMissionInput_Click(object sender, RoutedEventArgs e)
-    {
-        ExtraMissionPanel.Visibility = ExtraMissionPanel.Visibility == Visibility.Visible ? Visibility.Collapsed : Visibility.Visible;
-        if (ExtraMissionPanel.Visibility == Visibility.Visible)
-            ExtraMissionInput.Focus();
-    }
-
-    private void ExtraMissionInput_TextChanged(object sender, TextChangedEventArgs e)
-    {
-        if (_suppressSettingEvents) return;
-        _settings.FissureWatch.ExtraCustomTypes = ExtraMissionInput.Text.Trim();
-        RefreshFissureTagButtons();
-        AppPaths.SaveSettings(_settings);
         _worldState.ReapplyFilterLocally();
     }
 
@@ -827,11 +812,12 @@ public partial class MainWindow : Window
         if (DateTime.UtcNow >= _nextAccountRefresh) { _nextAccountRefresh = DateTime.UtcNow.AddSeconds(30); UpdateSidebarAccountCard(); }
         if (IsVisible) UpdateTrader();
         if (Page8.IsVisible && _showResurgence) RefreshRotationClock();
-        if (_worldState.Cycles.Count > 0 && IsVisible)
+        if (_worldState.Cycles.Count > 0 && IsVisible) RefreshCycleRows();
+        bool showAllFissures = FissuresListBox.IsVisible;
+        if (showAllFissures || SidePanelTimers.IsVisible || SidePanelFissures.IsVisible)
         {
-            RefreshCycleRows();
-            if (Page6.Visibility == Visibility.Visible || (!_rightDrawerCollapsed && SidePanelFissures.Visibility == Visibility.Visible))
-                foreach (var f in _worldState.Fissures) f.RefreshCountdown();
+            foreach (var fissure in _worldState.Fissures)
+                if (showAllFissures || fissure.IsWatchedHighlight) fissure.RefreshCountdown();
         }
     }
 
@@ -847,15 +833,17 @@ public partial class MainWindow : Window
     private void RefreshWorldUi()
     {
         RefreshCycleRows();
+        RefreshBountyWatchStatus();
         ApplyWorldPageFilters();
         var watch = _settings.FissureWatch;
+        if (!MissionTagsPanel.Items.Cast<SelectableTagVm>().Select(tag => tag.Key).SequenceEqual(_worldState.FissureMissionOptions(watch)))
+            RefreshFissureTagButtons();
         bool hasSelection = WorldStateService.HasFissureWatchSelection(watch);
         var matches = _worldState.Fissures.Where(f => hasSelection && f.IsWatchedHighlight).ToList();
         SideFissuresListBox.ItemsSource = matches;
         SideFissuresEmpty.Text = matches.Count > 0 ? "" : !hasSelection ? "请选择难度和纪元" :
             _worldState.LastUpdated == default ? "等待世界状态更新" : "当前没有符合筛选的裂隙";
         RefreshWorldSidebar(DateTime.UtcNow);
-        RefreshBountyWatchStatus();
         UpdateTrader();
         InvalidateTaskPages();
         RefreshRelicRotationPages();
@@ -1246,7 +1234,8 @@ public partial class MainWindow : Window
         try
         {
             var (ok, msg) = await _mastery.SyncFromOfficialApiAsync(GidInputBox.Text);
-            AppDialog.Show(this, msg, ok ? "官网精通同步成功" : "同步提示",
+            string displayMsg = StreamerModeState.MaskSyncMessage(msg, _mastery.DisplayName, _mastery.AccountGid);
+            AppDialog.Show(this, displayMsg, ok ? "官网精通同步成功" : "同步提示",
                 MessageBoxButton.OK, ok ? MessageBoxImage.Information : MessageBoxImage.Warning);
         }
         finally
@@ -1266,7 +1255,8 @@ public partial class MainWindow : Window
         if (dlg.ShowDialog(this) != true) return;
         bool ok = _mastery.LoadFromCustomFile(dlg.FileName, out var msg);
         if (ok) GidInputBox.Text = _mastery.AccountGid;
-        AppDialog.Show(this, msg, ok ? "导入成功" : "导入失败",
+        string displayMsg = StreamerModeState.MaskSyncMessage(msg, _mastery.DisplayName, _mastery.AccountGid);
+        AppDialog.Show(this, displayMsg, ok ? "导入成功" : "导入失败",
             MessageBoxButton.OK, ok ? MessageBoxImage.Information : MessageBoxImage.Warning);
     }
 }

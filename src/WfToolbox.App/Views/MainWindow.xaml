@@ -8,6 +8,7 @@
         WindowStartupLocation="CenterScreen"
         FontFamily="{StaticResource AppFontFamily}"
         FontSize="{DynamicResource FontSizeBody}"
+        FontWeight="Bold"
         UseLayoutRounding="True"
         SnapsToDevicePixels="True"
         TextOptions.TextFormattingMode="Display"
@@ -89,7 +90,7 @@
         <DataTemplate x:Key="WeeklyExchangeCardHeader">
             <StackPanel>
                 <Border x:Name="ExchangeStripe" BorderBrush="{DynamicResource AccentGold}" BorderThickness="2.5,0,0,0" Padding="8,0,0,0">
-                    <TextBlock x:Name="ExchangeTitle" Text="{Binding Title}" Foreground="{DynamicResource ExchangeTitleBrush}" FontSize="{DynamicResource FontSizeCardTitle}" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                    <TextBlock x:Name="ExchangeTitle" Text="{Binding Title}" Foreground="{DynamicResource TextPrimary}" FontSize="{DynamicResource FontSizeCardTitle}" FontWeight="SemiBold" TextWrapping="Wrap"/>
                 </Border>
                 <WrapPanel Margin="0,6,0,2">
                     <Border Background="{DynamicResource AccentPurpleSoft}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1" CornerRadius="5"
@@ -111,16 +112,79 @@
             <DataTemplate.Triggers>
                 <DataTrigger Binding="{Binding DataContext.ExchangeDone, RelativeSource={RelativeSource AncestorType=ContentControl}}" Value="True">
                     <Setter TargetName="ExchangeStripe" Property="BorderBrush" Value="{DynamicResource AccentGreen}"/>
-                    <Setter TargetName="ExchangeTitle" Property="Foreground" Value="{DynamicResource ExchangeDoneTitleBrush}"/>
+                    <Setter TargetName="ExchangeTitle" Property="Foreground" Value="{DynamicResource TextSecondary}"/>
                 </DataTrigger>
             </DataTemplate.Triggers>
         </DataTemplate>
+        <DataTemplate x:Key="InvasionChoiceTemplate">
+            <StackPanel x:Name="Choice" ToolTip="{Binding Tip}" Background="Transparent" Margin="0,5,0,0">
+                <Grid x:Name="Divider" Visibility="{Binding Divider}" Margin="0,0,0,4">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition/><ColumnDefinition Width="Auto"/><ColumnDefinition/>
+                    </Grid.ColumnDefinitions>
+                    <Border Height="1" Background="{DynamicResource BorderSubtle}"/>
+                    <TextBlock Grid.Column="1" Text="或" Margin="8,0" Foreground="{DynamicResource TextMuted}" FontSize="{DynamicResource FontSizeBadge}"/>
+                    <Border Grid.Column="2" Height="1" Background="{DynamicResource BorderSubtle}"/>
+                </Grid>
+                <WrapPanel x:Name="ChoiceBody" Orientation="Vertical">
+                    <TextBlock x:Name="Reward" Text="{Binding Reward}" TextWrapping="Wrap" FontWeight="SemiBold" Foreground="{DynamicResource RewardTagFg}" FontSize="{DynamicResource FontSizeBody}"/>
+                    <TextBlock x:Name="Mission" Text="{Binding Mission}" TextWrapping="Wrap" Margin="0,2,0,0" Foreground="{DynamicResource TextSecondary}" FontSize="{DynamicResource FontSizeMeta}"/>
+                </WrapPanel>
+            </StackPanel>
+            <DataTemplate.Triggers>
+                <DataTrigger Binding="{Binding Selected}" Value="True">
+                    <Setter TargetName="Reward" Property="Foreground" Value="{DynamicResource AccentGreen}"/>
+                </DataTrigger>
+                <DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource AncestorType=ItemsControl}}" Value="Compact">
+                    <Setter TargetName="ChoiceBody" Property="Orientation" Value="Horizontal"/>
+                    <Setter TargetName="Choice" Property="Margin" Value="0,2,0,0"/>
+                    <Setter TargetName="Divider" Property="Margin" Value="0,0,0,2"/>
+                    <Setter TargetName="Reward" Property="FontSize" Value="{DynamicResource FontSizeMeta}"/>
+                    <Setter TargetName="Reward" Property="Margin" Value="0,0,6,0"/>
+                    <Setter TargetName="Mission" Property="Margin" Value="0"/>
+                </DataTrigger>
+            </DataTemplate.Triggers>
+        </DataTemplate>
+
+        <Style x:Key="MissionBadgeText" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="{DynamicResource FontSizeMeta}"/>
+            <Setter Property="FontWeight" Value="Bold"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextSecondary}"/>
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding}" Value="古纪"><Setter Property="Foreground" Value="{DynamicResource FissureLith}"/></DataTrigger>
+                <DataTrigger Binding="{Binding}" Value="前纪"><Setter Property="Foreground" Value="{DynamicResource FissureMeso}"/></DataTrigger>
+                <DataTrigger Binding="{Binding}" Value="中纪"><Setter Property="Foreground" Value="{DynamicResource FissureNeo}"/></DataTrigger>
+                <DataTrigger Binding="{Binding}" Value="后纪"><Setter Property="Foreground" Value="{DynamicResource FissureAxi}"/></DataTrigger>
+                <DataTrigger Binding="{Binding}" Value="安魂"><Setter Property="Foreground" Value="{DynamicResource FissureRequiem}"/></DataTrigger>
+                <DataTrigger Binding="{Binding}" Value="全能"><Setter Property="Foreground" Value="{DynamicResource FissureOmnia}"/></DataTrigger>
+                <DataTrigger Binding="{Binding}" Value="生存"><Setter Property="Foreground" Value="{DynamicResource FissureMeso}"/></DataTrigger>
+                <DataTrigger Binding="{Binding}" Value="防御"><Setter Property="Foreground" Value="{DynamicResource FissureNeo}"/></DataTrigger>
+                <DataTrigger Binding="{Binding}" Value="镜像防御"><Setter Property="Foreground" Value="{DynamicResource FissureAxi}"/></DataTrigger>
+                <DataTrigger Binding="{Binding}" Value="拦截"><Setter Property="Foreground" Value="{DynamicResource FissureLith}"/></DataTrigger>
+                <DataTrigger Binding="{Binding}" Value="中断"><Setter Property="Foreground" Value="{DynamicResource FissureRequiem}"/></DataTrigger>
+                <DataTrigger Binding="{Binding}" Value="S"><Setter Property="Foreground" Value="{DynamicResource AccentPurple}"/></DataTrigger>
+                <DataTrigger Binding="{Binding}" Value="A+"><Setter Property="Foreground" Value="{DynamicResource AccentCyan}"/></DataTrigger>
+                <DataTrigger Binding="{Binding}" Value="A"><Setter Property="Foreground" Value="{DynamicResource FissureNeo}"/></DataTrigger>
+            </Style.Triggers>
+        </Style>
+        <DataTemplate x:Key="MissionBadge">
+            <Grid HorizontalAlignment="Left" VerticalAlignment="Center">
+                <Border Background="{Binding Foreground, ElementName=TierText}" Opacity="0.12" CornerRadius="4"/>
+                <Border BorderBrush="{Binding Foreground, ElementName=TierText}" Opacity="0.30" BorderThickness="1" CornerRadius="4"/>
+                <TextBlock x:Name="TierText" Text="{Binding}" Style="{StaticResource MissionBadgeText}" Margin="6,2"/>
+            </Grid>
+        </DataTemplate>
+        <DataTemplate x:Key="FissureDetail">
+            <DockPanel>
+                <ContentPresenter Content="{Binding TierZh}" ContentTemplate="{StaticResource MissionBadge}" Margin="0,0,6,0"/>
+                <TextBlock Foreground="{DynamicResource TextSecondary}" FontSize="{DynamicResource FontSizeMeta}"
+                           TextWrapping="Wrap" VerticalAlignment="Center"><Run Text="{Binding ModeTag, Mode=OneWay}"/><Run Text="  "/><Run Text="{Binding Location, Mode=OneWay}"/></TextBlock>
+            </DockPanel>
+        </DataTemplate>
+
         <DataTemplate x:Key="TaskSectionTemplate">
             <StackPanel Margin="0,2,0,14">
                 <DockPanel Margin="2,0,0,7">
-                    <TextBlock x:Name="HomeTraderClock" Tag="{Binding Trader}" DockPanel.Dock="Right"
-                               Loaded="TaskClockLoaded" Unloaded="TaskClockUnloaded" VerticalAlignment="Center" Margin="12,0,4,0"
-                               TextAlignment="Right" FontSize="{DynamicResource FontSizeMeta}" FontWeight="SemiBold" Foreground="{DynamicResource AccentGold}" Typography.NumeralAlignment="Tabular"/>
                     <WrapPanel VerticalAlignment="Center">
                         <ToggleButton x:Name="TaskSectionHeader" Content="{Binding Name}" IsChecked="{Binding Expansion.IsExpanded, Mode=TwoWay}"
                                       AutomationProperties.Name="{Binding Name}" ToolTip="展开或收起任务" Cursor="Hand"
@@ -144,7 +208,7 @@
                                    FontSize="{DynamicResource FontSizeSectionTitle}" FontWeight="Bold" Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center" Margin="2,1"/>
                         <Image Source="{Binding ShardIcon}" Visibility="{Binding ShardVisibility}" ToolTip="{Binding ShardLabel}"
                                AutomationProperties.Name="{Binding ShardLabel}" Width="21" Height="21" Margin="6,0,0,0" VerticalAlignment="Center"/>
-                        <Button Content="{Binding Action}" Tag="{Binding Name}" Visibility="{Binding ActionVisibility}" Click="TaskSectionAction_Click" Style="{StaticResource PillBtn}" Margin="8,0,0,0"/>
+                        <Button Content="{Binding Action}" Tag="{Binding Name}" Visibility="{Binding ActionVisibility}" Click="TaskSectionAction_Click" Style="{StaticResource PillBtn}" Background="Transparent" Foreground="{DynamicResource TextSecondary}" BorderBrush="{DynamicResource BorderStrong}" FontWeight="Normal" Margin="8,0,0,0"/>
                         <TextBlock Text="{Binding Completion}" Visibility="{Binding CompletionVisibility}" Foreground="{Binding CompletionColor}"
                                    FontSize="{DynamicResource FontSizeMeta}" FontWeight="SemiBold" VerticalAlignment="Center" Margin="8,0,0,0"/>
                         <TextBlock Tag="{Binding SectionClock}" Loaded="TaskClockLoaded" Unloaded="TaskClockUnloaded"
@@ -152,7 +216,7 @@
                     </WrapPanel>
                 </DockPanel>
                 <DockPanel x:Name="TaskSectionBody" Visibility="{Binding Expansion.IsExpanded, Converter={StaticResource TaskSectionExpandedVisibility}}">
-                    <ItemsControl ItemsSource="{Binding Rows}" Grid.IsSharedSizeScope="True">
+                    <ItemsControl ItemsSource="{Binding Rows}" Grid.IsSharedSizeScope="{Binding OwnSizeScope}">
                         <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
                         <ItemsControl.ItemTemplate><DataTemplate>
                             <Border x:Name="TaskTile" Grid.IsSharedSizeScope="{Binding WideExchange}" Style="{StaticResource CardBox}" Padding="11,9" Margin="0,2,6,4" BorderBrush="{Binding Edge}" Width="{Binding TileWidth}">
@@ -165,12 +229,18 @@
                                         <ContentControl x:Name="ExchangeHeading" Content="{Binding Task}" ContentTemplate="{StaticResource WeeklyExchangeCardHeader}"
                                                         HorizontalContentAlignment="Stretch" Visibility="Collapsed"/>
                                         <DockPanel x:Name="TaskHeading">
-                                            <Border x:Name="TaskBadge" DockPanel.Dock="Right" Background="{Binding GradeColor}" CornerRadius="5" Padding="6,1" Margin="6,0,0,0"
-                                                    VerticalAlignment="Top" Visibility="{Binding GradeVisibility}" ToolTip="{Binding TierTip}">
-                                                <TextBlock Text="{Binding Tier}" Foreground="White" FontSize="{DynamicResource FontSizeBadge}" FontWeight="SemiBold"/>
-                                            </Border>
+                                            <Grid x:Name="TaskBadge" DockPanel.Dock="Right" Margin="6,0,0,0" VerticalAlignment="Top"
+                                                  Visibility="{Binding GradeVisibility}" ToolTip="{Binding TierTip}">
+                                                <Border Background="{Binding GradeColor}" Opacity="0.13" CornerRadius="4"/>
+                                                <TextBlock Text="{Binding Tier}" Foreground="{Binding GradeColor}" FontSize="{DynamicResource FontSizeBadge}" FontWeight="Bold" Margin="6,1"/>
+                                            </Grid>
+                                            <ContentPresenter x:Name="ArbitrationType" Visibility="Collapsed" Margin="0,0,6,0"
+                                                              Content="{Binding Task.ArbitrationMission}" ContentTemplate="{StaticResource MissionBadge}"/>
                                             <TextBlock Text="{Binding Title}" Foreground="{Binding Accent}" FontSize="{DynamicResource FontSizeCardTitle}" FontWeight="Bold" TextWrapping="Wrap"/>
                                         </DockPanel>
+                                        <ContentPresenter x:Name="TaskFissureDetail" Visibility="Collapsed" Margin="0,4,0,0"
+                                                          Content="{Binding Task.Fissure}" ContentTemplate="{StaticResource FissureDetail}"/>
+                                        <TextBlock x:Name="TaskDetail" Text="{Binding Detail}" Visibility="{Binding DetailVisibility}" Foreground="{DynamicResource TextSecondary}" FontSize="{DynamicResource FontSizeMeta}" TextWrapping="Wrap" Margin="0,4,0,0"/>
                                         <Border Visibility="{Binding ConditionVisibility}" HorizontalAlignment="Left" Background="{DynamicResource ConditionBadgeBg}" Padding="6,2" CornerRadius="4" Margin="0,5,0,0">
                                             <TextBlock Text="{Binding Condition}" Foreground="{DynamicResource AccentGold}" FontSize="{DynamicResource FontSizeMeta}" TextWrapping="Wrap"/>
                                         </Border>
@@ -194,7 +264,6 @@
                                                 </DataTemplate>
                                             </ItemsControl.ItemTemplate>
                                         </ItemsControl>
-                                        <TextBlock x:Name="TaskDetail" Text="{Binding Detail}" Visibility="{Binding DetailVisibility}" Foreground="{DynamicResource TextSecondary}" FontSize="{DynamicResource FontSizeMeta}" TextWrapping="Wrap" Margin="0,4,0,0"/>
                                         <ItemsControl x:Name="VendorRewards" ItemsSource="{Binding PossibleRewards}" Visibility="Collapsed" Margin="0,6,0,0">
                                             <ItemsControl.ItemsPanel>
                                                 <ItemsPanelTemplate><UniformGrid Columns="{Binding RewardColumns}"/></ItemsPanelTemplate>
@@ -210,25 +279,48 @@
                                                 </DataTemplate>
                                             </ItemsControl.ItemTemplate>
                                         </ItemsControl>
-                                        <TextBlock x:Name="TaskRowClock" Tag="{Binding TaskClock}" Loaded="TaskClockLoaded" Unloaded="TaskClockUnloaded" Margin="0,4,0,0" VerticalAlignment="Center" Foreground="{DynamicResource AccentGold}" FontSize="{DynamicResource FontSizeMeta}" Typography.NumeralAlignment="Tabular"/>
+                                        <TextBlock x:Name="TaskRowClock" TextWrapping="Wrap" Tag="{Binding TaskClock}" Loaded="TaskClockLoaded" Unloaded="TaskClockUnloaded" Margin="0,4,0,0" VerticalAlignment="Center" Foreground="{DynamicResource AccentGold}" FontSize="{DynamicResource FontSizeMeta}" Typography.NumeralAlignment="Tabular"/>
+                                        <ItemsControl ItemsSource="{Binding Choices}" ItemTemplate="{StaticResource InvasionChoiceTemplate}"/>
+                                        <TextBlock Text="{Binding RewardLabel}" Visibility="{Binding RewardLabelVisibility}" Margin="0,8,0,0" Foreground="{DynamicResource TextSecondary}" FontSize="{DynamicResource FontSizeMeta}"/>
                                         <ItemsControl ItemsSource="{Binding Rewards}">
                                             <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
                                             <ItemsControl.ItemTemplate><DataTemplate>
                                                 <Border Background="{DynamicResource RewardTagBg}" Padding="6,2" CornerRadius="4" Margin="0,4,4,0"
                                                         MaxWidth="{Binding DataContext.ContentWidth, RelativeSource={RelativeSource AncestorType=ItemsControl}}">
-                                                    <TextBlock Text="{Binding}" Foreground="{DynamicResource RewardTagFg}" FontSize="{DynamicResource FontSizeMeta}" TextWrapping="Wrap"/>
+                                                    <TextBlock x:Name="TaskReward" Text="{Binding Name}" Foreground="{DynamicResource RewardTagFg}" FontSize="{DynamicResource FontSizeMeta}" TextWrapping="Wrap"/>
                                                 </Border>
+                                                <DataTemplate.Triggers>
+                                                    <DataTrigger Binding="{Binding Watched}" Value="True">
+                                                        <Setter TargetName="TaskReward" Property="Foreground" Value="{DynamicResource AccentGold}"/>
+                                                        <Setter TargetName="TaskReward" Property="FontWeight" Value="Bold"/>
+                                                    </DataTrigger>
+                                                </DataTemplate.Triggers>
                                             </DataTemplate></ItemsControl.ItemTemplate>
                                         </ItemsControl>
                                     </StackPanel>
                                     <WrapPanel Grid.Row="1" VerticalAlignment="Bottom">
                                         <Button HorizontalAlignment="Left" Tag="{Binding Task}" Content="{Binding Status}" Foreground="{Binding StatusColor}" IsEnabled="{Binding CanMark}" Margin="0,7,0,0"
                                                 Visibility="{Binding MarkVisibility}" Click="TaskProgress_Click" Style="{StaticResource PillBtn}"/>
-                                        <TextBlock Text="{Binding Status}" Foreground="{Binding StatusColor}" Visibility="{Binding RunCountVisibility}" Margin="0,7,0,0" FontSize="{DynamicResource FontSizeMeta}" FontWeight="SemiBold"/>
+                                        <TextBlock Text="{Binding Status}" Foreground="{Binding StatusColor}" Visibility="{Binding ReadOnlyStatusVisibility}" Margin="0,7,0,0" FontSize="{DynamicResource FontSizeMeta}" FontWeight="SemiBold"/>
                                     </WrapPanel>
                                 </Grid>
                             </Border>
                             <DataTemplate.Triggers>
+                                <DataTrigger Binding="{Binding Task.Mode}" Value="fissure">
+                                    <Setter TargetName="TaskFissureDetail" Property="Visibility" Value="Visible"/>
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding Task.Mode}" Value="arbitration">
+                                    <Setter TargetName="ArbitrationType" Property="Visibility" Value="Visible"/>
+                                    <Setter TargetName="TaskRowClock" Property="Foreground" Value="{DynamicResource TextMuted}"/>
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding LiveArbitration}" Value="True">
+                                    <Setter TargetName="TaskTile" Property="BorderBrush" Value="{DynamicResource AccentPrimary}"/>
+                                    <Setter TargetName="TaskTile" Property="BorderThickness" Value="2"/>
+                                    <Setter TargetName="TaskTile" Property="Padding" Value="10,8"/>
+                                    <Setter TargetName="TaskTile" Property="Background" Value="{DynamicResource AccentSoft}"/>
+                                    <Setter TargetName="TaskRowClock" Property="Foreground" Value="{DynamicResource AccentPrimary}"/>
+                                    <Setter TargetName="TaskRowClock" Property="FontWeight" Value="Bold"/>
+                                </DataTrigger>
                                 <DataTrigger Binding="{Binding Task.Mode}" Value="exchange">
                                     <Setter TargetName="TaskTile" Property="Background" Value="{DynamicResource ExchangeBg}"/>
                                     <Setter TargetName="ExchangeHeading" Property="Visibility" Value="Visible"/>
@@ -239,8 +331,10 @@
                                 <DataTrigger Binding="{Binding WideExchange}" Value="True">
                                     <Setter TargetName="VendorRewards" Property="Visibility" Value="Visible"/>
                                 </DataTrigger>
-                                <DataTrigger Binding="{Binding ExchangeDone}" Value="True">
+                                <DataTrigger Binding="{Binding TaskDone}" Value="True">
                                     <Setter TargetName="TaskTile" Property="Background" Value="{DynamicResource ExchangeDoneBg}"/>
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding ExchangeDone}" Value="True">
                                     <Setter TargetName="ExchangeHeading" Property="Opacity" Value="0.78"/>
                                 </DataTrigger>
                             </DataTemplate.Triggers>
@@ -253,9 +347,6 @@
                     <Setter TargetName="TaskSectionHeader" Property="Visibility" Value="Collapsed"/>
                     <Setter TargetName="StaticTaskSectionHeader" Property="Visibility" Value="Visible"/>
                     <Setter TargetName="TaskSectionBody" Property="Visibility" Value="Visible"/>
-                </DataTrigger>
-                <DataTrigger Binding="{Binding IsExchangeSection}" Value="True">
-                    <Setter TargetName="HomeTraderClock" Property="Visibility" Value="Collapsed"/>
                 </DataTrigger>
             </DataTemplate.Triggers>
         </DataTemplate>
@@ -278,6 +369,16 @@
         </DataTemplate>
 
         <!-- 裂隙紧凑列表行（全宽） -->
+        <Style x:Key="FissureCountdown" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="{DynamicResource AccentPrimary}"/>
+            <Setter Property="FontSize" Value="{DynamicResource FontSizeMeta}"/>
+            <Setter Property="FontWeight" Value="Bold"/>
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding IsEndingSoon}" Value="True">
+                    <Setter Property="Foreground" Value="{DynamicResource AccentGold}"/>
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
         <DataTemplate x:Key="FissureRow">
             <Grid ToolTip="{Binding DisplayLine}" Margin="2,3">
                 <Grid.ColumnDefinitions>
@@ -288,16 +389,14 @@
                     <ColumnDefinition Width="*"/>
                     <ColumnDefinition Width="82"/>
                 </Grid.ColumnDefinitions>
-                <TextBlock x:Name="WatchStar" Grid.Column="0" Text="★" Margin="0,0,6,0" Foreground="{DynamicResource AccentGold}" VerticalAlignment="Center" Visibility="Collapsed"/>
-                <Border Grid.Column="1" Background="{DynamicResource AccentGoldSoft}" CornerRadius="4" Padding="6,2" HorizontalAlignment="Left" VerticalAlignment="Center">
-                    <TextBlock Text="{Binding TierZh}" Foreground="{DynamicResource AccentGold}" FontSize="{DynamicResource FontSizeMeta}" FontWeight="SemiBold"/>
-                </Border>
+                <TextBlock x:Name="WatchStar" Grid.Column="0" Text="★" ToolTip="符合裂隙关注条件" Margin="0,0,6,0" Foreground="{DynamicResource AccentGold}" VerticalAlignment="Center" Visibility="Hidden"/>
+                <ContentPresenter Grid.Column="1" Content="{Binding TierZh}" ContentTemplate="{StaticResource MissionBadge}"/>
                 <Border x:Name="ModePill" Grid.Column="2" Background="{DynamicResource BgChip}" CornerRadius="4" Padding="6,2" HorizontalAlignment="Left" VerticalAlignment="Center">
                     <TextBlock x:Name="ModeText" Text="{Binding ModeTag}" Foreground="{DynamicResource TextSecondary}" FontSize="{DynamicResource FontSizeBadge}"/>
                 </Border>
                 <TextBlock Grid.Column="3" Text="{Binding MissionTypeZh}" FontWeight="Bold" FontSize="{DynamicResource FontSizeCardTitle}" Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
                 <TextBlock Grid.Column="4" Text="{Binding Location}" Foreground="{DynamicResource TextSecondary}" FontSize="{DynamicResource FontSizeMeta}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="6,0"/>
-                <TextBlock Grid.Column="5" Text="{Binding TimeLeftText}" Foreground="{DynamicResource AccentPrimary}" FontSize="{DynamicResource FontSizeMeta}" FontWeight="SemiBold" Typography.NumeralAlignment="Tabular" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                <TextBlock Grid.Column="5" Text="{Binding TimeLeftText}" Style="{StaticResource FissureCountdown}" Typography.NumeralAlignment="Tabular" HorizontalAlignment="Right" VerticalAlignment="Center"/>
             </Grid>
             <DataTemplate.Triggers>
                 <DataTrigger Binding="{Binding IsWatchedHighlight}" Value="True"><Setter TargetName="WatchStar" Property="Visibility" Value="Visible"/></DataTrigger>
@@ -313,11 +412,11 @@
         <DataTemplate x:Key="SideFissureRow">
             <StackPanel ToolTip="{Binding DisplayLine}" Margin="0,3">
                 <DockPanel>
-                    <TextBlock DockPanel.Dock="Right" Text="{Binding TimeLeftText}" Foreground="{DynamicResource AccentPrimary}" FontSize="{DynamicResource FontSizeMeta}" FontWeight="SemiBold" Typography.NumeralAlignment="Tabular"/>
+                    <TextBlock DockPanel.Dock="Right" Text="{Binding TimeLeftText}" Style="{StaticResource FissureCountdown}" Typography.NumeralAlignment="Tabular"/>
                     <TextBlock x:Name="SideWatchStar" DockPanel.Dock="Left" Text="★" Margin="0,0,4,0" Foreground="{DynamicResource AccentGold}" Visibility="Collapsed"/>
                     <TextBlock Text="{Binding MissionTypeZh}" FontWeight="Bold" FontSize="{DynamicResource FontSizeCardTitle}" Foreground="{DynamicResource TextPrimary}" TextTrimming="CharacterEllipsis"/>
                 </DockPanel>
-                <TextBlock FontSize="{DynamicResource FontSizeMeta}" Margin="0,2,0,0" Foreground="{DynamicResource TextSecondary}" TextTrimming="CharacterEllipsis"><Run Text="{Binding TierZh, Mode=OneWay}" Foreground="{DynamicResource AccentGold}"/><Run Text=" · "/><Run Text="{Binding ModeTag, Mode=OneWay}"/><Run Text="  "/><Run Text="{Binding Location, Mode=OneWay}"/></TextBlock>
+                <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource FissureDetail}" Margin="0,4,0,0"/>
             </StackPanel>
             <DataTemplate.Triggers><DataTrigger Binding="{Binding IsWatchedHighlight}" Value="True"><Setter TargetName="SideWatchStar" Property="Visibility" Value="Visible"/></DataTrigger></DataTemplate.Triggers>
         </DataTemplate>
@@ -332,15 +431,15 @@
                     <ColumnDefinition Width="*"/>
                     <ColumnDefinition Width="86"/>
                 </Grid.ColumnDefinitions>
-                <TextBlock x:Name="FastMark" Grid.Column="0" Text="◆" Margin="0,0,6,0" Foreground="{DynamicResource AccentGold}" VerticalAlignment="Center" Visibility="Collapsed"/>
+                <TextBlock x:Name="WatchStar" Grid.Column="0" Text="★" ToolTip="符合赏金关注条件" Margin="0,0,6,0" Foreground="{DynamicResource AccentGold}" VerticalAlignment="Center" Visibility="Hidden"/>
                 <Border Grid.Column="1" Background="{DynamicResource BgChip}" CornerRadius="4" Padding="6,2" HorizontalAlignment="Left" VerticalAlignment="Center">
                     <TextBlock Text="{Binding RegionZh}" Foreground="{DynamicResource TextSecondary}" FontSize="{DynamicResource FontSizeMeta}"/>
                 </Border>
                 <TextBlock Grid.Column="2" Text="{Binding TitleZh}" FontWeight="Bold" FontSize="{DynamicResource FontSizeCardTitle}" Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="6,0"/>
                 <TextBlock Grid.Column="3" Text="{Binding SubDetailZh}" Foreground="{DynamicResource TextSecondary}" FontSize="{DynamicResource FontSizeMeta}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="6,0"/>
-                <TextBlock Grid.Column="4" Text="{Binding LevelText}" Foreground="{DynamicResource AccentGold}" FontSize="{DynamicResource FontSizeMeta}" FontWeight="SemiBold" Typography.NumeralAlignment="Tabular" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                <TextBlock Grid.Column="4" Text="{Binding LevelText}" Foreground="{DynamicResource TextMuted}" FontSize="{DynamicResource FontSizeMeta}" FontWeight="Bold" Typography.NumeralAlignment="Tabular" HorizontalAlignment="Right" VerticalAlignment="Center"/>
             </Grid>
-            <DataTemplate.Triggers><DataTrigger Binding="{Binding IsExterminateHighlight}" Value="True"><Setter TargetName="FastMark" Property="Visibility" Value="Visible"/></DataTrigger></DataTemplate.Triggers>
+            <DataTemplate.Triggers><DataTrigger Binding="{Binding IsWatchedHighlight}" Value="True"><Setter TargetName="WatchStar" Property="Visibility" Value="Visible"/></DataTrigger></DataTemplate.Triggers>
         </DataTemplate>
 
         <DataTemplate x:Key="EquipmentSlotTemplate">
@@ -1058,18 +1157,6 @@
                                         <TextBlock x:Name="RailTasksLabel" Text="任务与日程" Margin="8,0,0,0" VerticalAlignment="Center"/>
                                     </StackPanel>
                                 </Button>
-                                <Button x:Name="RailWorldBtn" Style="{StaticResource NavItemBtn}" Margin="0,0,0,3" Click="RailGroup_Click" Tag="world" ToolTip="裂隙与赏金任务">
-                                    <StackPanel Orientation="Horizontal">
-                                        <TextBlock FontFamily="{StaticResource FluentIcons}" FontSize="15" Text="&#xE774;" Width="22" TextAlignment="Center" VerticalAlignment="Center"/>
-                                        <TextBlock x:Name="RailWorldLabel" Text="裂隙与赏金" Margin="8,0,0,0" VerticalAlignment="Center"/>
-                                    </StackPanel>
-                                </Button>
-                                <Button x:Name="RailWarehouseBtn" Style="{StaticResource NavItemBtn}" Margin="0,0,0,3" Click="RailGroup_Click" Tag="warehouse" ToolTip="我的仓库（物品库存 / 我的遗物 / 出库与重生）">
-                                    <StackPanel Orientation="Horizontal">
-                                        <TextBlock FontFamily="{StaticResource FluentIcons}" FontSize="15" Text="&#xE7B8;" Width="22" TextAlignment="Center" VerticalAlignment="Center"/>
-                                        <TextBlock x:Name="RailWarehouseLabel" Text="我的仓库" Margin="8,0,0,0" VerticalAlignment="Center"/>
-                                    </StackPanel>
-                                </Button>
                                 <Button x:Name="RailMasteryBtn" Style="{StaticResource NavItemBtn}" Margin="0,0,0,3" Click="RailGroup_Click" Tag="mastery" ToolTip="段位精通">
                                     <StackPanel Orientation="Horizontal">
                                         <TextBlock FontFamily="{StaticResource FluentIcons}" FontSize="15" Text="&#xE734;" Width="22" TextAlignment="Center" VerticalAlignment="Center"/>
@@ -1080,6 +1167,18 @@
                                     <StackPanel Orientation="Horizontal">
                                         <TextBlock FontFamily="{StaticResource FluentIcons}" FontSize="15" Text="&#xE8FD;" Width="22" TextAlignment="Center" VerticalAlignment="Center"/>
                                         <TextBlock x:Name="RailPlannerLabel" Text="规划" Margin="8,0,0,0" VerticalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button x:Name="RailWorldBtn" Style="{StaticResource NavItemBtn}" Margin="0,0,0,3" Click="RailGroup_Click" Tag="world" ToolTip="裂隙与赏金任务">
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock FontFamily="{StaticResource FluentIcons}" FontSize="15" Text="&#xE774;" Width="22" TextAlignment="Center" VerticalAlignment="Center"/>
+                                        <TextBlock x:Name="RailWorldLabel" Text="裂隙与赏金" Margin="8,0,0,0" VerticalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button x:Name="RailWarehouseBtn" Style="{StaticResource NavItemBtn}" Margin="0,0,0,3" Click="RailGroup_Click" Tag="warehouse" ToolTip="我的仓库（物品库存 / 我的遗物 / 出库与重生）">
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock FontFamily="{StaticResource FluentIcons}" FontSize="15" Text="&#xE7B8;" Width="22" TextAlignment="Center" VerticalAlignment="Center"/>
+                                        <TextBlock x:Name="RailWarehouseLabel" Text="我的仓库" Margin="8,0,0,0" VerticalAlignment="Center"/>
                                     </StackPanel>
                                 </Button>
                                 <Button x:Name="RailTradeBtn" Style="{StaticResource NavItemBtn}" Margin="0,0,0,3" Click="RailGroup_Click" Tag="trade" ToolTip="交易中心">
@@ -1119,16 +1218,70 @@
 
                 <!-- ==================== COLUMN 1: 中间主工作区（顶部子页签栏 + 主画布） ==================== -->
                 <DockPanel Grid.Row="0" Grid.Column="1" Background="{DynamicResource BgCanvas}">
-                    <!-- 顶部统一二级子页签栏（有多个子模块时自动展示） -->
-                    <Border x:Name="WorkspaceSubTabBar" DockPanel.Dock="Top" Background="{DynamicResource BgSubtle}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="0,0,0,1" Padding="18,8,16,8">
+                    <Border x:Name="WorkspaceSubTabBar" Style="{StaticResource WorkspaceHeader}">
+                        <views:WorkspaceHeaderPanel>
+                            <DockPanel>
+                                <TextBlock x:Name="WorkspaceGroupTitle" Style="{StaticResource WorkspaceTitle}"/>
+                                <Border Style="{StaticResource WorkspaceDivider}"/>
+                                <WrapPanel x:Name="WorkspaceSubTabsPanel" VerticalAlignment="Center"/>
+                            </DockPanel>
+                            <Border x:Name="TraderBadge" Visibility="{Binding Visibility, ElementName=Page12}" HorizontalAlignment="Right" VerticalAlignment="Center"
+                                    Background="{DynamicResource BgSubtle}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1" CornerRadius="6" Padding="9,4">
+                                <DockPanel>
+                                    <TextBlock x:Name="TraderClock" DockPanel.Dock="Right" FontSize="{DynamicResource FontSizeMeta}" Foreground="{DynamicResource TextSecondary}"
+                                               Margin="8,0,0,0" VerticalAlignment="Center" Typography.NumeralAlignment="Tabular"/>
+                                    <TextBlock x:Name="TraderTitle" FontSize="{DynamicResource FontSizeMeta}" FontWeight="SemiBold" Foreground="{DynamicResource AccentGold}"
+                                               TextTrimming="CharacterEllipsis" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" VerticalAlignment="Center"/>
+                                </DockPanel>
+                            </Border>
+                        </views:WorkspaceHeaderPanel>
+                    </Border>
+                    <Border Style="{StaticResource WorkspaceHeader}" Visibility="{Binding Visibility, ElementName=Page6}">
+                        <views:WorkspaceHeaderPanel>
+                            <DockPanel>
+                                <TextBlock Text="裂隙与赏金" Style="{StaticResource WorkspaceTitle}"/>
+                                <Border Style="{StaticResource WorkspaceDivider}"/>
+                                <WrapPanel VerticalAlignment="Center">
+                                    <Button x:Name="WorldTabFissuresBtn" Content="虚空裂隙" Tag="fissures" Style="{StaticResource SubTabActiveBtn}" Margin="0,0,4,0" Click="WorldSubTab_Click"/>
+                                    <Button x:Name="WorldTabBountiesBtn" Content="赏金任务" Tag="bounties" Style="{StaticResource SubTabBtn}" Click="WorldSubTab_Click"/>
+                                </WrapPanel>
+                            </DockPanel>
+                            <WrapPanel VerticalAlignment="Center">
+                                <Button x:Name="LoopTimerBtn" Content="启动循环提醒" Style="{StaticResource ActionBtn}" Padding="10,5" Click="ToggleLoopTimer_Click"/>
+                                <Button x:Name="WorldWatchButton" Content="关注设置  ▾" Style="{StaticResource ActionBtn}" Padding="10,5" Margin="6,0,0,0" Click="ToggleWorldWatch_Click"/>
+                                <Button Content="刷新" Style="{StaticResource ActionBtn}" Padding="10,5" Margin="6,0,0,0" Click="RefreshWorldBtn_Click"/>
+                            </WrapPanel>
+                        </views:WorkspaceHeaderPanel>
+                    </Border>
+                    <Border Style="{StaticResource WorkspaceHeader}" Visibility="{Binding Visibility, ElementName=Page3}">
+                        <TextBlock Text="交易中心" Style="{StaticResource WorkspaceTitle}"/>
+                    </Border>
+                    <Border Style="{StaticResource WorkspaceHeader}" Visibility="{Binding Visibility, ElementName=Page2}">
                         <DockPanel>
-                            <TextBlock x:Name="WorkspaceGroupTitle" DockPanel.Dock="Left" FontSize="{DynamicResource FontSizeBody}" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center" Margin="0,0,14,0"/>
-                            <Border DockPanel.Dock="Left" Width="1" Height="16" Background="{DynamicResource BorderSubtle}" VerticalAlignment="Center" Margin="0,0,12,0"/>
-                            <WrapPanel x:Name="WorkspaceSubTabsPanel" VerticalAlignment="Center"/>
+                            <Button DockPanel.Dock="Right" Content="☆ 加入规划" Style="{StaticResource ActionBtn}" Padding="10,5" Margin="8,0,0,0" Click="WikiGoal_Click"/>
+                            <TextBlock Text="Wiki百科" Style="{StaticResource WorkspaceTitle}"/>
+                            <Border Style="{StaticResource WorkspaceDivider}"/>
+                            <TextBlock x:Name="CodexHeaderSummary" FontSize="{DynamicResource FontSizeMeta}" Foreground="{DynamicResource TextSecondary}"
+                                       VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
                         </DockPanel>
                     </Border>
-                    <Border Padding="18,14,16,14">
-                        <Grid>
+                    <Border Style="{StaticResource WorkspaceHeader}" Visibility="{Binding Visibility, ElementName=Page7}">
+                        <views:WorkspaceHeaderPanel>
+                            <DockPanel>
+                                <TextBlock Text="主设置" Style="{StaticResource WorkspaceTitle}"/>
+                                <Border Style="{StaticResource WorkspaceDivider}"/>
+                                <TextBlock Text="外观主题、提醒规则、快捷键、库存同步与游戏浮窗集中管理" FontSize="{DynamicResource FontSizeMeta}"
+                                           Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                            </DockPanel>
+                            <Border HorizontalAlignment="Right" VerticalAlignment="Center"
+                                    Background="{DynamicResource BgSubtle}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1" CornerRadius="6" Padding="10,4">
+                                <TextBlock Text="抖音关注：小肥鱼不吃肉  进群反馈功能及BUG" FontSize="{DynamicResource FontSizeMeta}" FontWeight="SemiBold"
+                                           Foreground="{DynamicResource AccentPrimary}" VerticalAlignment="Center"/>
+                            </Border>
+                        </views:WorkspaceHeaderPanel>
+                    </Border>
+                    <Grid>
+                        <Grid Margin="{StaticResource WorkspaceInset}">
                     <!-- ==================== PAGE 0: 段位精通 ==================== -->
                     <DockPanel x:Name="Page0" Visibility="Collapsed">
                         <!-- 总体精通进度条卡 -->
@@ -1414,22 +1567,13 @@
 
                     <!-- ==================== PAGE 2: Wiki百科 ==================== -->
                     <DockPanel x:Name="Page2" Visibility="Collapsed">
-                        <DockPanel DockPanel.Dock="Top" Margin="0,0,0,10">
-                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                <TextBlock Text="Wiki百科" FontSize="{DynamicResource FontSizePageTitle}" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center"/>
-                                <TextBlock x:Name="CodexHeaderSummary" Text="" FontSize="{DynamicResource FontSizeMeta}" Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center" Margin="12,2,0,0"/>
-                            </StackPanel>
-                        </DockPanel>
-
                         <StackPanel DockPanel.Dock="Top" Margin="0,0,0,8">
                             <Grid>
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*"/>
                                     <ColumnDefinition Width="Auto"/>
                                     <ColumnDefinition Width="Auto"/>
-                                    <ColumnDefinition Width="Auto"/>
                                 </Grid.ColumnDefinitions>
-                                <Button Grid.Column="3" Content="☆ 加入规划" Style="{StaticResource ActionBtn}" Margin="6,0,0,0" Click="WikiGoal_Click"/>
                                 <TextBox x:Name="DropCodexInput" Style="{StaticResource DarkInput}" Padding="10,6" FontSize="{DynamicResource FontSizeBody}"
                                          PreviewKeyDown="DropCodexInput_KeyDown" TextChanged="DropCodexInput_TextChanged" Text=""
                                          ToolTip="输入任意 MOD、赋能、Prime 部件、武器、战甲、遗物、制作材料或星图节点"/>
@@ -1568,13 +1712,9 @@
                         </DockPanel>
                     </DockPanel>
 
-                    <views:BuildLibraryView x:Name="Page9" Visibility="Collapsed"/>
 
                     <!-- ==================== PAGE 3: 交易市场 ==================== -->
                     <DockPanel x:Name="Page3" Visibility="Collapsed">
-                        <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
-                            <TextBlock Text="交易市场" FontWeight="SemiBold" FontSize="{DynamicResource FontSizePageTitle}" Foreground="{DynamicResource TextPrimary}"/>
-                        </DockPanel>
                         <DockPanel DockPanel.Dock="Bottom" Margin="0,10,0,0">
                             <Button DockPanel.Dock="Right" Content="开源许可证声明" Style="{StaticResource PillBtn}" Click="OpenLicenseBtn_Click"/>
                             <TextBlock x:Name="MarketStatus" Text="登录后可以管理自己的挂单。" Foreground="{DynamicResource TextSecondary}" TextWrapping="Wrap" VerticalAlignment="Center"/>
@@ -1609,7 +1749,7 @@
                                         </DockPanel>
                                         <UniformGrid x:Name="RivenSelectors" Columns="2"/>
                                         <DockPanel Margin="0,8,0,0">
-                                            <Button DockPanel.Dock="Right" Content="上架紫卡" Style="{StaticResource ActionBtn}" Click="ListRiven_Click"/>
+                                            <Button DockPanel.Dock="Right" Content="上架紫卡" Style="{StaticResource PrimaryBtn}" Click="ListRiven_Click"/>
                                             <Button Content="本地评级" Click="AnalyzeRivenTextBtn_Click" Style="{StaticResource PrimaryBtn}"/>
                                             <TextBlock Text="支持 Ctrl+V 直接粘贴紫卡图片" Margin="12,0,0,0" VerticalAlignment="Center" Foreground="{DynamicResource TextMuted}"/>
                                         </DockPanel>
@@ -1663,34 +1803,34 @@
 
                     <!-- ==================== PAGE 6: 裂隙与赏金（顶部标签分页 + 全宽紧凑极简列表） ==================== -->
                     <DockPanel x:Name="Page6" Visibility="Collapsed">
-                        <!-- 顶部：分页切换 + 虚空商人摘要 + 操作按钮 -->
-                        <Border DockPanel.Dock="Top" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="0,0,0,1" Padding="0,0,0,10" Margin="0,0,0,10">
+                        <Border x:Name="WorldWatchEditor" DockPanel.Dock="Top" Visibility="Collapsed"
+                                Background="{DynamicResource BgCard}" BorderBrush="{DynamicResource AccentBorder}"
+                                BorderThickness="1" CornerRadius="9" Padding="14,10,12,10" Margin="0,0,0,12">
                             <DockPanel>
-                                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-                                    <Border Background="{DynamicResource BgSubtle}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1" CornerRadius="6" Padding="9,4" Margin="0,0,8,0">
-                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                            <TextBlock x:Name="TraderTitle" FontSize="{DynamicResource FontSizeMeta}" FontWeight="SemiBold" Foreground="{DynamicResource AccentGold}" VerticalAlignment="Center"/>
-                                            <TextBlock x:Name="TraderClock" FontSize="{DynamicResource FontSizeMeta}" Foreground="{DynamicResource TextSecondary}" Margin="8,0,0,0" VerticalAlignment="Center"/>
-                                        </StackPanel>
-                                    </Border>
-                                    <Button x:Name="LoopTimerBtn" Content="启动循环提醒" Style="{StaticResource ActionBtn}" Click="ToggleLoopTimer_Click"/>
-                                    <Button Content="关注设置" Style="{StaticResource ActionBtn}" Margin="6,0,0,0" Click="OpenFissureSettings_Click"/>
-                                    <Button Content="刷新" Style="{StaticResource PillBtn}" Margin="6,0,0,0" Click="RefreshWorldBtn_Click"/>
-                                </StackPanel>
-
-                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                    <Button x:Name="WorldTabFissuresBtn" Content="虚空裂隙" Tag="fissures" Style="{StaticResource SubTabActiveBtn}" Margin="0,0,6,0" Click="WorldSubTab_Click"/>
-                                    <Button x:Name="WorldTabBountiesBtn" Content="赏金任务" Tag="bounties" Style="{StaticResource SubTabBtn}" Click="WorldSubTab_Click"/>
-                                </StackPanel>
+                                <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
+                                    <TextBlock x:Name="WorldWatchCount" DockPanel.Dock="Right" Margin="12,0,0,0" VerticalAlignment="Center"
+                                               FontSize="{DynamicResource FontSizeMeta}" Foreground="{DynamicResource AccentPrimary}"/>
+                                    <TextBlock x:Name="WorldWatchSummary" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
+                                               ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
+                                </DockPanel>
+                                <DockPanel DockPanel.Dock="Bottom" Margin="0,7,0,0">
+                                    <Button DockPanel.Dock="Right" Content="收起" ToolTip="收起关注设置 (Esc)" Margin="8,0,0,0"
+                                            Style="{StaticResource PillBtn}" Click="ToggleWorldWatch_Click"/>
+                                    <TextBlock x:Name="WorldWatchHint" Foreground="{DynamicResource TextMuted}" TextWrapping="Wrap"
+                                               VerticalAlignment="Center" FontSize="{DynamicResource FontSizeMeta}"/>
+                                </DockPanel>
+                                <ScrollViewer x:Name="WorldWatchScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
+                                              MaxHeight="280">
+                                    <StackPanel x:Name="WorldWatchRows"/>
+                                </ScrollViewer>
                             </DockPanel>
                         </Border>
-
                         <Grid>
                             <!-- 分页 1：虚空裂隙 -->
                             <DockPanel x:Name="WorldFissuresPane">
-                                <Border DockPanel.Dock="Top" Background="{DynamicResource BgSubtle}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1" CornerRadius="8" Padding="10,7" Margin="0,0,0,10">
+                                <Border x:Name="WorldFissuresFilters" DockPanel.Dock="Top" Background="{DynamicResource BgSubtle}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1" CornerRadius="8" Padding="10,7" Margin="0,0,0,10">
                                     <DockPanel>
-                                        <Button x:Name="WorldFissureWatchedBtn" DockPanel.Dock="Right" Content="仅看已关注" Style="{StaticResource SegPillBtn}" Padding="10,4" Click="WorldFissureWatchedOnly_Click"/>
+                                        <Button x:Name="WorldFissureWatchedBtn" VerticalAlignment="Center" DockPanel.Dock="Right" Content="仅看已关注" Style="{StaticResource SegPillBtn}" Padding="10,4" Click="WorldFissureWatchedOnly_Click"/>
                                         <WrapPanel VerticalAlignment="Center">
                                             <TextBlock Text="模式" FontSize="{DynamicResource FontSizeMeta}" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center" Margin="0,0,6,0"/>
                                             <StackPanel x:Name="WorldFissureModeFilters" Orientation="Horizontal" VerticalAlignment="Center"/>
@@ -1708,8 +1848,9 @@
 
                             <!-- 分页 2：开放世界与基地赏金 -->
                             <DockPanel x:Name="WorldBountiesPane" Visibility="Collapsed">
-                                <Border DockPanel.Dock="Top" Background="{DynamicResource BgSubtle}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1" CornerRadius="8" Padding="10,7" Margin="0,0,0,10">
+                                <Border x:Name="WorldBountiesFilters" DockPanel.Dock="Top" Background="{DynamicResource BgSubtle}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1" CornerRadius="8" Padding="10,7" Margin="0,0,0,10">
                                     <DockPanel>
+                                        <Button x:Name="WorldBountyWatchedBtn" DockPanel.Dock="Right" Content="仅看已关注" Style="{StaticResource SegPillBtn}" Padding="10,4" VerticalAlignment="Center" Click="WorldBountyWatchedOnly_Click"/>
                                         <TextBlock DockPanel.Dock="Left" Text="区域筛选" FontSize="{DynamicResource FontSizeMeta}" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center" Margin="0,0,8,0"/>
                                         <WrapPanel x:Name="WorldBountyRegionFilters" VerticalAlignment="Center"/>
                                     </DockPanel>
@@ -1722,17 +1863,11 @@
                         </Grid>
                     </DockPanel>
 
-                    <!-- ==================== PAGE 12: 任务总览（待办精选 + 全部任务二合一） ==================== -->
+                    <!-- ==================== PAGE 12: 任务总览 ==================== -->
                     <DockPanel x:Name="Page12" Visibility="Collapsed">
-                        <DockPanel DockPanel.Dock="Top" Margin="0,0,0,10">
-                            <CheckBox x:Name="TasksPendingOnlyCheck" DockPanel.Dock="Right" Content="仅看未完成"
-                                      IsChecked="True" FontSize="{DynamicResource FontSizeMeta}" VerticalAlignment="Center" Margin="10,0,0,0"
-                                      ToolTip="开启：自动隐藏已完成任务并仅显示关注项；关闭：展示本周全部任务与已完成记录"
-                                      Checked="TasksPendingOnly_Changed" Unchecked="TasksPendingOnly_Changed"/>
-                            <WrapPanel x:Name="HomeCategoryTabs" VerticalAlignment="Center"/>
-                        </DockPanel>
-                        <ScrollViewer VerticalScrollBarVisibility="Auto">
-                            <ItemsControl x:Name="HomeTasks" ItemTemplate="{StaticResource TaskSectionTemplate}"/>
+                        <WrapPanel x:Name="HomeCategoryTabs" DockPanel.Dock="Top" Margin="0,0,0,10"/>
+                        <ScrollViewer x:Name="HomeTaskScroll" VerticalScrollBarVisibility="Auto">
+                            <ItemsControl x:Name="HomeTasks" Grid.IsSharedSizeScope="True" ItemTemplate="{StaticResource TaskSectionTemplate}"/>
                         </ScrollViewer>
                     </DockPanel>
 
@@ -1750,15 +1885,8 @@
                     <ScrollViewer x:Name="Page14" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
                         <ItemsControl x:Name="ExchangeTasks" ItemTemplate="{StaticResource TaskSectionTemplate}"/>
                     </ScrollViewer>
-                    <!-- ==================== PAGE 15 / 16: 刷取规划 / 玄骸解密 ==================== -->
-                    <ContentControl x:Name="LichPage" Visibility="Collapsed" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"/>
-                    <views:CraftingPlannerView x:Name="Page15" Visibility="Collapsed"/>
                     <!-- ==================== PAGE 7: 主设置（左侧分类导航 + 右侧卡片表单） ==================== -->
                     <DockPanel x:Name="Page7" Visibility="Collapsed">
-                        <DockPanel DockPanel.Dock="Top" Margin="0,0,0,12">
-                            <TextBlock Text="主设置" FontSize="{DynamicResource FontSizePageTitle}" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center"/>
-                            <TextBlock Text="外观主题、提醒规则、快捷键、库存同步与游戏浮窗集中管理" FontSize="{DynamicResource FontSizeMeta}" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center" Margin="12,2,0,0"/>
-                        </DockPanel>
                         <TabControl x:Name="SettingsTabs" TabStripPlacement="Left" ItemContainerStyle="{StaticResource ModuleTab}" Background="Transparent" BorderThickness="0" Padding="16,0,0,0">
                             <TabControl.Template>
                                 <ControlTemplate TargetType="TabControl">
@@ -1777,16 +1905,16 @@
                                 </ControlTemplate>
                             </TabControl.Template>
 
-                            <!-- 1. 外观与通用（三套独立主题 + 缩放 + 导航栏 + 迷你悬浮条） -->
+                            <!-- 1. 外观与通用（四套独立主题 + 缩放 + 导航栏 + 迷你悬浮条） -->
                             <TabItem Header="外观与通用">
                                 <ScrollViewer VerticalScrollBarVisibility="Auto">
                                     <StackPanel>
                                         <Border Style="{StaticResource CardBox}" Margin="0,0,0,12">
                                             <StackPanel>
                                                 <TextBlock Text="界面视觉主题" FontSize="{DynamicResource FontSizeCardTitle}" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"/>
-                                                <TextBlock Text="三套独立配色方案，点击即可实时无缝切换，无需重启。游戏内浮窗保持深色高对比。" FontSize="{DynamicResource FontSizeMeta}" Foreground="{DynamicResource TextSecondary}" Margin="0,4,0,12" TextWrapping="Wrap"/>
-                                                <UniformGrid Columns="3">
-                                                    <Button x:Name="BtnThemeLinear" Tag="linear" Style="{StaticResource SegPillActiveBtn}" Margin="0,0,8,0" Padding="12,10" HorizontalContentAlignment="Stretch" Click="ThemeChoice_Click">
+                                                <TextBlock Text="点击切换主题，立即生效。游戏内浮窗保持深色高对比。" FontSize="{DynamicResource FontSizeMeta}" Foreground="{DynamicResource TextSecondary}" Margin="0,4,0,12" TextWrapping="Wrap"/>
+                                                <UniformGrid Columns="2">
+                                                    <Button x:Name="BtnThemeLinear" Tag="linear" Style="{StaticResource SegPillActiveBtn}" Margin="0,0,8,8" Padding="12,10" HorizontalContentAlignment="Stretch" Click="ThemeChoice_Click">
                                                         <StackPanel>
                                                             <Border Height="38" CornerRadius="6" Background="#0B0C0F" BorderBrush="#26FFFFFF" BorderThickness="1" Padding="6" Margin="0,0,0,8">
                                                                 <Grid>
@@ -1803,7 +1931,7 @@
                                                         </StackPanel>
                                                     </Button>
 
-                                                    <Button x:Name="BtnThemeOrokin" Tag="orokin" Style="{StaticResource SegPillBtn}" Margin="0,0,8,0" Padding="12,10" HorizontalContentAlignment="Stretch" Click="ThemeChoice_Click">
+                                                    <Button x:Name="BtnThemeOrokin" Tag="orokin" Style="{StaticResource SegPillBtn}" Margin="0,0,0,8" Padding="12,10" HorizontalContentAlignment="Stretch" Click="ThemeChoice_Click">
                                                         <StackPanel>
                                                             <Border Height="38" CornerRadius="6" Background="#0F0E0C" BorderBrush="#33D4AF6A" BorderThickness="1" Padding="6" Margin="0,0,0,8">
                                                                 <Grid>
@@ -1820,20 +1948,37 @@
                                                         </StackPanel>
                                                     </Button>
 
-                                                    <Button x:Name="BtnThemePorcelain" Tag="porcelain" Style="{StaticResource SegPillBtn}" Padding="12,10" HorizontalContentAlignment="Stretch" Click="ThemeChoice_Click">
+                                                    <Button x:Name="BtnThemePorcelain" Tag="porcelain" Style="{StaticResource SegPillBtn}" Margin="0,0,8,0" Padding="12,10" HorizontalContentAlignment="Stretch" Click="ThemeChoice_Click">
                                                         <StackPanel>
-                                                            <Border Height="38" CornerRadius="6" Background="#EFEFEC" BorderBrush="#261A1C1F" BorderThickness="1" Padding="6" Margin="0,0,0,8">
+                                                            <Border Height="38" CornerRadius="6" Background="#EFECE4" BorderBrush="#30393834" BorderThickness="1" Padding="6" Margin="0,0,0,8">
                                                                 <Grid>
                                                                     <Grid.ColumnDefinitions><ColumnDefinition Width="12"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                                                                    <Border Background="#E8E8E5" CornerRadius="3"/>
+                                                                    <Border Background="#E4E1D9" CornerRadius="3"/>
                                                                     <StackPanel Grid.Column="1" Margin="6,0,0,0" VerticalAlignment="Center">
-                                                                        <Border Height="6" Width="46" HorizontalAlignment="Left" CornerRadius="3" Background="#0969C5"/>
-                                                                        <Border Height="4" CornerRadius="2" Background="#CDCDCA" Margin="0,5,0,0"/>
+                                                                        <Border Height="6" Width="46" HorizontalAlignment="Left" CornerRadius="3" Background="#195C61"/>
+                                                                        <Border Height="4" CornerRadius="2" Background="#C7C2B8" Margin="0,5,0,0"/>
                                                                     </StackPanel>
                                                                 </Grid>
                                                             </Border>
-                                                            <TextBlock Text="霜雾浅色" FontSize="{DynamicResource FontSizeBody}" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"/>
-                                                            <TextBlock Text="夜间柔白 + 中性深灰字" FontSize="{DynamicResource FontSizeBadge}" Foreground="{DynamicResource TextSecondary}" Margin="0,2,0,0" TextWrapping="Wrap"/>
+                                                            <TextBlock Text="暖纸白" FontSize="{DynamicResource FontSizeBody}" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"/>
+                                                            <TextBlock Text="米白底 · 暖灰字 · 松石绿" FontSize="{DynamicResource FontSizeBadge}" Foreground="{DynamicResource TextSecondary}" Margin="0,2,0,0" TextWrapping="Wrap"/>
+                                                        </StackPanel>
+                                                    </Button>
+
+                                                    <Button x:Name="BtnThemeDusk" Tag="dusk" Style="{StaticResource SegPillBtn}" Padding="12,10" HorizontalContentAlignment="Stretch" Click="ThemeChoice_Click">
+                                                        <StackPanel>
+                                                            <Border Height="38" CornerRadius="6" Background="#373430" BorderBrush="#30D9CFBF" BorderThickness="1" Padding="6" Margin="0,0,0,8">
+                                                                <Grid>
+                                                                    <Grid.ColumnDefinitions><ColumnDefinition Width="12"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                                                    <Border Background="#302D2A" CornerRadius="3"/>
+                                                                    <StackPanel Grid.Column="1" Margin="6,0,0,0" VerticalAlignment="Center">
+                                                                        <Border Height="6" Width="46" HorizontalAlignment="Left" CornerRadius="3" Background="#91D3C9"/>
+                                                                        <Border Height="4" CornerRadius="2" Background="#766E65" Margin="0,5,0,0"/>
+                                                                    </StackPanel>
+                                                                </Grid>
+                                                            </Border>
+                                                            <TextBlock Text="暮色棕" FontSize="{DynamicResource FontSizeBody}" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"/>
+                                                            <TextBlock Text="深暖灰底 · 米色字 · 浅青绿" FontSize="{DynamicResource FontSizeBadge}" Foreground="{DynamicResource TextSecondary}" Margin="0,2,0,0" TextWrapping="Wrap"/>
                                                         </StackPanel>
                                                     </Button>
                                                 </UniformGrid>
@@ -1843,17 +1988,22 @@
                                         <Border Style="{StaticResource CardBox}" Margin="0,0,0,12">
                                             <StackPanel>
                                                 <TextBlock Text="布局与界面缩放" FontSize="{DynamicResource FontSizeCardTitle}" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}" Margin="0,0,0,10"/>
-                                                <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
-                                                    <TextBlock Text="主窗口界面缩放" Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center"/>
-                                                    <Slider x:Name="MainWindowScaleSlider" Width="180" Margin="14,0" VerticalAlignment="Center"
+                                                <Grid Margin="0,0,0,6">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="Auto"/>
+                                                        <ColumnDefinition Width="*" MaxWidth="208"/>
+                                                        <ColumnDefinition Width="Auto"/>
+                                                    </Grid.ColumnDefinitions>
+                                                    <TextBlock Text="字号与界面缩放" Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center"/>
+                                                    <Slider x:Name="MainWindowScaleSlider" Grid.Column="1" Margin="14,0" VerticalAlignment="Center"
                                                             Minimum="90" Maximum="150" Value="100" SmallChange="5" LargeChange="5"
                                                             TickFrequency="5" IsSnapToTickEnabled="True" IsMoveToPointEnabled="True"
-                                                            AutomationProperties.Name="主窗口界面缩放"
+                                                            AutomationProperties.Name="字号与界面缩放"
                                                             ValueChanged="MainWindowScale_ValueChanged" Thumb.DragCompleted="MainWindowScale_DragCompleted"/>
-                                                    <TextBlock Text="{Binding Value, ElementName=MainWindowScaleSlider, StringFormat={}{0:0}%}"
+                                                    <TextBlock Grid.Column="2" Text="{Binding Value, ElementName=MainWindowScaleSlider, StringFormat={}{0:0}%}"
                                                                FontWeight="Bold" Foreground="{DynamicResource AccentPrimary}" VerticalAlignment="Center"/>
-                                                </StackPanel>
-                                                <TextBlock Text="采用原生整数字号与布局缩放，任意比例下文字均保持像素级清晰锐利。"
+                                                </Grid>
+                                                <TextBlock Text="字号、导航栏和侧栏随比例一起调整。想看更大的字，可以试试 125% 或 140%。"
                                                            FontSize="{DynamicResource FontSizeMeta}" Foreground="{DynamicResource TextMuted}" Margin="0,0,0,10" TextWrapping="Wrap"/>
                                                 <CheckBox x:Name="ChkNavExpandedSetting" Content="默认展开左侧导航栏（显示模块名称）"
                                                           IsChecked="True" Checked="ChkNavExpandedSetting_Changed" Unchecked="ChkNavExpandedSetting_Changed"/>
@@ -1919,7 +2069,7 @@
                                                     </ItemsControl>
                                                 </WrapPanel>
 
-                                                <WrapPanel VerticalAlignment="Center" Margin="0,4,0,0">
+                                                <DockPanel VerticalAlignment="Center" Margin="0,4,0,0">
                                                     <TextBlock Text="类型：" Foreground="{DynamicResource TextSecondary}" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,2,4,2"/>
                                                     <ItemsControl x:Name="MissionTagsPanel">
                                                         <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
@@ -1930,12 +2080,7 @@
                                                             </DataTemplate>
                                                         </ItemsControl.ItemTemplate>
                                                     </ItemsControl>
-                                                    <Button x:Name="OtherMissionToggleBtn" Content="＋ 其他类型 ▾" Style="{StaticResource PillBtn}" Margin="2,2,6,2" Click="ToggleOtherMissionInput_Click"/>
-                                                    <StackPanel x:Name="ExtraMissionPanel" Orientation="Horizontal" Visibility="Collapsed" VerticalAlignment="Center">
-                                                        <TextBox x:Name="ExtraMissionInput" Width="170" Style="{StaticResource DarkInput}" Padding="6,2" FontSize="{DynamicResource FontSizeMeta}"
-                                                                 ToolTip="输入补充任务名，如 间谍,挖掘,虚空洪流" TextChanged="ExtraMissionInput_TextChanged"/>
-                                                    </StackPanel>
-                                                </WrapPanel>
+                                                </DockPanel>
                                             </StackPanel>
                                         </Border>
 
@@ -2148,6 +2293,9 @@
                                                        Foreground="{DynamicResource TextSecondary}" TextWrapping="Wrap" Margin="0,0,0,10"/>
                                             <WrapPanel>
                                                 <TextBox x:Name="GidInputBox" Width="190" Style="{StaticResource DarkInput}" FontSize="{DynamicResource FontSizeMeta}" Padding="8,4" ToolTip="24 位账号 GID (AccountId)"/>
+                                                <Border x:Name="GidMaskedBadge" Visibility="Collapsed" Background="{DynamicResource BgSubtle}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1" CornerRadius="7" Padding="10,5" VerticalAlignment="Center">
+                                                    <TextBlock Text="已隐藏 GID（直播模式）" FontSize="{DynamicResource FontSizeMeta}" Foreground="{DynamicResource TextMuted}"/>
+                                                </Border>
                                                 <Button x:Name="SyncGidBtn" Content="官网同步" Style="{StaticResource PrimaryBtn}" Margin="6,0,0,0" Click="SyncGidBtn_Click"/>
                                                 <Button Content="导入档案" Style="{StaticResource ActionBtn}" Margin="6,0,0,0" Click="ImportGidFileBtn_Click"/>
                                             </WrapPanel>
@@ -2220,10 +2368,44 @@
                                     </StackPanel>
                                 </ScrollViewer>
                             </TabItem>
+
+                            <!-- 9. 直播模式 -->
+                            <TabItem x:Name="StreamerModeTab" Header="直播模式">
+                                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                                    <StackPanel>
+                                        <Border Style="{StaticResource CardBox}" Margin="0,0,0,12">
+                                            <StackPanel>
+                                                <CheckBox x:Name="ChkStreamerMode" Content="开启直播模式（隐私保护）"
+                                                          FontSize="{DynamicResource FontSizeCardTitle}" FontWeight="Bold"
+                                                          Checked="ChkStreamerMode_Changed" Unchecked="ChkStreamerMode_Changed"/>
+                                                <TextBlock Text="开启后立即在界面中隐藏个人头像、游戏昵称、Warframe Market 账号名与 24 位 GID，不影响后台库存同步、市场登录或自动成交逻辑；关闭后立即恢复。"
+                                                           FontSize="{DynamicResource FontSizeMeta}" Foreground="{DynamicResource TextSecondary}"
+                                                           TextWrapping="Wrap" Margin="0,8,0,0"/>
+                                            </StackPanel>
+                                        </Border>
+
+                                        <Border Style="{StaticResource CardBox}">
+                                            <StackPanel>
+                                                <TextBlock Text="直播模式已覆盖的隐藏位置" FontSize="{DynamicResource FontSizeCardTitle}" FontWeight="Bold" Foreground="{DynamicResource TextPrimary}" Margin="0,0,0,8"/>
+                                                <TextBlock Text="• 左上角账号卡：隐藏个人浮印头像与游戏昵称（显示默认 Tenno 占位）" FontSize="{DynamicResource FontSizeMeta}" Foreground="{DynamicResource TextSecondary}" Margin="0,2"/>
+                                                <TextBlock Text="• 段位精通页顶部摘要：隐藏游戏昵称，仅保留段位与精通进度" FontSize="{DynamicResource FontSizeMeta}" Foreground="{DynamicResource TextSecondary}" Margin="0,2"/>
+                                                <TextBlock Text="• 交易市场右上角状态条：隐藏 WFM 用户名，仅保留在线/游戏中/隐身状态切换" FontSize="{DynamicResource FontSizeMeta}" Foreground="{DynamicResource TextSecondary}" Margin="0,2"/>
+                                                <TextBlock Text="• 交易市场行情与右侧交易抽屉：若前排出现本人挂单，自动替换为「★ 我」" FontSize="{DynamicResource FontSizeMeta}" Foreground="{DynamicResource TextSecondary}" Margin="0,2"/>
+                                                <TextBlock Text="• 主设置「账号与交易」与同步提示：隐藏 WFM 账号名与 24 位账号 GID" FontSize="{DynamicResource FontSizeMeta}" Foreground="{DynamicResource TextSecondary}" Margin="0,2"/>
+                                                <TextBlock Text="• 紫卡与玄骸上架弹窗：隐藏标题下方的 WFM 账号名" FontSize="{DynamicResource FontSizeMeta}" Foreground="{DynamicResource TextSecondary}" Margin="0,2"/>
+                                            </StackPanel>
+                                        </Border>
+                                    </StackPanel>
+                                </ScrollViewer>
+                            </TabItem>
                         </TabControl>
                     </DockPanel>
                         </Grid>
-                    </Border>
+                        <views:BuildLibraryView x:Name="Page9" Visibility="Collapsed"/>
+                        <!-- PAGE 15 / 16: 刷取规划 / 玄骸解密 -->
+                        <views:CraftingPlannerView x:Name="Page15" Visibility="Collapsed"/>
+                        <ContentControl x:Name="LichPage" Visibility="Collapsed" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"/>
+                    </Grid>
                 </DockPanel>
 
                 <!-- ==================== COLUMN 2: 右侧可折叠信息抽屉 ==================== -->
@@ -2313,6 +2495,44 @@
                                             <DataTemplate DataType="{x:Type services:FissureItem}">
                                                 <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource SideFissureRow}" Margin="0,2"/>
                                             </DataTemplate>
+                                            <DataTemplate DataType="{x:Type views:InvasionCard}">
+                                                <Border Style="{StaticResource CardBox}" Padding="9,7" Margin="0,0,0,6">
+                                                <StackPanel>
+                                                    <DockPanel>
+                                                        <TextBlock DockPanel.Dock="Right" Text="{Binding Progress}" FontWeight="SemiBold"
+                                                                   FontSize="{DynamicResource FontSizeMeta}" Foreground="{DynamicResource AccentPrimary}"/>
+                                                        <TextBlock DockPanel.Dock="Right" Tag="{Binding Clock}" Loaded="TaskClockLoaded" Unloaded="TaskClockUnloaded"
+                                                                   FontSize="{DynamicResource FontSizeBadge}" Margin="6,0" Foreground="{DynamicResource TextSecondary}"/>
+                                                        <TextBlock Text="{Binding Title}" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}" TextWrapping="Wrap"/>
+                                                    </DockPanel>
+                                                    <ItemsControl Tag="Compact" ItemsSource="{Binding Choices}" ItemTemplate="{StaticResource InvasionChoiceTemplate}"/>
+                                                </StackPanel>
+                                                </Border>
+                                            </DataTemplate>
+                                            <DataTemplate DataType="{x:Type views:ArbitrationCard}">
+                                                <Border x:Name="ArbitrationTile" Style="{StaticResource CardBox}" Padding="9,7" Margin="0,0,0,6">
+                                                    <StackPanel>
+                                                        <DockPanel>
+                                                            <ContentPresenter Content="{Binding Task.ArbitrationMission}" ContentTemplate="{StaticResource MissionBadge}" Margin="0,0,6,0"/>
+                                                            <ContentPresenter DockPanel.Dock="Right" Content="{Binding Task.Tier}" ContentTemplate="{StaticResource MissionBadge}" Margin="6,0,0,0"/>
+                                                            <TextBlock Text="{Binding Task.ArbitrationLocation}" TextWrapping="Wrap" VerticalAlignment="Center" Foreground="{DynamicResource TextPrimary}"/>
+                                                        </DockPanel>
+                                                        <DockPanel Margin="0,5,0,0">
+                                                            <TextBlock Tag="{Binding Clock}" Loaded="TaskClockLoaded" Unloaded="TaskClockUnloaded" DockPanel.Dock="Right"
+                                                                       FontSize="{DynamicResource FontSizeMeta}" Foreground="{DynamicResource AccentPrimary}"/>
+                                                            <TextBlock x:Name="ArbitrationPeriod" Text="{Binding Period}" FontSize="{DynamicResource FontSizeMeta}" Foreground="{DynamicResource TextMuted}"/>
+                                                        </DockPanel>
+                                                    </StackPanel>
+                                                </Border>
+                                                <DataTemplate.Triggers>
+                                                    <DataTrigger Binding="{Binding Live}" Value="True">
+                                                        <Setter TargetName="ArbitrationTile" Property="BorderBrush" Value="{DynamicResource AccentPrimary}"/>
+                                                        <Setter TargetName="ArbitrationTile" Property="Background" Value="{DynamicResource AccentSoft}"/>
+                                                        <Setter TargetName="ArbitrationPeriod" Property="Text" Value="进行中"/>
+                                                        <Setter TargetName="ArbitrationPeriod" Property="Foreground" Value="{DynamicResource AccentPrimary}"/>
+                                                    </DataTrigger>
+                                                </DataTemplate.Triggers>
+                                            </DataTemplate>
                                             <DataTemplate DataType="{x:Type views:WorldSidebarRow}">
                                                 <StackPanel Margin="0,3">
                                                     <DockPanel>
@@ -2331,10 +2551,17 @@
                                                 <StackPanel Margin="0,0,0,9">
                                                     <TextBlock Text="{Binding Title}" FontSize="{DynamicResource FontSizeMeta}" FontWeight="SemiBold" Margin="2,2,0,5"
                                                                Foreground="{DynamicResource AccentPrimary}"/>
-                                                    <Border Style="{StaticResource CardBox}" Padding="9,5" Margin="0,0,2,0">
+                                                    <Border x:Name="SidebarGroupBox" Style="{StaticResource CardBox}" Padding="9,5" Margin="0,0,2,0">
                                                         <ItemsControl ItemsSource="{Binding Rows}"/>
                                                     </Border>
                                                 </StackPanel>
+                                                <DataTemplate.Triggers>
+                                                    <DataTrigger Binding="{Binding SeparateCards}" Value="True">
+                                                        <Setter TargetName="SidebarGroupBox" Property="Padding" Value="0"/>
+                                                        <Setter TargetName="SidebarGroupBox" Property="BorderThickness" Value="0"/>
+                                                        <Setter TargetName="SidebarGroupBox" Property="Background" Value="Transparent"/>
+                                                    </DataTrigger>
+                                                </DataTemplate.Triggers>
                                             </DataTemplate>
                                         </ItemsControl.ItemTemplate>
                                     </ItemsControl>
@@ -2525,7 +2752,7 @@
                         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
                             <TextBlock x:Name="SideWarframeText" Text="未识别战甲" FontSize="{DynamicResource FontSizeBadge}" FontWeight="Bold" Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center"/>
                             <Border Width="1" Height="14" Background="{DynamicResource BorderSubtle}" Margin="6,0"/>
-                            <Button Style="{StaticResource PillBtn}" Height="26" Padding="9,0" Click="CycleTheme_Click" ToolTip="切换界面主题（星际极简 / 奥罗金 / 霜雾浅）">
+                            <Button Style="{StaticResource PillBtn}" Height="26" Padding="9,0" Click="CycleTheme_Click" ToolTip="切换界面主题（星际极简 / 奥罗金 / 暖纸白 / 暮色棕）">
                                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                     <TextBlock FontFamily="{StaticResource FluentIcons}" FontSize="{DynamicResource FontSizeBadge}" Text="&#xE790;" Foreground="{DynamicResource AccentPrimary}" VerticalAlignment="Center" Margin="0,0,5,0"/>
                                     <TextBlock x:Name="BottomThemeLabel" Text="星际极简" FontSize="{DynamicResource FontSizeBadge}" Foreground="{DynamicResource NavTextIdle}" VerticalAlignment="Center"/>

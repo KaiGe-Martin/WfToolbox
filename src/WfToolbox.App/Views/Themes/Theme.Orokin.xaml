@@ -50,6 +50,13 @@
     <SolidColorBrush x:Key="NavTextIdle" Color="#E8E1D5"/>
 
     <!-- Accents & Status -->
+    <SolidColorBrush x:Key="FissureLith" Color="#FFB467"/>
+    <SolidColorBrush x:Key="FissureMeso" Color="#75DB98"/>
+    <SolidColorBrush x:Key="FissureNeo" Color="#79B9FF"/>
+    <SolidColorBrush x:Key="FissureAxi" Color="#C5A3FF"/>
+    <SolidColorBrush x:Key="FissureRequiem" Color="#FF889E"/>
+    <SolidColorBrush x:Key="FissureOmnia" Color="#4ADAE0"/>
+
     <SolidColorBrush x:Key="AccentPrimary" Color="#D7B46A"/>
     <SolidColorBrush x:Key="AccentSoft" Color="#24D7B46A"/>
     <SolidColorBrush x:Key="AccentBorder" Color="#68D7B46A"/>

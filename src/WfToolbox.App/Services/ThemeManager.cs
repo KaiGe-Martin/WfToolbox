@@ -11,12 +11,14 @@ public static class ThemeManager
     public const string LinearId = "linear";
     public const string OrokinId = "orokin";
     public const string PorcelainId = "porcelain";
+    public const string DuskId = "dusk";
 
     public static readonly IReadOnlyList<ThemeDescriptor> AvailableThemes =
     [
         new(LinearId, "星际极简", "中性深炭 · 极净边线 · 冷青点缀", "#38BDF8", "#0B0C0F", false),
         new(OrokinId, "奥罗金雅境", "温润曜石暖黑 · 哑光香槟金", "#D7B46A", "#0D0D0F", false),
-        new(PorcelainId, "霜雾浅色", "夜间柔白 · 中性深灰字 · 蓝色点缀", "#0969C5", "#EFEFEC", true)
+        new(PorcelainId, "暖纸白", "米白底 · 暖灰字 · 松石绿", "#195C61", "#EFECE4", true),
+        new(DuskId, "暮色棕", "深暖灰底 · 米色字 · 浅青绿", "#91D3C9", "#373430", false)
     ];
 
     public static string CurrentThemeId { get; private set; } = LinearId;
@@ -28,6 +30,7 @@ public static class ThemeManager
     {
         OrokinId => OrokinId,
         PorcelainId => PorcelainId,
+        DuskId => DuskId,
         _ => LinearId
     };
 
@@ -35,6 +38,7 @@ public static class ThemeManager
     {
         OrokinId => "Views/Themes/Theme.Orokin.xaml",
         PorcelainId => "Views/Themes/Theme.Porcelain.xaml",
+        DuskId => "Views/Themes/Theme.Dusk.xaml",
         _ => "Views/Themes/Theme.Linear.xaml"
     };
 

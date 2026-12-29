@@ -115,17 +115,22 @@
         </DataTemplate>
     </UserControl.Resources>
     <DockPanel>
-        <DockPanel DockPanel.Dock="Top" Margin="0,0,0,12">
-            <Button x:Name="PasteBtn" DockPanel.Dock="Right" Content="＋ 粘贴截图   Ctrl+V" Style="{StaticResource PrimaryBtn}" Click="Paste_Click"/>
-            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                <TextBlock Text="配装库" FontSize="{DynamicResource FontSizePageTitle}" FontWeight="SemiBold" VerticalAlignment="Center"/>
-                <Button x:Name="BtnMyBuildsTab" Content="我的配装" Style="{StaticResource SegPillActiveBtn}" Margin="14,0,6,0" Click="SwitchBuildTab_Click" Tag="mine"/>
-                <Button x:Name="BtnRecBuildsTab" Content="★ 推荐配装" Style="{StaticResource SegPillBtn}" Click="SwitchBuildTab_Click" Tag="recommended"/>
-            </StackPanel>
-        </DockPanel>
-        <TextBlock x:Name="Status" DockPanel.Dock="Bottom" Foreground="{DynamicResource TextSecondary}" FontSize="{DynamicResource FontSizeMeta}" Margin="0,6,0,0" TextWrapping="Wrap"/>
-        <Grid>
-            <Grid x:Name="MyBuildsPanel">
+        <Border Style="{StaticResource WorkspaceHeader}">
+            <views:WorkspaceHeaderPanel>
+                <DockPanel>
+                    <TextBlock Text="配装库" Style="{StaticResource WorkspaceTitle}"/>
+                    <Border Style="{StaticResource WorkspaceDivider}"/>
+                    <WrapPanel VerticalAlignment="Center">
+                        <Button x:Name="BtnMyBuildsTab" Content="我的配装" Style="{StaticResource SegPillActiveBtn}" Margin="0,0,6,0" Click="SwitchBuildTab_Click" Tag="mine"/>
+                        <Button x:Name="BtnRecBuildsTab" Content="★ 推荐配装" Style="{StaticResource SegPillBtn}" Click="SwitchBuildTab_Click" Tag="recommended"/>
+                    </WrapPanel>
+                </DockPanel>
+                <Button x:Name="PasteBtn" Content="＋ 粘贴截图   Ctrl+V" Style="{StaticResource PrimaryBtn}" Padding="12,5" Click="Paste_Click"/>
+            </views:WorkspaceHeaderPanel>
+        </Border>
+        <TextBlock x:Name="Status" DockPanel.Dock="Bottom" Foreground="{DynamicResource TextSecondary}" FontSize="{DynamicResource FontSizeMeta}" Margin="18,0,16,8" TextWrapping="Wrap"/>
+        <Grid Margin="{StaticResource WorkspaceInset}">
+        <Grid x:Name="MyBuildsPanel">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="1*" MinWidth="108" MaxWidth="190"/>
                 <ColumnDefinition Width="3*"/>

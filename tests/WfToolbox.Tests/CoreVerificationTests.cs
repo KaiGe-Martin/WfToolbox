@@ -363,6 +363,29 @@ public class CoreVerificationTests
     }
 
     [Fact]
+    public void FissureOptionsUseParsedNamesAndKeepLegacySelectionsRemovable()
+    {
+        var settings = AppSettings.CreateDefault();
+        var watch = settings.FissureWatch;
+        watch.WatchedMissionTypes = ["虚空级联"];
+        watch.ExtraCustomTypes = "间谍、旧类型、虚空覆涌";
+        using var world = new WorldStateService(settings);
+        world.Fissures.Add(new FissureItem { MissionTypeZh = "新轮换类型" });
+        var choices = world.FissureMissionOptions(watch).ToArray();
+        Assert.Single(choices, type => type == "虚空覆涌");
+        Assert.DoesNotContain("虚空级联", choices);
+        Assert.Contains("新轮换类型", choices);
+        Assert.Contains("旧类型", choices);
+        Assert.Contains("护送", choices);
+        Assert.Contains("前哨战", choices);
+        Assert.Contains("爆发", choices);
+        Assert.True(WorldStateService.WatchesFissureMission(watch, "间谍"));
+        WorldStateService.ToggleFissureMission(watch, "旧类型");
+        Assert.DoesNotContain("旧类型", world.FissureMissionOptions(watch));
+        Assert.True(WorldStateService.WatchesFissureMission(watch, "虚空覆涌"));
+    }
+
+    [Fact]
     public void FissureNotificationsRequireAllSelectionsAndOnlyReportNewMatchingMissions()
     {
         var settings = AppSettings.CreateDefault();

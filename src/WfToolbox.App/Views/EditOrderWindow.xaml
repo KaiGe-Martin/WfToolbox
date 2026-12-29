@@ -17,7 +17,7 @@
                 <Setter Property="Margin" Value="0,0,0,7"/>
             </Style>
             <DataTemplate x:Key="ReferenceRow">
-                <Button x:Name="Quote" Click="Reference_Click" ToolTip="{Binding Description}" Cursor="Hand" Margin="0,1" Background="Transparent" Foreground="{DynamicResource TextPrimary}" HorizontalContentAlignment="Stretch">
+                <Button x:Name="Quote" Click="Reference_Click" PreviewMouseLeftButtonDown="Reference_Press" ToolTip="{Binding Description}" Cursor="Hand" Margin="0,1" Background="Transparent" Foreground="{DynamicResource TextPrimary}" HorizontalContentAlignment="Stretch">
                     <Button.Template>
                         <ControlTemplate TargetType="Button">
                             <Border x:Name="Row" Padding="10,0" Height="34" Background="{TemplateBinding Background}" CornerRadius="5">

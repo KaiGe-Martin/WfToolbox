@@ -70,6 +70,60 @@ public class MarketAccountTests
         Assert.Equal("""{"quantity":1}""", post.Body);
     }
 
+    [Theory]
+    [InlineData("lich", "kuva_bramma", "hatred_of_corpus", 25, false, 100, 0)]
+    [InlineData("sister", "tenet_detron", "hatred_of_grineer", 60, true, 160, 3)]
+    [InlineData("sister", "tenet_quanta", "none", 45, false, null, 0)]
+    public async Task LichListingsUseCorrectAuctionFieldsAndRequireLogin(string type, string weapon, string quirk,
+        int damage, bool hidden, int? buyout, int reputation)
+    {
+        var stub = new MarketStub();
+        using var http = new HttpClient(stub);
+        var account = new MarketAccountService(http);
+        var listing = new LichListing(type == "lich" ? LichCategory.Lich : LichCategory.Sister,
+            weapon, "magnetic", true, damage, quirk, 100, buyout, reputation, hidden, "备注");
+        await Assert.ThrowsAsync<InvalidOperationException>(() => account.ListLichAsync(listing));
+        Assert.Empty(stub.Calls);
+        await account.RestoreTokenAsync("demo");
+        await account.ListLichAsync(listing);
+        var call = Assert.Single(stub.Calls, c => c.Method == HttpMethod.Post);
+        Assert.Equal("/v1/auctions/create", call.Path);
+        Assert.Equal("JWT demo", call.Auth);
+        using var json = JsonDocument.Parse(call.Body);
+        var body = json.RootElement;
+        Assert.Equal(100, body.GetProperty("starting_price").GetInt32());
+        Assert.Equal(buyout, body.GetProperty("buyout_price").Deserialize<int?>());
+        Assert.Equal(hidden, body.GetProperty("private").GetBoolean());
+        Assert.Equal(reputation, body.GetProperty("minimal_reputation").GetInt32());
+        Assert.Equal("备注", body.GetProperty("note").GetString());
+        var item = body.GetProperty("item");
+        Assert.Equal(type, item.GetProperty("type").GetString());
+        Assert.Equal(weapon, item.GetProperty("weapon_url_name").GetString());
+        Assert.Equal(quirk, item.GetProperty("quirk").GetString());
+        Assert.Equal("magnetic", item.GetProperty("element").GetString());
+        Assert.Equal(damage, item.GetProperty("damage").GetInt32());
+        Assert.True(item.GetProperty("having_ephemera").GetBoolean());
+    }
+
+    [Fact]
+    public void LichListingRejectsMixedCategoriesAndInvalidValues()
+    {
+        var listing = new LichListing(LichCategory.Lich, "kuva_ghoulsaw", "toxin", false, 50,
+            "none", 30, null, 0, false, "");
+        Assert.Equal(21, LichCategory.Lich.Weapons.Count);
+        Assert.Equal(11, LichCategory.Sister.Weapons.Count);
+        Assert.Equal(7, LichCategory.Elements.Count);
+        Assert.Equal(20, LichCategory.Sister.Quirks.Count);
+        Assert.Equal(20, LichCategory.Lich.Quirks.Count);
+        foreach (var invalid in new[]
+        {
+            listing with { Weapon = "tenet_detron" }, listing with { Quirk = "hatred_of_grineer" },
+            listing with { Element = "gas" }, listing with { Damage = 24 }, listing with { Damage = 61 },
+            listing with { Start = 0 }, listing with { Buyout = 29 }, listing with { Reputation = -1 },
+            listing with { Note = new string('a', 201) }
+        }) Assert.Throws<ArgumentException>(() => invalid.Payload());
+    }
+
     [Fact]
     public async Task RivenListingRequiresLoginAndPostsSignedStatsAndFactionFactorsOnce()
     {

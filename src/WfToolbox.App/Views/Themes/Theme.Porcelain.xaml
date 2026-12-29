@@ -1,104 +1,111 @@
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
     <!-- =================================================================== -->
-    <!-- Theme: 霜雾浅色 (Porcelain) — 夜间柔白 + 中性深灰字 + 蓝色点缀  -->
+    <!-- Theme: 暖纸白 (Porcelain) — 米白底 · 暖灰字 · 松石绿 -->
     <!-- =================================================================== -->
-    <Color x:Key="BgDeepColor">#EFEFEC</Color>
-    <Color x:Key="BgPanelColor">#E8E8E5</Color>
-    <Color x:Key="BgCardColor">#F6F6F3</Color>
-    <Color x:Key="BgHoverColor">#E4E4E1</Color>
-    <Color x:Key="BorderSubtleColor">#181A1C1F</Color>
-    <Color x:Key="AccentCyanColor">#0969C5</Color>
-    <Color x:Key="AccentGoldColor">#905B0B</Color>
-    <Color x:Key="AccentPurpleColor">#7C3AED</Color>
-    <Color x:Key="AccentGreenColor">#117254</Color>
-    <Color x:Key="AccentRedColor">#DC2626</Color>
+    <Color x:Key="BgDeepColor">#EFECE4</Color>
+    <Color x:Key="BgPanelColor">#E4E1D9</Color>
+    <Color x:Key="BgCardColor">#F7F4EC</Color>
+    <Color x:Key="BgHoverColor">#E1DED5</Color>
+    <Color x:Key="BorderSubtleColor">#30393834</Color>
+    <Color x:Key="AccentCyanColor">#195C61</Color>
+    <Color x:Key="AccentGoldColor">#7E5419</Color>
+    <Color x:Key="AccentPurpleColor">#684287</Color>
+    <Color x:Key="AccentGreenColor">#23634C</Color>
+    <Color x:Key="AccentRedColor">#A4353A</Color>
 
     <!-- Core Surface Ladder -->
-    <SolidColorBrush x:Key="BgDeep" Color="#EFEFEC"/>
-    <SolidColorBrush x:Key="BgCanvas" Color="#EFEFEC"/>
-    <SolidColorBrush x:Key="BgTitleBar" Color="#E8E8E5"/>
-    <SolidColorBrush x:Key="BgSidebar" Color="#E8E8E5"/>
-    <SolidColorBrush x:Key="BgStatusBar" Color="#E8E8E5"/>
-    <SolidColorBrush x:Key="BgPanel" Color="#E8E8E5"/>
-    <SolidColorBrush x:Key="BgCard" Color="#F6F6F3"/>
-    <SolidColorBrush x:Key="BgSubtle" Color="#F2F2EF"/>
-    <SolidColorBrush x:Key="BgElevated" Color="#F2F2EF"/>
-    <SolidColorBrush x:Key="BgHover" Color="#E4E4E1"/>
-    <SolidColorBrush x:Key="BgInput" Color="#F6F6F3"/>
-    <SolidColorBrush x:Key="BgChip" Color="#ECECE9"/>
-    <SolidColorBrush x:Key="BgSelection" Color="#1F0284C7"/>
-    <SolidColorBrush x:Key="BgListAlt" Color="#080F172A"/>
-    <SolidColorBrush x:Key="BgOverlayRow" Color="#F2F2EF"/>
-    <SolidColorBrush x:Key="BgIconWell" Color="#E4E4E1"/>
+    <SolidColorBrush x:Key="BgDeep" Color="#EFECE4"/>
+    <SolidColorBrush x:Key="BgCanvas" Color="#EFECE4"/>
+    <SolidColorBrush x:Key="BgTitleBar" Color="#E4E1D9"/>
+    <SolidColorBrush x:Key="BgSidebar" Color="#E4E1D9"/>
+    <SolidColorBrush x:Key="BgStatusBar" Color="#E4E1D9"/>
+    <SolidColorBrush x:Key="BgPanel" Color="#E4E1D9"/>
+    <SolidColorBrush x:Key="BgCard" Color="#F7F4EC"/>
+    <SolidColorBrush x:Key="BgSubtle" Color="#F7F4EC"/>
+    <SolidColorBrush x:Key="BgElevated" Color="#F7F4EC"/>
+    <SolidColorBrush x:Key="BgHover" Color="#E1DED5"/>
+    <SolidColorBrush x:Key="BgInput" Color="#F7F4EC"/>
+    <SolidColorBrush x:Key="BgChip" Color="#F1EFE7"/>
+    <SolidColorBrush x:Key="BgSelection" Color="#1F195C61"/>
+    <SolidColorBrush x:Key="BgListAlt" Color="#08393834"/>
+    <SolidColorBrush x:Key="BgOverlayRow" Color="#F7F4EC"/>
+    <SolidColorBrush x:Key="BgIconWell" Color="#E1DED5"/>
 
-    <SolidColorBrush x:Key="MainMicaTint" Color="#EFEFEC"/>
-    <SolidColorBrush x:Key="CardSurfaceBrush" Color="#F6F6F3"/>
-    <SolidColorBrush x:Key="CardHoverSurfaceBrush" Color="#F2F2EF"/>
+    <SolidColorBrush x:Key="MainMicaTint" Color="#EFECE4"/>
+    <SolidColorBrush x:Key="CardSurfaceBrush" Color="#F7F4EC"/>
+    <SolidColorBrush x:Key="CardHoverSurfaceBrush" Color="#F7F4EC"/>
 
     <!-- Crisp Light Hairlines -->
-    <SolidColorBrush x:Key="BorderSubtle" Color="#181A1C1F"/>
-    <SolidColorBrush x:Key="BorderStrong" Color="#2C0F172A"/>
-    <SolidColorBrush x:Key="FluentCardStroke" Color="#181A1C1F"/>
-    <SolidColorBrush x:Key="FluentControlStroke" Color="#240F172A"/>
-    <SolidColorBrush x:Key="BgChipBorder" Color="#1E0F172A"/>
+    <SolidColorBrush x:Key="BorderSubtle" Color="#30393834"/>
+    <SolidColorBrush x:Key="BorderStrong" Color="#2C393834"/>
+    <SolidColorBrush x:Key="FluentCardStroke" Color="#30393834"/>
+    <SolidColorBrush x:Key="FluentControlStroke" Color="#24393834"/>
+    <SolidColorBrush x:Key="BgChipBorder" Color="#1E393834"/>
 
     <!-- High-Contrast Ink Typography -->
-    <SolidColorBrush x:Key="TextPrimary" Color="#1A1C1F"/>
-    <SolidColorBrush x:Key="TextSecondary" Color="#47484B"/>
-    <SolidColorBrush x:Key="TextMuted" Color="#606164"/>
-    <SolidColorBrush x:Key="NavTextIdle" Color="#343638"/>
+    <SolidColorBrush x:Key="TextPrimary" Color="#393834"/>
+    <SolidColorBrush x:Key="TextSecondary" Color="#585752"/>
+    <SolidColorBrush x:Key="TextMuted" Color="#5D5A54"/>
+    <SolidColorBrush x:Key="NavTextIdle" Color="#484640"/>
 
     <!-- Accents & Status -->
-    <SolidColorBrush x:Key="AccentPrimary" Color="#0969C5"/>
-    <SolidColorBrush x:Key="AccentSoft" Color="#140969C5"/>
-    <SolidColorBrush x:Key="AccentBorder" Color="#420969C5"/>
-    <SolidColorBrush x:Key="AccentForeground" Color="#FFFFFF"/>
+    <SolidColorBrush x:Key="FissureLith" Color="#713907"/>
+    <SolidColorBrush x:Key="FissureMeso" Color="#1E5133"/>
+    <SolidColorBrush x:Key="FissureNeo" Color="#204977"/>
+    <SolidColorBrush x:Key="FissureAxi" Color="#54377D"/>
+    <SolidColorBrush x:Key="FissureRequiem" Color="#792842"/>
+    <SolidColorBrush x:Key="FissureOmnia" Color="#095152"/>
 
-    <SolidColorBrush x:Key="AccentCyan" Color="#0969C5"/>
-    <SolidColorBrush x:Key="AccentGold" Color="#905B0B"/>
-    <SolidColorBrush x:Key="AccentGoldSoft" Color="#1EB47B12"/>
-    <SolidColorBrush x:Key="AccentPurple" Color="#7C3AED"/>
-    <SolidColorBrush x:Key="AccentPurpleSoft" Color="#1A7C3AED"/>
-    <SolidColorBrush x:Key="AccentGreen" Color="#117254"/>
-    <SolidColorBrush x:Key="AccentGreenSoft" Color="#1A059669"/>
-    <SolidColorBrush x:Key="AccentRed" Color="#DC2626"/>
-    <SolidColorBrush x:Key="AccentRedSoft" Color="#18DC2626"/>
+    <SolidColorBrush x:Key="AccentPrimary" Color="#195C61"/>
+    <SolidColorBrush x:Key="AccentSoft" Color="#21195C61"/>
+    <SolidColorBrush x:Key="AccentBorder" Color="#42195C61"/>
+    <SolidColorBrush x:Key="AccentForeground" Color="#F7F4EC"/>
+
+    <SolidColorBrush x:Key="AccentCyan" Color="#195C61"/>
+    <SolidColorBrush x:Key="AccentGold" Color="#7E5419"/>
+    <SolidColorBrush x:Key="AccentGoldSoft" Color="#1E7E5419"/>
+    <SolidColorBrush x:Key="AccentPurple" Color="#684287"/>
+    <SolidColorBrush x:Key="AccentPurpleSoft" Color="#1A684287"/>
+    <SolidColorBrush x:Key="AccentGreen" Color="#23634C"/>
+    <SolidColorBrush x:Key="AccentGreenSoft" Color="#1A23634C"/>
+    <SolidColorBrush x:Key="AccentRed" Color="#A4353A"/>
+    <SolidColorBrush x:Key="AccentRedSoft" Color="#18A4353A"/>
 
     <!-- Controls & Chrome -->
-    <SolidColorBrush x:Key="BtnSurface" Color="#F6F6F3"/>
-    <SolidColorBrush x:Key="BtnHover" Color="#ECECE9"/>
-    <SolidColorBrush x:Key="BtnPressed" Color="#E4E4E1"/>
-    <SolidColorBrush x:Key="PillSurface" Color="#ECECE9"/>
-    <SolidColorBrush x:Key="SwitchTrackOff" Color="#D6DCE5"/>
-    <SolidColorBrush x:Key="SwitchBorderOff" Color="#B8C2D1"/>
-    <SolidColorBrush x:Key="SwitchKnobOff" Color="#FFFFFF"/>
-    <SolidColorBrush x:Key="SwitchKnobOn" Color="#FFFFFF"/>
-    <SolidColorBrush x:Key="PopupBg" Color="#FFFFFFFF"/>
-    <SolidColorBrush x:Key="PopupBorder" Color="#2C0F172A"/>
-    <SolidColorBrush x:Key="DialogBg" Color="#FFF5F0FF"/>
-    <SolidColorBrush x:Key="DialogHeaderBg" Color="#0E6D28D9"/>
-    <SolidColorBrush x:Key="DialogBorder" Color="#FF9368E8"/>
-    <SolidColorBrush x:Key="ScrollThumb" Color="#2E0F172A"/>
-    <SolidColorBrush x:Key="ScrollThumbHover" Color="#540F172A"/>
-    <SolidColorBrush x:Key="ChromeHover" Color="#140F172A"/>
-    <SolidColorBrush x:Key="NavHover" Color="#0E0F172A"/>
-    <SolidColorBrush x:Key="ProgressTrack" Color="#E2E8F0"/>
+    <SolidColorBrush x:Key="BtnSurface" Color="#F7F4EC"/>
+    <SolidColorBrush x:Key="BtnHover" Color="#F1EFE7"/>
+    <SolidColorBrush x:Key="BtnPressed" Color="#E1DED5"/>
+    <SolidColorBrush x:Key="PillSurface" Color="#F1EFE7"/>
+    <SolidColorBrush x:Key="SwitchTrackOff" Color="#D7D4CB"/>
+    <SolidColorBrush x:Key="SwitchBorderOff" Color="#ADA99D"/>
+    <SolidColorBrush x:Key="SwitchKnobOff" Color="#F7F4EC"/>
+    <SolidColorBrush x:Key="SwitchKnobOn" Color="#F7F4EC"/>
+    <SolidColorBrush x:Key="PopupBg" Color="#FFF7F4EC"/>
+    <SolidColorBrush x:Key="PopupBorder" Color="#2C393834"/>
+    <SolidColorBrush x:Key="DialogBg" Color="#FFF5F0EC"/>
+    <SolidColorBrush x:Key="DialogHeaderBg" Color="#0E684287"/>
+    <SolidColorBrush x:Key="DialogBorder" Color="#FF9979AE"/>
+    <SolidColorBrush x:Key="ScrollThumb" Color="#2E393834"/>
+    <SolidColorBrush x:Key="ScrollThumbHover" Color="#54393834"/>
+    <SolidColorBrush x:Key="ChromeHover" Color="#14393834"/>
+    <SolidColorBrush x:Key="NavHover" Color="#0E393834"/>
+    <SolidColorBrush x:Key="ProgressTrack" Color="#E2DDD2"/>
 
     <!-- Rarity Grades: 金 / 银 / 铜 (Deepened for Light Background Contrast) -->
-    <SolidColorBrush x:Key="GradeGold" Color="#A16207"/>
-    <SolidColorBrush x:Key="GradeGoldBg" Color="#24D97706"/>
-    <SolidColorBrush x:Key="GradeSilver" Color="#475569"/>
-    <SolidColorBrush x:Key="GradeSilverBg" Color="#2264748B"/>
-    <SolidColorBrush x:Key="GradeBronze" Color="#B45309"/>
-    <SolidColorBrush x:Key="GradeBronzeBg" Color="#22C2410C"/>
-    <SolidColorBrush x:Key="ExchangeBg" Color="#FFFFFF"/>
-    <SolidColorBrush x:Key="ExchangeDoneBg" Color="#ECFDF5"/>
-    <SolidColorBrush x:Key="ExchangeTitleBrush" Color="#925A0A"/>
-    <SolidColorBrush x:Key="ExchangeDoneTitleBrush" Color="#047857"/>
-    <SolidColorBrush x:Key="ConditionBadgeBg" Color="#1FD97706"/>
-    <SolidColorBrush x:Key="RewardTagBg" Color="#180284C7"/>
-    <SolidColorBrush x:Key="RewardTagFg" Color="#0369A1"/>
-    <SolidColorBrush x:Key="CountBadgeBg" Color="#EE1E293B"/>
-    <SolidColorBrush x:Key="CountBadgeFg" Color="#FFFFFF"/>
+    <SolidColorBrush x:Key="GradeGold" Color="#795014"/>
+    <SolidColorBrush x:Key="GradeGoldBg" Color="#24946325"/>
+    <SolidColorBrush x:Key="GradeSilver" Color="#50545A"/>
+    <SolidColorBrush x:Key="GradeSilverBg" Color="#22585752"/>
+    <SolidColorBrush x:Key="GradeBronze" Color="#88431B"/>
+    <SolidColorBrush x:Key="GradeBronzeBg" Color="#2299420B"/>
+    <SolidColorBrush x:Key="ExchangeBg" Color="#F7F4EC"/>
+    <SolidColorBrush x:Key="ExchangeDoneBg" Color="#E5EEE4"/>
+    <SolidColorBrush x:Key="ExchangeTitleBrush" Color="#7E5419"/>
+    <SolidColorBrush x:Key="ExchangeDoneTitleBrush" Color="#23634C"/>
+    <SolidColorBrush x:Key="ConditionBadgeBg" Color="#1F946325"/>
+    <SolidColorBrush x:Key="RewardTagBg" Color="#18195C61"/>
+    <SolidColorBrush x:Key="RewardTagFg" Color="#195C61"/>
+    <SolidColorBrush x:Key="CountBadgeBg" Color="#EE45423B"/>
+    <SolidColorBrush x:Key="CountBadgeFg" Color="#F7F4EC"/>
 </ResourceDictionary>

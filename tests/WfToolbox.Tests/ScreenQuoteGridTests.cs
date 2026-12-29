@@ -97,6 +97,24 @@ public class ScreenQuoteGridTests
         Assert.False(RelicOverlayService.BuildOverlayCards([hit])[0].IsGridQuote);
     }
 
+    [Fact]
+    public void ArcaneGridHandlesClientNamesWithoutCountingQuoteOverlays()
+    {
+        var market = new MarketService();
+        var rows = new[] { Line("库存:16", 17, 10), Line("次要·英勇", 17, 46), Line("最低白金", 17, 82),
+            Line("次要·英勇", 68, 179, 143), Line("霰弹·逆转", 319, 179, 149),
+            Line("近战·灾祸", 574, 179, 145), Line("赋能·转化", 827, 179, 145) };
+        var hits = ScreenQuoteGrid.Match(rows, market);
+        Assert.Equal(new[] { "secondary_dauntless", "shotgun_chipflip", "melee_scourge", "arcane_transposition" },
+            hits.Select(h => h.Item.Slug));
+        Assert.Equal("shotgun_chipflip", market.MatchFromOcrText("霰弹枪逆转")?.Slug);
+        Assert.Equal("arcane_transposition", market.MatchFromOcrText("赋能·转化")?.Slug);
+        var screen = new Rectangle(0, 0, 2560, 1440);
+        var boxes = ScreenQuoteGridWindow.Layout(hits.Select(h => h with
+            { Bounds = new Rectangle(h.Bounds.X, 200, h.Bounds.Width, 68) }).ToList(), screen, screen);
+        Assert.All(boxes, b => Assert.InRange(b.Width, 150, 210));
+    }
+
     private static OcrLineItem Line(string text, int x, int y, int width = 210) =>
         new() { Text = text, Bounds = new Rectangle(x, y, width, 36) };
 

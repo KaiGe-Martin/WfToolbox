@@ -3,9 +3,9 @@
     <!-- =================================================================== -->
     <!-- Theme: 星际极简 (Linear) — 中性深炭阶梯 + 极细边线 + 冷静单青       -->
     <!-- =================================================================== -->
-    <Color x:Key="BgDeepColor">#0B0C0F</Color>
+    <Color x:Key="BgDeepColor">#0A0B0E</Color>
     <Color x:Key="BgPanelColor">#F2101216</Color>
-    <Color x:Key="BgCardColor">#15181E</Color>
+    <Color x:Key="BgCardColor">#CC171B21</Color>
     <Color x:Key="BgHoverColor">#212630</Color>
     <Color x:Key="BorderSubtleColor">#14FFFFFF</Color>
     <Color x:Key="AccentCyanColor">#38BDF8</Color>
@@ -15,14 +15,14 @@
     <Color x:Key="AccentRedColor">#F87171</Color>
 
     <!-- Core Surface Ladder -->
-    <SolidColorBrush x:Key="BgDeep" Color="#0B0C0F"/>
-    <SolidColorBrush x:Key="BgCanvas" Color="#0B0C0F"/>
+    <SolidColorBrush x:Key="BgDeep" Color="#0A0B0E"/>
+    <SolidColorBrush x:Key="BgCanvas" Color="#0A0B0E"/>
     <SolidColorBrush x:Key="BgTitleBar" Color="#0E1014"/>
     <SolidColorBrush x:Key="BgSidebar" Color="#101216"/>
     <SolidColorBrush x:Key="BgStatusBar" Color="#0E1014"/>
     <SolidColorBrush x:Key="BgPanel" Color="#FF101216"/>
-    <SolidColorBrush x:Key="BgCard" Color="#15181E"/>
-    <SolidColorBrush x:Key="BgSubtle" Color="#12151B"/>
+    <SolidColorBrush x:Key="BgCard" Color="#CC171B21"/>
+    <SolidColorBrush x:Key="BgSubtle" Color="#11141A"/>
     <SolidColorBrush x:Key="BgElevated" Color="#1C2028"/>
     <SolidColorBrush x:Key="BgHover" Color="#212630"/>
     <SolidColorBrush x:Key="BgInput" Color="#0D0F13"/>
@@ -32,8 +32,8 @@
     <SolidColorBrush x:Key="BgOverlayRow" Color="#181C23"/>
     <SolidColorBrush x:Key="BgIconWell" Color="#1A1E26"/>
 
-    <SolidColorBrush x:Key="MainMicaTint" Color="#FF0B0C0F"/>
-    <SolidColorBrush x:Key="CardSurfaceBrush" Color="#15181E"/>
+    <SolidColorBrush x:Key="MainMicaTint" Color="#FF0A0B0E"/>
+    <SolidColorBrush x:Key="CardSurfaceBrush" Color="#CC171B21"/>
     <SolidColorBrush x:Key="CardHoverSurfaceBrush" Color="#1C2028"/>
 
     <!-- Hairline Borders -->
@@ -46,10 +46,17 @@
     <!-- Typography (High-Contrast Crisp Dark Mode) -->
     <SolidColorBrush x:Key="TextPrimary" Color="#F5F7FA"/>
     <SolidColorBrush x:Key="TextSecondary" Color="#C5CDD9"/>
-    <SolidColorBrush x:Key="TextMuted" Color="#96A1B3"/>
+    <SolidColorBrush x:Key="TextMuted" Color="#C8D3E0"/>
     <SolidColorBrush x:Key="NavTextIdle" Color="#DFE5EF"/>
 
     <!-- Accents & Status -->
+    <SolidColorBrush x:Key="FissureLith" Color="#FFB467"/>
+    <SolidColorBrush x:Key="FissureMeso" Color="#75DB98"/>
+    <SolidColorBrush x:Key="FissureNeo" Color="#79B9FF"/>
+    <SolidColorBrush x:Key="FissureAxi" Color="#C5A3FF"/>
+    <SolidColorBrush x:Key="FissureRequiem" Color="#FF889E"/>
+    <SolidColorBrush x:Key="FissureOmnia" Color="#4ADAE0"/>
+
     <SolidColorBrush x:Key="AccentPrimary" Color="#38BDF8"/>
     <SolidColorBrush x:Key="AccentSoft" Color="#2238BDF8"/>
     <SolidColorBrush x:Key="AccentBorder" Color="#5938BDF8"/>

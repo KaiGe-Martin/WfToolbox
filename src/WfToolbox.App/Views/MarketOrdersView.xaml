@@ -4,6 +4,27 @@
     xmlns:views="clr-namespace:WfToolbox.App.Views"
     Foreground="{DynamicResource TextPrimary}">
     <UserControl.Resources>
+        <Style x:Key="LedgerPlatinum" TargetType="Image">
+            <Setter Property="Source" Value="{StaticResource IconPlatinum}"/>
+            <Setter Property="Width" Value="16"/>
+            <Setter Property="Height" Value="16"/>
+            <Setter Property="Margin" Value="4,0,0,0"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="ToolTip" Value="白金"/>
+            <Setter Property="RenderOptions.BitmapScalingMode" Value="HighQuality"/>
+        </Style>
+        <Style x:Key="PresenceMenu" TargetType="ContextMenu">
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ContextMenu">
+                        <Border Background="{DynamicResource PopupBg}" BorderBrush="{DynamicResource PopupBorder}"
+                                BorderThickness="1" CornerRadius="9" Padding="5" MinWidth="128">
+                            <ItemsPresenter/>
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
         <DataTemplate x:Key="WatchRow">
             <Border Background="{DynamicResource BgSubtle}" BorderBrush="{Binding CardBorder}" BorderThickness="1" CornerRadius="8" Padding="10,8" Margin="0,0,0,7">
                 <StackPanel>
@@ -50,7 +71,7 @@
             </Border>
         </DataTemplate>
     </UserControl.Resources>
-    <Grid>
+    <Grid PreviewMouseWheel="Market_Wheel">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
@@ -65,10 +86,74 @@
                 <Button x:Name="MySelling" Content="我的出售" Tag="mySell" Click="Direction_Click" Style="{StaticResource SegPillBtn}" Margin="4,0,6,0"/>
                 <Button x:Name="MyBuying" Content="我的求购" Tag="myBuy" Click="Direction_Click" Style="{StaticResource SegPillBtn}"/>
                 <Button x:Name="Watching" Content="我的关注" Tag="watch" Click="Direction_Click" Style="{StaticResource SegPillBtn}" Margin="6,0,0,0"/>
+                <Button x:Name="LedgerTab" Content="收支记录" Tag="ledger" Click="Direction_Click" Style="{StaticResource SegPillBtn}" Margin="6,0,0,0"/>
             </WrapPanel>
         </DockPanel>
         <ScrollViewer x:Name="ContentScroll" Grid.Row="1" VerticalScrollBarVisibility="Auto">
             <StackPanel>
+                <StackPanel x:Name="LedgerPanel" Visibility="Collapsed">
+                    <Border Style="{StaticResource CardBox}">
+                        <StackPanel>
+                            <WrapPanel x:Name="LedgerFilters">
+                                <Button Content="今天" Tag="1" Click="LedgerPeriod_Click" Margin="0,0,6,0"/>
+                                <Button Content="近 7 天" Tag="7" Click="LedgerPeriod_Click" Margin="0,0,6,0"/>
+                                <Button Content="近 30 天" Tag="30" Click="LedgerPeriod_Click" Margin="0,0,6,0"/>
+                                <Button Content="全部" Tag="0" Click="LedgerPeriod_Click"/>
+                            </WrapPanel>
+                            <UniformGrid Columns="3" Margin="0,14,0,8" TextElement.FontWeight="Bold" TextElement.FontSize="{DynamicResource FontSizeSectionTitle}">
+                                <WrapPanel TextElement.Foreground="{DynamicResource AccentGreen}">
+                                    <TextBlock Text="收入" Margin="0,0,9,0"/>
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock x:Name="LedgerIncome"/>
+                                        <Image Style="{StaticResource LedgerPlatinum}"/>
+                                    </StackPanel>
+                                </WrapPanel>
+                                <WrapPanel TextElement.Foreground="{DynamicResource AccentRed}">
+                                    <TextBlock Text="支出" Margin="0,0,9,0"/>
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock x:Name="LedgerExpense"/>
+                                        <Image Style="{StaticResource LedgerPlatinum}"/>
+                                    </StackPanel>
+                                </WrapPanel>
+                                <WrapPanel TextElement.Foreground="{DynamicResource AccentPrimary}">
+                                    <TextBlock Text="净收支" Margin="0,0,9,0"/>
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock x:Name="LedgerBalance"/>
+                                        <Image Style="{StaticResource LedgerPlatinum}"/>
+                                    </StackPanel>
+                                </WrapPanel>
+                            </UniformGrid>
+                            <TextBlock x:Name="LedgerNote" Foreground="{DynamicResource TextSecondary}" TextWrapping="Wrap"/>
+                        </StackPanel>
+                    </Border>
+                    <ItemsControl x:Name="LedgerRows" Margin="0,8,0,0">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Border Background="{DynamicResource BgSubtle}" CornerRadius="6" Margin="0,0,0,4" Padding="10,8">
+                                    <DockPanel>
+                                        <Image DockPanel.Dock="Right" Style="{StaticResource LedgerPlatinum}"/>
+                                        <TextBlock DockPanel.Dock="Right" Text="{Binding AmountLabel}" Margin="10,0,0,0" VerticalAlignment="Center" FontWeight="Bold">
+                                            <TextBlock.Style>
+                                                <Style TargetType="TextBlock">
+                                                    <Setter Property="Foreground" Value="{DynamicResource AccentGreen}"/>
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding Direction}" Value="买入">
+                                                            <Setter Property="Foreground" Value="{DynamicResource AccentRed}"/>
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </TextBlock.Style>
+                                        </TextBlock>
+                                        <StackPanel>
+                                            <TextBlock TextWrapping="Wrap"><Run Text="{Binding Direction, Mode=OneWay}"/>  <Run Text="{Binding Item, Mode=OneWay}"/> ×<Run Text="{Binding Quantity, Mode=OneWay}"/></TextBlock>
+                                            <TextBlock Text="{Binding TimeLabel}" Margin="0,3,0,0" FontSize="{DynamicResource FontSizeMeta}" Foreground="{DynamicResource TextSecondary}"/>
+                                        </StackPanel>
+                                    </DockPanel>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
                 <StackPanel x:Name="WatchPanel" Visibility="Collapsed">
                     <DockPanel Margin="0,0,0,8">
                         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
@@ -96,7 +181,8 @@
                         <DockPanel Margin="0,0,0,6">
                             <Button Content="查询" DockPanel.Dock="Right" Style="{StaticResource ActionBtn}" Margin="6,0,0,0" Click="Search_Click"/>
                             <Grid>
-                                <TextBox x:Name="ItemSearch" Style="{StaticResource DarkInput}" AutomationProperties.Name="搜索市场物品"
+                                <TextBox x:Name="ItemSearch" SelectionBrush="{DynamicResource AccentPrimary}" SelectionOpacity="1"
+                                         SelectionTextBrush="{DynamicResource AccentForeground}" Style="{StaticResource DarkInput}" AutomationProperties.Name="搜索市场物品"
                                          ToolTip="输入物品中文名或英文名，回车查询" TextChanged="Search_Changed" PreviewKeyDown="Search_KeyDown"/>
                                 <TextBlock Text="搜索物品中文名或英文名" Margin="9,0" VerticalAlignment="Center" IsHitTestVisible="False" Foreground="{DynamicResource TextMuted}">
                                     <TextBlock.Style>
@@ -112,8 +198,11 @@
                                 </TextBlock>
                             </Grid>
                         </DockPanel>
-                        <ListBox x:Name="Matches" DisplayMemberPath="NameZh" MaxHeight="136" Visibility="Collapsed" Margin="0,0,0,8"
-                                 SelectionChanged="Match_Selected"/>
+                        <ScrollViewer x:Name="MatchScroll" MaxHeight="136" Visibility="{Binding Visibility, ElementName=Matches}"
+                                      VerticalScrollBarVisibility="Auto" Margin="0,0,0,8">
+                            <ListBox x:Name="Matches" DisplayMemberPath="NameZh" Visibility="Collapsed"
+                                     ScrollViewer.VerticalScrollBarVisibility="Disabled" SelectionChanged="Match_Selected"/>
+                        </ScrollViewer>
                         <TextBlock x:Name="SearchFeedback" Text="没有匹配的物品" Foreground="{DynamicResource TextSecondary}" Margin="0,0,0,6" Visibility="Collapsed"/>
                         <DockPanel>
                             <Button x:Name="WatchButton" Content="☆ 关注" DockPanel.Dock="Right" IsEnabled="False" Style="{StaticResource SegPillBtn}" Click="Follow_Click"/>

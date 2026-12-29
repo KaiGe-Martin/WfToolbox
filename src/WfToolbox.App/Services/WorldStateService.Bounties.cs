@@ -65,9 +65,7 @@ public partial class WorldStateService
                 bounties.Add(new BountyJobItem
                 {
                     RegionKey = tag, RegionZh = name, MissionTypeZh = type, TierKey = tier,
-                    RotationMissionKey = vault ? type : jobType, TitleZh = title, LevelText = levels, ExpiryUtc = expiry,
-                    IsExterminateHighlight = _settings.FissureWatch.HighlightExterminateBounties &&
-                        (type == "歼灭" || title.Contains("歼灭") || title.Contains("清剿"))
+                    RotationMissionKey = vault ? type : jobType, TitleZh = title, LevelText = levels, ExpiryUtc = expiry
                 });
             }
         }
@@ -105,8 +103,7 @@ public partial class WorldStateService
                                 RotationMissionKey = $"{node}/{challenge}", ExpiryUtc = end,
                                 TitleZh = type.Length == 0 || type == displayTitle ? displayTitle : $"{type} · {displayTitle}",
                                 LevelText = BountyTiers.GetValueOrDefault(tier, $"等级 {tier}"),
-                                SubDetailZh = condition?.NameZh ?? (challenge.Length == 0 ? "" : "附加条件待确认"),
-                                IsExterminateHighlight = _settings.FissureWatch.HighlightExterminateBounties && type == "歼灭"
+                                SubDetailZh = condition?.NameZh ?? (challenge.Length == 0 ? "" : "附加条件待确认")
                             });
                         }
                     }
@@ -115,12 +112,13 @@ public partial class WorldStateService
             catch (JsonException) { }
         }
 
-        Bounties = bounties.OrderByDescending(job => job.IsExterminateHighlight).ToList();
+        Bounties = bounties;
         _seenBounties.RemoveWhere(key => key.Expiry <= now);
         foreach (var job in Bounties)
         {
+            job.IsWatchedHighlight = MatchesBountyWatch(job, _settings.BountyWatch);
             if (!_seenBounties.Add((job.RegionKey, job.TierKey, job.RotationMissionKey, job.ExpiryUtc))) continue;
-            if (!_firstFetch && MatchesBountyWatch(job, _settings.BountyWatch)) WatchedBountySpawned?.Invoke(job);
+            if (!_firstFetch && job.IsWatchedHighlight) WatchedBountySpawned?.Invoke(job);
         }
         return cetusExpiry;
     }

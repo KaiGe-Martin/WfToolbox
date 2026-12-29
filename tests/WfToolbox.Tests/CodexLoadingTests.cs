@@ -7,6 +7,31 @@ namespace WfToolbox.Tests;
 public class CodexLoadingTests
 {
     [Fact]
+    public async Task NormalEquipmentIncludesBlueprintDropsAndArcanesUseClientNames()
+    {
+        var codex = new DropCodexService(false, new MarketService());
+        await codex.IndexReady;
+        var ash = codex.FindExact("Ash Systems")!;
+        Assert.Contains(ash.Sources, r => r.Kind == "制作材料");
+        Assert.Contains(ash.Sources, r => r.Kind == "蓝图来源" && r.Where.Contains("无垠华盖 (生存 · A轮)")
+            && r.Detail == "13.33%" && codex.FindExact(r.Target!) != null);
+        Assert.Contains(ash.Sources, r => r.Where.Contains("虹桥回声 (歼灭)") && r.Detail == "4.88%");
+        Assert.Contains(codex.FindExact("Stahlta")!.Sources, r => r.Kind == "蓝图来源" && r.Where == "豺狼");
+        Assert.Contains(codex.FindExact("Mesa Chassis")!.Sources, r => r.Target == "Eris / Mutalist Alad V Assassinate");
+        Assert.Contains(codex.FindExact("Trumna Stock")!.Sources, r => r.Where.Contains("父亲"));
+        Assert.Contains(codex.FindExact("Volt Systems")!.Sources, r => r.Where.Contains("Tenno 实验室"));
+        var missing = codex.Entries.Where(e => !e.NameEn.Contains(" Prime") &&
+            new[] { " Systems", " Chassis", " Neuroptics", " Barrel", " Receiver", " Stock", " Blade", " Grip", " Hilt" }
+                .Any(suffix => e.NameEn.EndsWith(suffix, StringComparison.Ordinal)) &&
+            e.Sources.Count > 0 && e.Sources.All(r => r.Kind is "制作材料" or "制作费用")).Select(e => e.NameEn);
+        Assert.Empty(missing);
+        Assert.All(codex.FindExact("赋能·电池")!.Sources, r => Assert.Contains("扬升", r.Where));
+        Assert.DoesNotContain(codex.Entries, e => e.Sources.Any(r => r.Where.StartsWith("Sister Of Parvos (Ascension")));
+        Assert.Same(codex.FindExact("Arcane Transposition"), codex.FindExact("赋能·转化"));
+        Assert.Same(codex.FindExact("赋能·移位"), codex.FindExact("赋能·转化"));
+    }
+
+    [Fact]
     public void ResourceOcrPrefersTheBaseItemAndKeepsRecipesSeparate()
     {
         var codex = new DropCodexService();

@@ -119,12 +119,15 @@ public sealed class MarketAccountService(HttpClient http)
         }
     }
 
-    internal async Task ListRivenAsync(RivenListing listing)
+    internal Task ListRivenAsync(RivenListing listing) => CreateAuctionAsync(listing.Payload());
+    internal Task ListLichAsync(LichListing listing) => CreateAuctionAsync(listing.Payload());
+
+    private async Task CreateAuctionAsync(object body)
     {
         if (!Connected) throw new InvalidOperationException("请先登录 Warframe Market。");
         using var request = new HttpRequestMessage(HttpMethod.Post, "https://api.warframe.market/v1/auctions/create");
         request.Headers.Authorization = new AuthenticationHeaderValue("JWT", _token);
-        request.Content = JsonContent.Create(listing.Payload());
+        request.Content = JsonContent.Create(body);
         using var response = await http.SendAsync(request);
         if (!response.IsSuccessStatusCode) throw Failure(response.StatusCode);
         using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync());

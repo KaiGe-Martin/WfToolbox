@@ -19,6 +19,8 @@ public partial class MainWindow
             new(12, "任务总览"),
             new(14, "每周兑换")
         ]),
+        new("mastery", "段位精通", 0, []),
+        new("planner", "规划", 15, []),
         new("world", "裂隙与赏金", 6, []),
         new("warehouse", "我的仓库", 1,
         [
@@ -26,8 +28,6 @@ public partial class MainWindow
             new(13, "我的遗物"),
             new(8, "出库与重生")
         ]),
-        new("mastery", "段位精通", 0, []),
-        new("planner", "规划", 15, []),
         new("trade", "交易中心", 3, []),
         new("riven", "紫卡分析", 4, []),
         new("armory", "配装库", 9, []),
@@ -39,16 +39,15 @@ public partial class MainWindow
     private readonly Dictionary<string, int> _lastTabPerGroup = new(StringComparer.Ordinal);
     private bool _navExpanded = true;
 
-    // 任务总览二级分类分页与「仅看未完成」模式
-    private string _homeTaskCategory = "all";
-    private bool _tasksPendingOnly = true;
-
     // 裂隙与赏金分页与快捷筛选
     private string _worldSubTab = "fissures";
     private string _fissureQuickMode = "全部";
     private string _fissureQuickEra = "全部";
     private bool _fissureWatchedOnly;
     private string _bountyQuickRegion = "全部";
+    private bool _bountyWatchedOnly;
+    private bool _showAllWatchTypes;
+    private bool WorldWatchOpen => WorldWatchEditor.Visibility == Visibility.Visible;
 
     private void InitializeWorkspaceShell()
     {
@@ -57,10 +56,11 @@ public partial class MainWindow
         ApplyInventoryViewMode(_settings.InventoryCompactView, save: false);
         ApplyMasteryViewMode(_settings.MasteryCompactView, save: false);
         ApplyRelicViewMode(_settings.RelicCompactView, save: false);
-        ApplyTasksPendingOnly(_settings.TasksPendingOnly, save: false, refresh: false);
+        if (!TaskCategories.Any(c => c.Key == _settings.HomeTaskCategory)) _settings.HomeTaskCategory = "focus";
         BuildTaskCategoryStrips();
         BuildWorldQuickFilters();
         SwitchWorldSubTab("fissures");
+        ApplyStreamerMode(_settings.StreamerMode, save: false);
         ThemeManager.ThemeChanged += OnGlobalThemeChanged;
     }
 
@@ -217,7 +217,7 @@ public partial class MainWindow
         ApplyNavRailExpanded(ChkNavExpandedSetting.IsChecked == true, save: true);
     }
 
-    // ==================== 主题选择（3 套独立皮肤实时切换） ====================
+    // ==================== 主题选择（实时切换） ====================
     private void ThemeChoice_Click(object sender, RoutedEventArgs e)
     {
         if (sender is not Button btn || btn.Tag is not string id) return;
@@ -230,6 +230,7 @@ public partial class MainWindow
         {
             ThemeManager.LinearId => ThemeManager.OrokinId,
             ThemeManager.OrokinId => ThemeManager.PorcelainId,
+            ThemeManager.PorcelainId => ThemeManager.DuskId,
             _ => ThemeManager.LinearId
         };
         SelectTheme(next, save: true);
@@ -253,13 +254,15 @@ public partial class MainWindow
         if (BtnThemeLinear != null) BtnThemeLinear.Style = themeId == ThemeManager.LinearId ? active : idle;
         if (BtnThemeOrokin != null) BtnThemeOrokin.Style = themeId == ThemeManager.OrokinId ? active : idle;
         if (BtnThemePorcelain != null) BtnThemePorcelain.Style = themeId == ThemeManager.PorcelainId ? active : idle;
+        if (BtnThemeDusk != null) BtnThemeDusk.Style = themeId == ThemeManager.DuskId ? active : idle;
 
         if (BottomThemeLabel != null)
         {
             BottomThemeLabel.Text = themeId switch
             {
                 ThemeManager.OrokinId => "奥罗金",
-                ThemeManager.PorcelainId => "霜雾浅",
+                ThemeManager.PorcelainId => "暖纸白",
+                ThemeManager.DuskId => "暮色棕",
                 _ => "星际极简"
             };
         }
@@ -270,10 +273,44 @@ public partial class MainWindow
         SettingsTabs.SelectedItem = AccountTab;
     }
 
-    // ==================== 任务总览：二级分类分页 + 「仅看未完成」开关 ====================
+    private void ChkStreamerMode_Changed(object sender, RoutedEventArgs e)
+    {
+        if (_suppressSettingEvents) return;
+        ApplyStreamerMode(ChkStreamerMode.IsChecked == true, save: true);
+    }
+
+    private void ApplyStreamerMode(bool enabled, bool save)
+    {
+        StreamerModeState.Apply(enabled);
+        if (ChkStreamerMode != null)
+        {
+            bool prev = _suppressSettingEvents;
+            _suppressSettingEvents = true;
+            ChkStreamerMode.IsChecked = enabled;
+            _suppressSettingEvents = prev;
+        }
+        if (GidInputBox != null)
+            GidInputBox.Visibility = enabled ? Visibility.Collapsed : Visibility.Visible;
+        if (GidMaskedBadge != null)
+            GidMaskedBadge.Visibility = enabled ? Visibility.Visible : Visibility.Collapsed;
+
+        UpdateSidebarAccountCard();
+        RefreshMarketAccountUi();
+        OrderManager?.RefreshPrivacyDisplay();
+        InvalidateMasteryPage();
+        if (_activeQuoteItem != null && _activeQuoteResult != null)
+            RenderRightDrawerQuotes();
+
+        if (save && _settings.StreamerMode != enabled)
+        {
+            _settings.StreamerMode = enabled;
+            AppPaths.SaveSettings(_settings);
+        }
+    }
+
+    // ==================== 任务总览：二级分类分页 ====================
     private static readonly (string Key, string Label)[] TaskCategories =
     [
-        ("all", "全部"),
         ("focus", "实时关注与警报"),
         ("trade", "交易关注"),
         ("weekly", "日常与周常"),
@@ -281,31 +318,6 @@ public partial class MainWindow
         ("arbitration", "仲裁"),
         ("1999", "1999")
     ];
-
-    private void TasksPendingOnly_Changed(object sender, RoutedEventArgs e)
-    {
-        if (_suppressSettingEvents) return;
-        ApplyTasksPendingOnly(TasksPendingOnlyCheck.IsChecked == true, save: true, refresh: true);
-    }
-
-    private void ApplyTasksPendingOnly(bool pendingOnly, bool save, bool refresh)
-    {
-        _tasksPendingOnly = pendingOnly;
-        if (TasksPendingOnlyCheck != null)
-        {
-            bool prev = _suppressSettingEvents;
-            _suppressSettingEvents = true;
-            TasksPendingOnlyCheck.IsChecked = pendingOnly;
-            _suppressSettingEvents = prev;
-        }
-        if (save && _settings.TasksPendingOnly != pendingOnly)
-        {
-            _settings.TasksPendingOnly = pendingOnly;
-            AppPaths.SaveSettings(_settings);
-        }
-        if (refresh)
-            RefreshTaskPages(force: true);
-    }
 
     private static string ClassifyTaskSection(string sectionName) => sectionName switch
     {
@@ -336,13 +348,16 @@ public partial class MainWindow
             };
             btn.Click += (_, _) =>
             {
-                _homeTaskCategory = key;
+                if (_settings.HomeTaskCategory == key) return;
+                _settings.HomeTaskCategory = key;
+                AppPaths.SaveSettings(_settings);
+                HomeTaskScroll.ScrollToTop();
                 UpdateTaskCategoryStripStyles(panel, key);
                 RefreshTaskPages(force: true);
             };
             panel.Children.Add(btn);
         }
-        UpdateTaskCategoryStripStyles(panel, _homeTaskCategory);
+        UpdateTaskCategoryStripStyles(panel, _settings.HomeTaskCategory);
     }
 
     private void UpdateTaskCategoryStripStyles(Panel panel, string activeKey)
@@ -359,12 +374,11 @@ public partial class MainWindow
 
     private List<TaskSection> FilterTaskSections(List<TaskSection> allSections)
     {
-        string active = _homeTaskCategory;
-        if (active == "all") return allSections;
+        string active = _settings.HomeTaskCategory;
         var filtered = allSections.Where(s => ClassifyTaskSection(s.Name) == active).ToList();
         return filtered.Count > 0
             ? filtered
-            : [new TaskSection(TaskCategories.First(c => c.Key == active).Label, [new TaskLine(_tasksPendingOnly ? "当前分类暂无未完成待办" : "当前分类暂无任务")])];
+            : [new TaskSection(TaskCategories.First(c => c.Key == active).Label, [new TaskLine(active == "trade" ? "暂无交易关注" : "当前分类暂无任务")])];
     }
 
     // ==================== 裂隙与赏金：顶部标签分页 + 快捷筛选 ====================
@@ -376,6 +390,7 @@ public partial class MainWindow
 
     private void SwitchWorldSubTab(string tabKey)
     {
+        if (_worldSubTab != tabKey) _showAllWatchTypes = false;
         _worldSubTab = tabKey == "bounties" ? "bounties" : "fissures";
         var active = (Style)FindResource("SubTabActiveBtn");
         var idle = (Style)FindResource("SubTabBtn");
@@ -383,7 +398,124 @@ public partial class MainWindow
         if (WorldTabBountiesBtn != null) WorldTabBountiesBtn.Style = _worldSubTab == "bounties" ? active : idle;
         if (WorldFissuresPane != null) WorldFissuresPane.Visibility = Visible(_worldSubTab == "fissures");
         if (WorldBountiesPane != null) WorldBountiesPane.Visibility = Visible(_worldSubTab == "bounties");
+        WorldWatchScroll.ScrollToTop();
+        RefreshWorldWatchRows();
         ApplyWorldPageFilters();
+    }
+
+    private void ToggleWorldWatch_Click(object sender, RoutedEventArgs e) => SetWorldWatchOpen(!WorldWatchOpen);
+
+    private void SetWorldWatchOpen(bool open)
+    {
+        WorldWatchEditor.Visibility = Visible(open);
+        WorldFissuresFilters.Visibility = WorldBountiesFilters.Visibility = Visible(!open);
+        WorldWatchButton.Content = open ? "关注设置  ▴" : "关注设置  ▾";
+        WorldWatchButton.Style = (Style)FindResource(open ? "SegPillActiveBtn" : "ActionBtn");
+        _showAllWatchTypes = false;
+        WorldWatchScroll.ScrollToTop();
+        RefreshWorldWatchRows();
+        ApplyWorldPageFilters();
+    }
+
+    private void RefreshWorldWatchRows()
+    {
+        if (!WorldWatchOpen) return;
+        WorldWatchRows.Children.Clear();
+        bool bounty = _worldSubTab == "bounties";
+        WorldWatchHint.Text = bounty
+            ? "三项都选才生效。灰色表示不兼容，收起后恢复筛选。"
+            : "任务留空表示全部。勾选即时生效，收起后恢复筛选。";
+
+        // 复用主设置的选中状态、可选组合和保存事件，不另存一份规则。
+        void Row(string label, ItemsControl source, RoutedEventHandler click, int limit = int.MaxValue)
+        {
+            var row = new DockPanel { Margin = new Thickness(0, 2, 0, 2) };
+            var heading = new TextBlock { Text = label, Width = 56, Margin = new Thickness(0, 6, 0, 0) };
+            heading.SetResourceReference(TextBlock.ForegroundProperty, "TextMuted");
+            heading.SetResourceReference(TextBlock.FontSizeProperty, "FontSizeMeta");
+            row.Children.Add(heading);
+            var buttons = new WrapPanel();
+            row.Children.Add(buttons);
+            WorldWatchRows.Children.Add(row);
+            int hidden = 0;
+            for (int i = 0; i < source.Items.Count; i++)
+            {
+                var tag = (SelectableTagVm)source.Items[i];
+                if (i >= limit && !_showAllWatchTypes && !tag.Selected)
+                {
+                    hidden++;
+                    continue;
+                }
+                var option = new Button
+                {
+                    Content = tag.Label, Tag = tag.Key, CommandParameter = source.Tag,
+                    ToolTip = tag.Hint, IsEnabled = tag.IsEnabled, Margin = new Thickness(0, 2, 6, 2),
+                    Style = (Style)FindResource(tag.Selected ? "SegPillActiveBtn" : "SegPillBtn"),
+                    Padding = new Thickness(10, 4, 10, 4), BorderThickness = new Thickness(1)
+                };
+                if (!tag.Selected) option.Background = System.Windows.Media.Brushes.Transparent;
+                if (tag.Selected && tag.Hint != null) option.SetResourceReference(Button.ForegroundProperty, "AccentGold");
+                if (!tag.IsEnabled) option.Opacity = 0.45;
+                ToolTipService.SetShowOnDisabled(option, true);
+                option.Click += click;
+                buttons.Children.Add(option);
+            }
+            if (source.Items.Count > limit && (_showAllWatchTypes || hidden > 0))
+            {
+                var more = new Button
+                {
+                    Content = _showAllWatchTypes ? "收起任务  ▴" : $"更多任务  +{hidden}",
+                    Style = (Style)FindResource("PillBtn"), Margin = new Thickness(0, 2, 0, 2)
+                };
+                more.SetResourceReference(Button.ForegroundProperty, "AccentPrimary");
+                more.Click += (_, _) => { _showAllWatchTypes = !_showAllWatchTypes; RefreshWorldWatchRows(); };
+                buttons.Children.Add(more);
+            }
+        }
+        if (bounty)
+        {
+            Row("任务", BountyTypeTags, BountyTag_Click, limit: 7);
+            Row("区域", BountyRegionTags, BountyTag_Click);
+            Row("等级", BountyTierTags, BountyTag_Click);
+        }
+        else
+        {
+            Row("模式", ModeTagsPanel, ModeTag_Click);
+            Row("纪元", TierTagsPanel, TierTag_Click);
+            Row("任务", MissionTagsPanel, MissionTag_Click, limit: 8);
+        }
+    }
+
+    private void UpdateWorldWatchSummary()
+    {
+        if (!WorldWatchOpen) return;
+        var now = DateTime.UtcNow;
+        int hits;
+        WorldWatchCount.ToolTip = _worldSubTab == "bounties" && BountyWatchStatus.Visibility == Visibility.Visible ? BountyWatchStatus.Text : null;
+        if (_worldSubTab == "bounties")
+        {
+            var watch = _settings.BountyWatch;
+            var missing = new List<string>();
+            if (watch.MissionTypes.Count == 0) missing.Add("任务");
+            if (watch.Regions.Count == 0) missing.Add("区域");
+            if (watch.Tiers.Count == 0) missing.Add("等级");
+            string summary = missing.Count > 0 ? "还需选择" + string.Join("、", missing)
+                : !watch.Tiers.Any(t => WorldStateService.CanSelectBountyTier(t, watch)) ? "此组合不支持，请调整区域或等级"
+                : $"{watch.MissionTypes.Count} 种任务  ·  {watch.Regions.Count} 个区域  ·  {watch.Tiers.Count} 个等级";
+            WorldWatchSummary.Text = "赏金关注     " + summary;
+            hits = _worldState.Bounties.Count(b => b.IsWatchedHighlight && b.ExpiryUtc > now);
+        }
+        else
+        {
+            var watch = _settings.FissureWatch;
+            var jobs = MissionTagsPanel.Items.Cast<SelectableTagVm>().Where(tag => tag.Selected).Select(tag => tag.Label).ToList();
+            WorldWatchSummary.Text = "裂隙关注     " + (WorldStateService.HasFissureWatchSelection(watch)
+                ? string.Join("、", watch.WatchedModes) + "  ·  " + string.Join("、", watch.WatchedTiers)
+                  + "  ·  " + (jobs.Count == 0 ? "全部任务" : string.Join("、", jobs))
+                : "请选择模式和纪元");
+            hits = _worldState.Fissures.Count(f => f.IsWatchedHighlight && f.ExpiryUtc > now);
+        }
+        WorldWatchCount.Text = $"当前轮换命中 {hits} 项";
     }
 
     private void BuildWorldQuickFilters()
@@ -414,6 +546,16 @@ public partial class MainWindow
         ApplyWorldPageFilters();
     }
 
+    private void WorldBountyWatchedOnly_Click(object sender, RoutedEventArgs e)
+    {
+        _bountyWatchedOnly = !_bountyWatchedOnly;
+        ApplyWorldPageFilters();
+    }
+
+    internal static List<BountyJobItem> FilterBounties(IEnumerable<BountyJobItem> jobs, string region, bool watchedOnly = false) =>
+        jobs.Where(job => (!watchedOnly || job.IsWatchedHighlight) && (region == "全部" || job.RegionZh == region))
+            .OrderByDescending(job => job.IsWatchedHighlight).ToList();
+
     private void ApplyWorldPageFilters()
     {
         if (_worldState == null) return;
@@ -431,8 +573,11 @@ public partial class MainWindow
         if (WorldFissureWatchedBtn != null)
             WorldFissureWatchedBtn.Style = _fissureWatchedOnly ? active : idle;
 
+        WorldBountyWatchedBtn.Style = _bountyWatchedOnly ? active : idle;
+        UpdateWorldWatchSummary();
         var fissures = _worldState.Fissures.Where(f =>
         {
+            if (WorldWatchOpen) return true;
             if (_fissureWatchedOnly && !f.IsWatchedHighlight) return false;
             if (_fissureQuickMode == "钢铁" && !f.IsSteelPath) return false;
             if (_fissureQuickMode == "普通" && (f.IsSteelPath || f.IsStorm)) return false;
@@ -474,14 +619,12 @@ public partial class MainWindow
             }
         }
 
-        var bounties = _worldState.Bounties
-            .Where(b => _bountyQuickRegion == "全部" || string.Equals(b.RegionZh, _bountyQuickRegion, StringComparison.Ordinal))
-            .ToList();
+        var bounties = FilterBounties(_worldState.Bounties, WorldWatchOpen ? "全部" : _bountyQuickRegion, !WorldWatchOpen && _bountyWatchedOnly);
         if (BountiesListBox != null) BountiesListBox.ItemsSource = bounties;
         if (WorldBountiesEmpty != null)
         {
             WorldBountiesEmpty.Visibility = Visible(bounties.Count == 0);
-            WorldBountiesEmpty.Text = _worldState.Bounties.Count == 0 ? "正在加载赏金任务…" : "当前区域暂无赏金任务";
+            WorldBountiesEmpty.Text = _worldState.Bounties.Count == 0 ? "正在加载赏金任务…" : "当前筛选条件下暂无赏金任务";
         }
         if (WorldTabBountiesBtn != null)
             WorldTabBountiesBtn.Content = _worldState.Bounties.Count > 0 ? $"赏金任务 ({_worldState.Bounties.Count})" : "赏金任务";

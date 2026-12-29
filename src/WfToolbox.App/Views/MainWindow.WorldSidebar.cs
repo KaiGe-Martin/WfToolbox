@@ -3,7 +3,15 @@ using WfToolbox.App.Services;
 
 namespace WfToolbox.App.Views;
 
-internal sealed record WorldSidebarGroup(string Title, IReadOnlyList<object> Rows);
+internal sealed record WorldSidebarGroup(string Title, IReadOnlyList<object> Rows)
+{
+    public bool SeparateCards => Rows.FirstOrDefault() is InvasionCard or ArbitrationCard;
+}
+internal sealed record ArbitrationCard(TaskLine Task, bool Live)
+{
+    public TaskLine? Clock => Live ? Task : null;
+    public string Period => $"{Task.Start.ToLocalTime():MM-dd HH:mm}–{Task.End.ToLocalTime():HH:mm}";
+}
 internal sealed record WorldSidebarRow(string Title, string Detail, TaskLine? Clock = null);
 
 public partial class MainWindow
@@ -32,12 +40,10 @@ public partial class MainWindow
 
         bool IsActive(TaskLine task) => task.Start <= now && now < task.End;
 
-        WorldSidebarRow TaskRow(TaskLine task, string? statusSuffix = null)
+        WorldSidebarRow TaskRow(TaskLine task)
         {
             WatchBoundary(task.End);
-            var parts = world.ShowTaskRewards(task, journal, player).Prepend(task.Detail).Where(text => text.Length > 0);
-            if (!string.IsNullOrEmpty(statusSuffix)) parts = parts.Append(statusSuffix);
-            string detail = string.Join(" · ", parts);
+            string detail = string.Join(" · ", task.Rewards.Prepend(task.Detail).Where(text => text.Length > 0));
             return new(world.ShowTaskTitle(task, journal, player), detail, task.End == DateTime.MaxValue ? null : task);
         }
 
@@ -49,7 +55,7 @@ public partial class MainWindow
         var alertsAndEvents = world.Weekly.Where(section => section.Name == WorldStateService.AlertsAndEventsSection)
             .SelectMany(section => section.Rows).Where(IsActive)
             .Where(task => task.Mode != "alert" || journal == null || player.Length == 0 || !journal.Status(task, player).Done)
-            .Select(task => TaskRow(task)).ToArray();
+            .Select(TaskRow).ToArray();
         AddGroup(WorldStateService.AlertsAndEventsSection, alertsAndEvents);
 
         if (world.Trader is { } trader)
@@ -63,18 +69,21 @@ public partial class MainWindow
             }
         }
 
-        var invasions = world.Recommended.Where(section => section.Name == "入侵")
-            .SelectMany(section => section.Rows)
-            .Where(task => IsActive(task) && task.MatchesWatch(settings))
-            .Select(task =>
+        var invasions = new List<InvasionCard>();
+        foreach (var task in world.Recommended.Where(s => s.Name == "入侵").SelectMany(s => s.Rows))
+        {
+            if (!IsActive(task) || !task.MatchesWatch(settings)) continue;
+            int progress = 0;
+            string status = "";
+            if (journal != null && player.Length > 0)
             {
-                if (journal == null || player.Length == 0) return (Done: false, Row: TaskRow(task));
-                var status = journal.Status(task, player);
-                return (status.Done, Row: TaskRow(task, status.Text));
-            })
-            .Where(entry => !entry.Done)
-            .Select(entry => entry.Row)
-            .ToArray();
+                var state = journal.Status(task, player, out progress);
+                if (state.Done) continue;
+                status = state.Text;
+            }
+            WatchBoundary(task.End);
+            invasions.Add(BuildInvasionCard(world, task, journal, player, progress, status));
+        }
         AddGroup("关注的入侵", invasions);
 
         if (WorldStateService.HasFissureWatchSelection(settings.FissureWatch))
@@ -96,10 +105,7 @@ public partial class MainWindow
         {
             WatchBoundary(task.Start);
             WatchBoundary(task.End);
-            if (IsActive(task))
-                return new WorldSidebarRow(task.Title, $"进行中 · {task.Tier}", task);
-
-            return new WorldSidebarRow(task.Title, $"{task.Tier} · {task.Start.ToLocalTime():MM-dd HH:mm}–{task.End.ToLocalTime():HH:mm}");
+            return new ArbitrationCard(task, IsActive(task));
         }).ToArray();
         AddGroup("高价值仲裁", arbitrations);
 

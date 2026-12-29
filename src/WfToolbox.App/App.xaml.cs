@@ -75,6 +75,7 @@ public partial class App : System.Windows.Application
         }
 
         _settings = AppPaths.LoadSettings();
+        StreamerModeState.Apply(_settings.StreamerMode);
         ThemeManager.ApplyTheme(_settings.ThemeId);
         UiScaleManager.ApplyScale(_settings.MainWindowScalePercent);
         // 并行预热本地大型 JSON 词库与市场目录，缩短主窗口首屏弹出时间
@@ -517,9 +518,12 @@ public partial class App : System.Windows.Application
         return Color.FromArgb(color.A, color.R, color.G, color.B);
     }
 
+    // WinForms 菜单和勾选栏必须使用同一不透明底色，不能继承 WPF 卡片透明度。
+    private static Color TrayBackground => Color.FromArgb(255, TrayColor("BgCard"));
+
     private sealed class TrayColors : Forms.ProfessionalColorTable
     {
-        public override Color ToolStripDropDownBackground => TrayColor("BgCard");
+        public override Color ToolStripDropDownBackground => TrayBackground;
         public override Color ImageMarginGradientBegin => ToolStripDropDownBackground;
         public override Color ImageMarginGradientMiddle => ToolStripDropDownBackground;
         public override Color ImageMarginGradientEnd => ToolStripDropDownBackground;
@@ -620,7 +624,7 @@ public partial class App : System.Windows.Application
         };
         menu.Opening += (_,_) =>
         {
-            menu.BackColor = TrayColor("BgCard");
+            menu.BackColor = TrayBackground;
             menu.ForeColor = TrayColor("TextPrimary");
             try { startup.Checked=LoginStartup.IsEnabled(); startup.Enabled=true; }
             catch (Exception ex) when (ex is COMException or UnauthorizedAccessException)

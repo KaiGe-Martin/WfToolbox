@@ -52,6 +52,12 @@ public partial class MainWindow
 
         PreviewKeyDown += (_, e) =>
         {
+            if (e.Key == Key.Escape && WorldWatchEditor.IsVisible)
+            {
+                SetWorldWatchOpen(false);
+                e.Handled = true;
+                return;
+            }
             if (Keyboard.Modifiers != ModifierKeys.Alt) return;
             if (e.SystemKey == Key.Left && NavigateBack())
                 e.Handled = true;
