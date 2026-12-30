@@ -83,6 +83,35 @@ public sealed class BuildLibrary(string directory)
         return build;
     }
 
+    public SavedBuild Import(SavedBuild source)
+    {
+        var copy = source with
+        {
+            Id = Guid.NewGuid(),
+            Created = DateTimeOffset.Now,
+            Pinned = false,
+            Slots = source.Slots?.ToArray(),
+            AdditionalSheets = source.AdditionalSheets?.Select(s => s with
+            {
+                Id = Guid.NewGuid(),
+                Slots = s.Slots?.ToArray()
+            }).ToArray()
+        };
+        var folder = Folder(copy.Id);
+        var staging = folder + ".new";
+        Directory.CreateDirectory(staging);
+        try
+        {
+            File.WriteAllText(Path.Combine(staging, "配装.json"), JsonSerializer.Serialize(copy));
+            Directory.Move(staging, folder);
+        }
+        finally
+        {
+            if (Directory.Exists(staging)) Directory.Delete(staging, recursive: true);
+        }
+        return copy;
+    }
+
     public SavedBuild Duplicate(SavedBuild source)
     {
         var copy = source with

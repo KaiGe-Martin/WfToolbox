@@ -267,10 +267,43 @@ public class BuildLibraryTests
     [InlineData("UNRANKED PRISMA ANGSTRUM 4", BuildLayoutKind.Weapon)]
     [InlineData("棱晶·安格斯壮 [30] 4", BuildLayoutKind.Weapon)]
     [InlineData("无等级铁甲利爪2", BuildLayoutKind.CompanionWeapon)]
+    [InlineData("/VALKYR PRIME之爪 [30]10", BuildLayoutKind.Melee)]
+    [InlineData("显赫刀剑 [30]", BuildLayoutKind.Melee)]
+    [InlineData("调节者 Prime [30]", BuildLayoutKind.Weapon)]
+    [InlineData("Sevagoth Prime 的幽影 [30]", BuildLayoutKind.Warframe)]
+    [InlineData("薇娜丽 Prime 利爪 [30]", BuildLayoutKind.CompanionWeapon)]
+    [InlineData("坏小孩 [30]", BuildLayoutKind.KDrive)]
+    [InlineData("升级:逐枭 等级 30", BuildLayoutKind.Weapon)]
     [InlineData("无等级棱晶·安格斯壮其他内容", null)]
     public void LayoutDetectionRecognizesUnrankedTitlesWithFormaCounters(string title, BuildLayoutKind? expected)
     {
         Assert.Equal(expected, BuildLayoutReader.DetectLayoutFromTitle(title));
+    }
+
+    [Fact]
+    public void CatalogMatchesExaltedStancesAndTrimsStrayDrainDigits()
+    {
+        var stance = BuildModCatalog.Find("狂化爆发");
+        Assert.NotNull(stance);
+        Assert.Equal("STANCE", stance.Type);
+
+        var matched = BuildModCatalog.Match("5 霰弹弹幕", m => m.Type is not ("ARCANE" or "AURA" or "STANCE"), out bool review);
+        Assert.NotNull(matched);
+        Assert.Equal("霰弹弹幕", matched.Name);
+        Assert.False(review);
+
+        Assert.Equal(BuildLayoutKind.Companion, BuildLayoutReader.InferLayout(null, [new(12, "链接蓄能")]));
+        Assert.Equal(BuildLayoutKind.Necramech, BuildLayoutReader.InferLayout(null, [new(0, "殁世机甲 生命力"), new(14, "殁世机甲 延伸")]));
+        Assert.Equal(BuildLayoutKind.Weapon, BuildLayoutReader.InferLayout(null, [new(0, "黄蜂螫刺"), new(10, "和平·电闪")]));
+    }
+
+    [Fact]
+    public void OcrRuntimeEnvironmentReportsMissingVcRedistDllsAccurately()
+    {
+        Assert.Empty(OcrRuntimeEnvironment.FindMissingRuntimeDlls(_ => true));
+        var missing = OcrRuntimeEnvironment.FindMissingRuntimeDlls(dll => dll == "vcruntime140.dll");
+        Assert.Equal(["vcruntime140_1.dll", "msvcp140.dll", "msvcp140_1.dll"], missing);
+        Assert.StartsWith("https://learn.microsoft.com/", OcrRuntimeEnvironment.VcRedistUrl);
     }
 
     [Fact]

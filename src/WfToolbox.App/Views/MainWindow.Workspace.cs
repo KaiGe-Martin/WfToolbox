@@ -17,7 +17,8 @@ public partial class MainWindow
         new("tasks", "任务与日程", 12,
         [
             new(12, "任务总览"),
-            new(14, "每周兑换")
+            new(14, "每周兑换"),
+            new(17, "轮换商店")
         ]),
         new("mastery", "段位精通", 0, []),
         new("planner", "规划", 15, []),
@@ -80,6 +81,7 @@ public partial class MainWindow
             if (Page2.IsVisible && DropArticle.Current is { } cur)
                 DropArticle.ShowEntry(cur, _dropCodex);
             Page9.RefreshStock();
+            (NemesisShopPage.Content as NemesisShopView)?.RefreshBoard();
             if (Page15.IsVisible) Page15.RefreshPlanner();
         });
     }

@@ -93,6 +93,9 @@
                     <TextBlock Grid.Row="2" Text="✕" HorizontalAlignment="Left" VerticalAlignment="Bottom"
                                FontSize="{DynamicResource FontSizeCardTitle}" FontWeight="Bold" Foreground="#FF7D89" ToolTip="库存未持有"
                                Visibility="{Binding MissingFromInventory,Converter={StaticResource Show}}"/>
+                    <TextBlock Grid.Row="2" Text="紫卡" HorizontalAlignment="Left" VerticalAlignment="Bottom"
+                               FontSize="{DynamicResource FontSizeBadge}" FontWeight="SemiBold" Foreground="#D0A7FF" ToolTip="裂罅紫卡"
+                               Visibility="{Binding IsRivenCard,Converter={StaticResource Show}}"/>
                     <StackPanel Grid.Row="2" HorizontalAlignment="Center" Orientation="Horizontal">
                         <TextBlock x:Name="Check" Text="待核对" Margin="0,0,3,0" HorizontalAlignment="Center" FontSize="{DynamicResource FontSizeBadge}" Foreground="#E2B673" Visibility="{Binding Review,Converter={StaticResource Show}}"/>
                         <ItemsControl ItemsSource="{Binding Lamps}" HorizontalAlignment="Center" ToolTip="{Binding RankLabel}" Margin="0,3,0,0">
@@ -125,7 +128,11 @@
                         <Button x:Name="BtnRecBuildsTab" Content="★ 推荐配装" Style="{StaticResource SegPillBtn}" Click="SwitchBuildTab_Click" Tag="recommended"/>
                     </WrapPanel>
                 </DockPanel>
-                <Button x:Name="PasteBtn" Content="＋ 粘贴截图   Ctrl+V" Style="{StaticResource PrimaryBtn}" Padding="12,5" Click="Paste_Click"/>
+                <WrapPanel x:Name="MyBuildsHeaderActions" VerticalAlignment="Center">
+                    <Button x:Name="ImportShareBtn" Content="导入分享码" Style="{StaticResource ActionBtn}" Padding="10,5" Margin="0,0,8,0"
+                            ToolTip="粘贴好友分享的 WFTB1:... 口令一键无损导入配装" Click="ImportShare_Click"/>
+                    <Button x:Name="PasteBtn" Content="＋ 粘贴截图   Ctrl+V" Style="{StaticResource PrimaryBtn}" Padding="12,5" Click="Paste_Click"/>
+                </WrapPanel>
             </views:WorkspaceHeaderPanel>
         </Border>
         <TextBlock x:Name="Status" DockPanel.Dock="Bottom" Foreground="{DynamicResource TextSecondary}" FontSize="{DynamicResource FontSizeMeta}" Margin="18,0,16,8" TextWrapping="Wrap"/>
@@ -154,7 +161,7 @@
                         <StackPanel Margin="2">
                             <DockPanel Margin="0,0,0,6">
                                 <Grid HorizontalAlignment="Left" Margin="0,0,6,0">
-                                    <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                    <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                                     <TextBox x:Name="NameBox" FontSize="{DynamicResource FontSizeSectionTitle}" FontWeight="SemiBold" MinWidth="45" Foreground="{DynamicResource TextPrimary}"
                                              CaretBrush="{DynamicResource AccentPrimary}" VerticalContentAlignment="Center" ToolTip="点击修改配装名"
                                              AutomationProperties.Name="配装标题" GotKeyboardFocus="Title_Focused" LostKeyboardFocus="Title_Blur" PreviewKeyDown="Title_Key">
@@ -173,14 +180,55 @@
                                             </Trigger></ControlTemplate.Triggers>
                                         </ControlTemplate></TextBox.Template>
                                     </TextBox>
-                                    <Button x:Name="DeleteButton" Grid.Column="1" Content="删除整套" Style="{StaticResource ActionBtn}" Foreground="{DynamicResource AccentRed}" Padding="6,2" Margin="6,0,0,0" Click="Delete_Click"/>
+                                    <Button x:Name="ShareButton" Grid.Column="1" Content="分享配装" Style="{StaticResource ActionBtn}" Foreground="{DynamicResource AccentPrimary}" Padding="8,2" Margin="8,0,0,0"
+                                            ToolTip="生成离线分享口令 WFTB1:...，发给好友即可一键无损导入" Click="ShareBuild_Click"/>
+                                    <Button x:Name="DeleteButton" Grid.Column="2" Content="删除整套" Style="{StaticResource ActionBtn}" Foreground="{DynamicResource AccentRed}" Padding="6,2" Margin="6,0,0,0" Click="Delete_Click"/>
                                 </Grid>
                             </DockPanel>
                             <StackPanel x:Name="SheetsPanel"/>
                             <TextBlock Text="备注" FontWeight="SemiBold" Margin="0,12,0,5"/>
                             <TextBox x:Name="NotesBox" Style="{StaticResource DarkInput}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="61" MaxHeight="150" VerticalContentAlignment="Top" VerticalScrollBarVisibility="Auto" TextChanged="Details_Changed"/>
-                            <TextBlock Text="紫卡属性（选填）" FontWeight="SemiBold" Margin="0,12,0,5"/>
-                            <TextBox x:Name="RivenBox" Style="{StaticResource DarkInput}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="74" MaxHeight="180" VerticalContentAlignment="Top" VerticalScrollBarVisibility="Auto" TextChanged="Details_Changed"/>
+                            <DockPanel Margin="0,12,0,6">
+                                <Button x:Name="ClearRivenBtn" DockPanel.Dock="Right" Content="清空紫卡" Style="{StaticResource ActionBtn}"
+                                        Padding="8,2" Visibility="Collapsed" Click="ClearRiven_Click"/>
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                    <TextBlock Text="紫卡属性（选填）" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                    <Border x:Name="RivenComboBadge" Margin="8,0,0,0" Background="{DynamicResource AccentPurpleSoft}"
+                                            BorderBrush="{DynamicResource AccentPurple}" BorderThickness="1" CornerRadius="10"
+                                            Padding="8,1" Visibility="Collapsed" VerticalAlignment="Center">
+                                        <TextBlock x:Name="RivenComboText" FontSize="{DynamicResource FontSizeBadge}"
+                                                   FontWeight="SemiBold" Foreground="{DynamicResource AccentPurple}"/>
+                                    </Border>
+                                </StackPanel>
+                            </DockPanel>
+                            <UniformGrid Columns="4" Margin="-3,0">
+                                <StackPanel Margin="3,0">
+                                    <TextBlock Text="+ 正面 1" FontSize="{DynamicResource FontSizeBadge}" Foreground="{DynamicResource AccentGreen}" FontWeight="SemiBold" Margin="2,0,0,4"/>
+                                    <ComboBox x:Name="RivenPos1Box" SelectionChanged="RivenSelector_Changed"/>
+                                </StackPanel>
+                                <StackPanel Margin="3,0">
+                                    <TextBlock Text="+ 正面 2" FontSize="{DynamicResource FontSizeBadge}" Foreground="{DynamicResource AccentGreen}" FontWeight="SemiBold" Margin="2,0,0,4"/>
+                                    <ComboBox x:Name="RivenPos2Box" SelectionChanged="RivenSelector_Changed"/>
+                                </StackPanel>
+                                <StackPanel Margin="3,0">
+                                    <TextBlock Text="+ 正面 3（选填）" FontSize="{DynamicResource FontSizeBadge}" Foreground="{DynamicResource AccentGreen}" FontWeight="SemiBold" Margin="2,0,0,4"/>
+                                    <ComboBox x:Name="RivenPos3Box" SelectionChanged="RivenSelector_Changed"/>
+                                </StackPanel>
+                                <StackPanel Margin="3,0">
+                                    <TextBlock Text="− 负面（选填）" FontSize="{DynamicResource FontSizeBadge}" Foreground="{DynamicResource AccentRed}" FontWeight="SemiBold" Margin="2,0,0,4"/>
+                                    <ComboBox x:Name="RivenNegBox" SelectionChanged="RivenSelector_Changed"/>
+                                </StackPanel>
+                            </UniformGrid>
+                            <Border x:Name="LegacyRivenBanner" Visibility="Collapsed" Margin="0,7,0,0"
+                                    Background="{DynamicResource BgSubtle}" BorderBrush="{DynamicResource BorderSubtle}"
+                                    BorderThickness="1" CornerRadius="6" Padding="8,6">
+                                <DockPanel>
+                                    <Button DockPanel.Dock="Right" Content="清除旧文本" Style="{StaticResource ActionBtn}"
+                                            Padding="7,2" Margin="8,0,0,0" Click="ClearLegacyRiven_Click"/>
+                                    <TextBlock x:Name="LegacyRivenText" FontSize="{DynamicResource FontSizeMeta}"
+                                               Foreground="{DynamicResource TextSecondary}" TextWrapping="Wrap" VerticalAlignment="Center"/>
+                                </DockPanel>
+                            </Border>
                         </StackPanel>
                     </ScrollViewer>
                 </Grid>
@@ -191,13 +239,18 @@
             <DockPanel x:Name="RecommendedBuildsPanel" Visibility="Collapsed">
                 <Border DockPanel.Dock="Top" Style="{StaticResource CardBox}" Padding="10,8" Margin="0,0,0,10">
                     <DockPanel>
-                        <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center">
+                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,0,0">
+                            <TextBlock x:Name="RecSourceLabel" Text="内置精选" Foreground="{DynamicResource TextMuted}" FontSize="{DynamicResource FontSizeBadge}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                            <Button x:Name="RecRefreshBtn" Content="↻ 同步推荐库" Style="{StaticResource ActionBtn}" Padding="9,3"
+                                    ToolTip="从云端静态清单获取最新社区热门配装（免升级软件）" Click="RecRefresh_Click"/>
+                        </StackPanel>
+                        <WrapPanel VerticalAlignment="Center">
                             <Button x:Name="RecFilterAll" Content="全部 (12)" Style="{StaticResource SegPillActiveBtn}" Margin="0,0,6,0" Click="RecStageFilter_Click" Tag="全部"/>
                             <Button x:Name="RecFilterStarter" Content="🌱 萌新开荒" Style="{StaticResource SegPillBtn}" Margin="0,0,6,0" Click="RecStageFilter_Click" Tag="萌新开荒"/>
                             <Button x:Name="RecFilterStory" Content="📜 剧情神兵" Style="{StaticResource SegPillBtn}" Margin="0,0,6,0" Click="RecStageFilter_Click" Tag="剧情神兵"/>
-                            <Button x:Name="RecFilterSteel" Content="⚡ 钢铁进阶" Style="{StaticResource SegPillBtn}" Click="RecStageFilter_Click" Tag="钢铁进阶"/>
-                        </StackPanel>
-                        <TextBlock Text="点击任意 MOD / 赋能槽位直跳 Wiki 查出处 · 同步库存后自动标注缺失" Foreground="{DynamicResource TextMuted}" FontSize="{DynamicResource FontSizeMeta}" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="12,0,0,0"/>
+                            <Button x:Name="RecFilterSteel" Content="⚡ 钢铁进阶" Style="{StaticResource SegPillBtn}" Margin="0,0,6,0" Click="RecStageFilter_Click" Tag="钢铁进阶"/>
+                            <Button x:Name="RecFilterHot" Content="🔥 社区热门" Style="{StaticResource SegPillBtn}" Click="RecStageFilter_Click" Tag="社区热门" Visibility="Collapsed"/>
+                        </WrapPanel>
                     </DockPanel>
                 </Border>
                 <ScrollViewer VerticalScrollBarVisibility="Auto">
@@ -231,9 +284,13 @@
                                             </DockPanel>
                                         </Border>
 
-                                        <!-- 右侧：标题 + 光环/赋能条 + 游戏内 上4下4 MOD槽位矩阵 -->
+                                        <!-- 右侧：标题 + 一键收藏 + 光环/赋能条 + 游戏内 上4下4 MOD槽位矩阵 -->
                                         <StackPanel Grid.Row="0" Grid.Column="1">
                                             <DockPanel Margin="0,0,0,8">
+                                                <Button DockPanel.Dock="Right" Content="＋ 收藏到我的配装" Style="{StaticResource ActionBtn}"
+                                                        Foreground="{DynamicResource AccentPrimary}" Padding="9,3" Margin="8,0,0,0"
+                                                        Tag="{Binding Template}" Click="RecSaveToMine_Click"
+                                                        ToolTip="将这套推荐配装直接导入到「我的配装」以便二次修改或分享"/>
                                                 <WrapPanel DockPanel.Dock="Right" VerticalAlignment="Center">
                                                     <ItemsControl ItemsSource="{Binding ExtraChips}">
                                                         <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
@@ -304,6 +361,10 @@
                                                 <TextBlock TextWrapping="Wrap" FontSize="{DynamicResource FontSizeMeta}" Foreground="{DynamicResource TextSecondary}">
                                                     <Run Text="📍 获取方式：" FontWeight="SemiBold" Foreground="{DynamicResource AccentGold}"/>
                                                     <Run Text="{Binding Acquisition, Mode=OneWay}"/>
+                                                </TextBlock>
+                                                <TextBlock TextWrapping="Wrap" FontSize="{DynamicResource FontSizeMeta}" Foreground="{DynamicResource TextSecondary}" Margin="0,4,0,0" Visibility="{Binding RivenVisibility}">
+                                                    <Run Text="💎 紫卡推荐：" FontWeight="SemiBold" Foreground="{DynamicResource AccentPurple}"/>
+                                                    <Run Text="{Binding RivenDisplay, Mode=OneWay}"/>
                                                 </TextBlock>
                                             </StackPanel>
                                         </Border>

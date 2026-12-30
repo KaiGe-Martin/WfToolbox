@@ -30,6 +30,9 @@ internal sealed class RivenCardOcr
         _dictionary = ["", .. _session.ModelMetadata.CustomMetadataMap["character"].Split('\n'), " "];
     }
 
+    internal static bool IsModelReady =>
+        _model != null || OcrModelDownloader.ResolveExistingModelPath(OcrModelDownloader.RecFileName) != null;
+
     private static RivenCardOcr? TryGetModel()
     {
         if (_model != null) return _model;

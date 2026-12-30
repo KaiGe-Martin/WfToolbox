@@ -23,7 +23,10 @@
     </Window.Resources>
     <DockPanel Margin="18">
         <DockPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
-            <Button x:Name="Accept" DockPanel.Dock="Right" MinWidth="76" Style="{StaticResource PrimaryBtn}" Click="Accept_Click"/>
+            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                <Button x:Name="ClearSlot" Content="删除槽位" MinWidth="76" Style="{StaticResource ActionBtn}" Foreground="{DynamicResource AccentRed}" Margin="0,0,8,0" Click="ClearSlot_Click"/>
+                <Button x:Name="Accept" MinWidth="76" Style="{StaticResource PrimaryBtn}" Click="Accept_Click"/>
+            </StackPanel>
             <StackPanel x:Name="MissingActions" Orientation="Horizontal" Visibility="Collapsed">
                 <Button Content="查询出处" Style="{StaticResource PillBtn}" Margin="0,0,6,0" Click="Wiki_Click"/>
                 <Button Content="前往购买" Style="{StaticResource PillBtn}" Click="Purchase_Click"/>
@@ -38,7 +41,15 @@
                 <StackPanel Orientation="Horizontal"><TextBlock Text="槽位极性"/><TextBlock Text="{Binding SelectedItem.Title,ElementName=Socket}" Foreground="{DynamicResource AccentGreen}" Margin="8,0"/></StackPanel>
                 <ListBox x:Name="Socket" Style="{StaticResource Choices}" Margin="0,4,0,12"/>
             </StackPanel>
-            <StackPanel Orientation="Horizontal" Margin="0,0,0,12"><TextBlock x:Name="RankTitle" Text="卡片等级" VerticalAlignment="Center"/><ComboBox x:Name="Ranks" Margin="12,0" MinWidth="85"/></StackPanel>
+            <DockPanel Margin="0,0,0,12">
+                <CheckBox x:Name="RivenToggle" DockPanel.Dock="Right" Content="裂罅紫卡" Foreground="{DynamicResource AccentPurple}" FontWeight="SemiBold" VerticalAlignment="Center"
+                          ToolTip="勾选后按裂罅紫卡展示紫色边框与满级 8 级（18 容量 / 极性折半 9），极性仍可自由选择 V / D / —"
+                          Checked="RivenToggle_Changed" Unchecked="RivenToggle_Changed"/>
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock x:Name="RankTitle" Text="卡片等级" VerticalAlignment="Center"/>
+                    <ComboBox x:Name="Ranks" Margin="12,0" MinWidth="85"/>
+                </StackPanel>
+            </DockPanel>
             <TextBlock x:Name="Stats" TextWrapping="Wrap" Foreground="{DynamicResource TextSecondary}"/>
         </StackPanel></ScrollViewer>
     </DockPanel>

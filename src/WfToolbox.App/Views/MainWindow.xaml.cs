@@ -214,6 +214,7 @@ public partial class MainWindow : Window
             RefreshWorldSidebar(DateTime.UtcNow);
         };
         InitControlsFromSettings();
+        InitializeOcrStatusIndicator();
         SwitchRightDrawerTab(_settings.RightDrawerTab);
         InitializeInventoryAndAlerts();
         IsVisibleChanged += (_, _) => { if (IsVisible) QueueInventoryPageRefresh(); };
@@ -254,6 +255,7 @@ public partial class MainWindow : Window
         _inventory.Updated += () => Dispatcher.InvokeAsync(() =>
         {
             (LichPage.Content as LichView)?.RefreshInventory();
+            (NemesisShopPage.Content as NemesisShopView)?.RefreshBoard();
             InvalidateTaskPages(); // 库存仍提供卡尔每周任务进度。
             RefreshStandingViews();
             if (Page15.IsVisible) Page15.RefreshPlanner();
@@ -329,6 +331,21 @@ public partial class MainWindow : Window
         return view;
     }
 
+    internal void RefreshNemesisShopBoard() => (NemesisShopPage.Content as NemesisShopView)?.RefreshBoard();
+
+    private NemesisShopView GetNemesisShopView()
+    {
+        if (NemesisShopPage.Content is NemesisShopView existing)
+        {
+            existing.RefreshBoard();
+            return existing;
+        }
+        var view = new NemesisShopView();
+        view.BindInventory(_mastery.Catalog, _inventory);
+        NemesisShopPage.Content = view;
+        return view;
+    }
+
     public void SwitchToTab(int idx)
     {
         if (idx is 10 or 11) idx = 12;
@@ -338,7 +355,7 @@ public partial class MainWindow : Window
         if (_activeTabIndex >= 0 && !_isNavigatingHistory)
             PushBackHistory(CaptureCurrentNavEntry());
 
-        UIElement?[] pages = { Page0, Page1, Page2, Page3, Page4, null, Page6, Page7, Page8, Page9, null, Page11, Page12, Page13, Page14, Page15, LichPage };
+        UIElement?[] pages = { Page0, Page1, Page2, Page3, Page4, null, Page6, Page7, Page8, Page9, null, Page11, Page12, Page13, Page14, Page15, LichPage, NemesisShopPage };
 
         if (_activeTabIndex < 0)
         {
@@ -360,6 +377,7 @@ public partial class MainWindow : Window
         MarketAccountButton.Visibility = OrderManager.Connected ? Visibility.Collapsed : Visibility.Visible;
         if (idx is 0 or 1 or 8 or 13) QueueInventoryPageRefresh();
         if (idx == 16) GetLichView();
+        if (idx == 17) GetNemesisShopView();
         if (idx == 15) Page15.RefreshPlanner();
         if (idx is 11 or 12 or 14) RefreshTaskPages();
         if (idx == 2 && !_codexPageInitialized)

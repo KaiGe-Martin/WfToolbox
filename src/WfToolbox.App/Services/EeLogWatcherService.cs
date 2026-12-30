@@ -135,6 +135,10 @@ public class EeLogWatcherService : IDisposable
 
     private readonly DojoTradeReader _dojo = new();
     internal event Action<DojoTrade, string>? TradeConfirmed;
+    internal event Action<NemesisShopKind?>? NemesisShopOpened;
+    internal event Action<NemesisShopKind, string>? NemesisShopWeaponPreviewed;
+    internal event Action? NemesisShopClosed;
+    private bool _nemesisShopOpen;
     public event Action<LogDetectionEvent>? DetectionRaised;
     public MissionRunJournal? TaskJournal { get; init; }
     public event Action? StateUpdated;
@@ -312,6 +316,65 @@ public class EeLogWatcherService : IDisposable
 
     private double? _lichStartAt;
     private bool _hasNemesisPopup;
+    private string? _lastShopPreviewWeapon;
+    private long _lastShopPreviewTick;
+
+    private void ObserveNemesisShop(string line, bool replay)
+    {
+        if (replay) return;
+        if (line.Contains("DErgoGlastSpecialPerrin", StringComparison.Ordinal))
+        {
+            _nemesisShopOpen = true;
+            _lastShopPreviewWeapon = null;
+            NemesisShopOpened?.Invoke(NemesisShopKind.TenetGlast);
+            return;
+        }
+        if (line.Contains("DOpenStore", StringComparison.Ordinal) && line.Contains("Eleanor", StringComparison.Ordinal))
+        {
+            _nemesisShopOpen = true;
+            _lastShopPreviewWeapon = null;
+            NemesisShopOpened?.Invoke(NemesisShopKind.CodaEleanor);
+            return;
+        }
+        if (line.Contains("Created /Lotus/Interface/ModularWeaponCrafting.swf", StringComparison.Ordinal))
+        {
+            if (!_nemesisShopOpen)
+            {
+                _nemesisShopOpen = true;
+                _lastShopPreviewWeapon = null;
+                NemesisShopOpened?.Invoke(null);
+            }
+            return;
+        }
+        if (!_nemesisShopOpen) return;
+
+        if (line.Contains("ActivateActionSet: Warframe", StringComparison.Ordinal) ||
+            line.Contains("TennoHubInputFilter", StringComparison.Ordinal) ||
+            line.Contains("CmdShowPauseMenu", StringComparison.Ordinal))
+        {
+            _nemesisShopOpen = false;
+            _lastShopPreviewWeapon = null;
+            NemesisShopClosed?.Invoke();
+            return;
+        }
+
+        // 点击武器瞬间会立刻写出 ResourceLoader（比 Resource load completed 早 150~200ms，界面文字已先切换）
+        // 同时保留 Resource load completed 兜底，并对同一武器 400ms 内去重避免重复触发
+        if ((line.Contains("ResourceLoader ", StringComparison.Ordinal) ||
+             line.Contains("Resource load completed", StringComparison.Ordinal)) &&
+            line.Contains("/Lotus/Weapons/", StringComparison.Ordinal) &&
+            NemesisShopService.MatchAssetTokenInLogLine(line) is { } weapon)
+        {
+            long now = Environment.TickCount64;
+            if (string.Equals(_lastShopPreviewWeapon, weapon.NameEn, StringComparison.OrdinalIgnoreCase) &&
+                now - _lastShopPreviewTick < 400)
+                return;
+
+            _lastShopPreviewWeapon = weapon.NameEn;
+            _lastShopPreviewTick = now;
+            NemesisShopWeaponPreviewed?.Invoke(weapon.Shop, weapon.NameEn);
+        }
+    }
 
     private void ObserveLichIntro(string line, bool replay)
     {
@@ -369,6 +432,7 @@ public class EeLogWatcherService : IDisposable
             ObserveAntivirus(line, isReplay);
             ObserveRequiem(line, isReplay);
         }
+        ObserveNemesisShop(line, isReplay);
         if (line.Contains("Nemesis", StringComparison.Ordinal)) ObserveLichIntro(line, isReplay);
         if (!isReplay && (line.Contains("VoidProjections:", StringComparison.Ordinal) ||
             line.Contains("ProjectionRewardChoice.", StringComparison.Ordinal) ||

@@ -2,7 +2,7 @@ namespace WfToolbox.App.Services;
 
 public enum BuildLayoutKind
 {
-    Warframe, Weapon, Melee, Companion, CompanionWeapon, Archwing, Archgun, Archmelee, Necramech, NecramechWeapon, Railjack
+    Warframe, Weapon, Melee, Companion, CompanionWeapon, Archwing, Archgun, Archmelee, Necramech, NecramechWeapon, Railjack, KDrive
 }
 
 internal sealed record BuildLayoutSlot(int Position, int X, int Y, string Label);
@@ -31,7 +31,8 @@ internal sealed record BuildLayout(BuildLayoutKind Kind, string Title, int Colum
         new(BuildLayoutKind.Necramech, "机甲", 4, 3, 1114, 351),
         Centered(BuildLayoutKind.NecramechWeapon, "机甲武器"),
         new(BuildLayoutKind.Railjack, "航道星舰", 4, 2, 1277, 517,
-            new BuildLayoutSlot(8, 950, 607, "光环"))
+            new BuildLayoutSlot(8, 950, 607, "光环")),
+        Centered(BuildLayoutKind.KDrive, "K式悬浮板")
     ];
 
     private static BuildLayout Centered(BuildLayoutKind kind, string title) => new(kind, title, 4, 2, 1114, 442);

@@ -39,6 +39,7 @@ public partial class App : System.Windows.Application
     private RivenOverlayService _rivenOverlay = null!;
     private DropCodexService _dropCodex = null!;
     private RivenAnalyzerService _riven = null!;
+    private NemesisShopAutoCollector _nemesisShopCollector = null!;
 
     private MiniBarWindow _miniBar = null!;
     private ChatPhrasesWindow? _chat;
@@ -89,6 +90,7 @@ public partial class App : System.Windows.Application
         _ocr = new LocalOcrService();
         _logWatcher = new EeLogWatcherService(_settings.EeLogPath, _catalog)
         { TaskJournal = new MissionRunJournal(System.IO.Path.Combine(AppPaths.ConfigDir, "world-task-progress.json")) };
+        _nemesisShopCollector = new NemesisShopAutoCollector(_logWatcher, () => _settings.AnonymousInstallId);
         _detector = new WarframeDetector(_settings, _catalog, _logWatcher, _ocr);
         _market = await marketTask;
         _dropCodex = new DropCodexService(loadSynchronously: false, market: _market);
@@ -145,6 +147,7 @@ public partial class App : System.Windows.Application
         RegisterGlobalHotkeys();
 
         _logWatcher.StateUpdated += () => Dispatcher.InvokeAsync(UpdateMiniBar);
+        _nemesisShopCollector.OfferCaptured += _ => Dispatcher.InvokeAsync(() => _mainWindow.RefreshNemesisShopBoard());
         _detector.StateChanged += () => Dispatcher.InvokeAsync(UpdateMiniBar);
         _worldState.Updated += () => Dispatcher.InvokeAsync(UpdateMiniBar);
         _worldState.WatchedFissureSpawned += f => Dispatcher.InvokeAsync(() =>
@@ -681,6 +684,7 @@ public partial class App : System.Windows.Application
         _quoteGrid?.Close();
         _inventory?.Dispose();
         _worldState?.Dispose();
+        _nemesisShopCollector?.Dispose();
         _logWatcher?.Dispose();
         AppPaths.SaveSettings(_settings);
         Shutdown();

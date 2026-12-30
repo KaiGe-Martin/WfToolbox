@@ -212,7 +212,7 @@ public partial class MainWindow
                 double weight=RewardChance(w.Rarity,selected)*amounts[i]/100;
                 ducats+=weight*w.Ducats;
                 if (prices[i] is int price) platinum+=weight*price;
-                else if(w.PartEn!="Forma Blueprint") complete=false;
+                else if(w.PartEn is not ("Forma Blueprint" or "2X Forma Blueprint")) complete=false;
             }
             estimate.Text=parts.Length==0 ? "" : $"单人单次期望　{(complete?$"{platinum:0.#} 白金":"白金报价未齐")}　·　{ducats:0.#} 杜卡德";
             rows.ItemsSource=relic.Rewards.Select((w,i)=>new { Slot=card.Rewards[i],Chance=$"{RewardChance(w.Rarity,selected):0.##}%",

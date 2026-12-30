@@ -1,0 +1,120 @@
+<UserControl x:Class="WfToolbox.App.Views.NemesisShopView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             Foreground="{DynamicResource TextPrimary}" FontSize="{DynamicResource FontSizeBody}"
+             FontFamily="{StaticResource AppFontFamily}"
+             IsVisibleChanged="View_IsVisibleChanged"
+             SizeChanged="View_SizeChanged">
+    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+        <Grid Margin="0,2,0,8">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="*"/>
+            </Grid.RowDefinitions>
+
+            <!-- 顶部统一工具条：高数值提醒胶囊 + 跨轮徽章 + 阈值筛选 + A/B 组预览 -->
+            <DockPanel Grid.Row="0" Margin="2,0,2,8">
+                <WrapPanel DockPanel.Dock="Right" VerticalAlignment="Center">
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,8,0">
+                        <TextBlock Text="高数值提醒" FontSize="{DynamicResource FontSizeMeta}"
+                                   Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                        <ComboBox x:Name="ThresholdCombo" MinWidth="78" VerticalAlignment="Center"
+                                  SelectionChanged="Threshold_SelectionChanged"/>
+                    </StackPanel>
+                    <Button x:Name="CodaToggleGroupBtn" Content="预览另一组" Style="{StaticResource ActionBtn}"
+                            Padding="10,4" Click="CodaToggleGroup_Click"/>
+                </WrapPanel>
+
+                <WrapPanel VerticalAlignment="Center" Margin="0,0,10,0">
+                    <Border x:Name="GlobalHighBanner" Visibility="Collapsed"
+                            Background="{DynamicResource AccentGoldSoft}"
+                            BorderBrush="{DynamicResource AccentGold}" BorderThickness="1"
+                            CornerRadius="6" Padding="9,3" Margin="0,0,8,0" VerticalAlignment="Center">
+                        <TextBlock x:Name="GlobalHighBannerText" FontSize="{DynamicResource FontSizeMeta}"
+                                   FontWeight="SemiBold" Foreground="{DynamicResource AccentGold}" TextWrapping="Wrap"/>
+                    </Border>
+                    <Button x:Name="CodaRotatedBadge" Click="CodaRotatedAck_Click"
+                            Cursor="Hand" Visibility="Collapsed" VerticalAlignment="Center"
+                            ToolTip="已进入新一轮终幕商店轮换，点击确认消隐提示">
+                        <Button.Template>
+                            <ControlTemplate TargetType="Button">
+                                <Border Background="{DynamicResource AccentGoldSoft}" BorderBrush="{DynamicResource AccentGold}"
+                                        BorderThickness="1" CornerRadius="10" Padding="8,2">
+                                    <TextBlock Text="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}}"
+                                               FontSize="{DynamicResource FontSizeBadge}" FontWeight="Bold"
+                                               Foreground="{DynamicResource AccentGold}"/>
+                                </Border>
+                            </ControlTemplate>
+                        </Button.Template>
+                    </Button>
+                </WrapPanel>
+            </DockPanel>
+
+            <!-- 主体：宽窗左右双栏一屏全览（左：埃莉诺终幕 7 把 | 右：尔格信条 5 把）；窄窗自动切上下单栏 -->
+            <Grid x:Name="ShopsGrid" Grid.Row="1">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition x:Name="LeftCol" Width="1.04*"/>
+                    <ColumnDefinition x:Name="MidGapCol" Width="12"/>
+                    <ColumnDefinition x:Name="RightCol" Width="0.96*"/>
+                </Grid.ColumnDefinitions>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="*"/>
+                    <RowDefinition x:Name="MidGapRow" Height="0"/>
+                    <RowDefinition x:Name="BottomRow" Height="Auto"/>
+                </Grid.RowDefinitions>
+
+                <!-- 左栏：1999 终幕武器 · 埃莉诺商店 -->
+                <Border x:Name="CodaCard" Grid.Row="0" Grid.Column="0" Style="{StaticResource CardBox}" Padding="11,9,11,9">
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="*"/>
+                        </Grid.RowDefinitions>
+                        <StackPanel Grid.Row="0" Margin="2,0,2,8">
+                            <WrapPanel VerticalAlignment="Center">
+                                <TextBlock Text="埃莉诺 · 终幕武器商店" FontWeight="Bold"
+                                           FontSize="{DynamicResource FontSizeSectionTitle}" Foreground="{DynamicResource TextPrimary}"
+                                           VerticalAlignment="Center"/>
+                                <Border x:Name="CodaGroupBadge" Margin="8,0,0,0" Background="{DynamicResource AccentSoft}"
+                                        BorderBrush="{DynamicResource AccentBorder}" BorderThickness="1" CornerRadius="10"
+                                        Padding="8,1" VerticalAlignment="Center">
+                                    <TextBlock x:Name="CodaGroupText" FontSize="{DynamicResource FontSizeBadge}"
+                                               FontWeight="SemiBold" Foreground="{DynamicResource AccentPrimary}"/>
+                                </Border>
+                            </WrapPanel>
+                            <TextBlock x:Name="CodaMetaText" Margin="0,3,0,0" FontSize="{DynamicResource FontSizeMeta}"
+                                       Foreground="{DynamicResource TextSecondary}" TextWrapping="Wrap"/>
+                        </StackPanel>
+                        <UniformGrid x:Name="CodaWeaponsList" Grid.Row="1" Columns="1"/>
+                    </Grid>
+                </Border>
+
+                <!-- 右栏：中继站佩兰数列 · 尔格·格拉斯特信条商店 -->
+                <Border x:Name="TenetCard" Grid.Row="0" Grid.Column="2" Style="{StaticResource CardBox}" Padding="11,9,11,9">
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="*"/>
+                        </Grid.RowDefinitions>
+                        <StackPanel Grid.Row="0" Margin="2,0,2,8">
+                            <WrapPanel VerticalAlignment="Center">
+                                <TextBlock Text="尔格·格拉斯特 · 信条商店" FontWeight="Bold"
+                                           FontSize="{DynamicResource FontSizeSectionTitle}" Foreground="{DynamicResource TextPrimary}"
+                                           VerticalAlignment="Center"/>
+                                <Border Margin="8,0,0,0" Background="{DynamicResource AccentSoft}"
+                                        BorderBrush="{DynamicResource AccentBorder}" BorderThickness="1" CornerRadius="10"
+                                        Padding="8,1" VerticalAlignment="Center">
+                                    <TextBlock Text="固定 5 把" FontSize="{DynamicResource FontSizeBadge}"
+                                               FontWeight="SemiBold" Foreground="{DynamicResource AccentPrimary}"/>
+                                </Border>
+                            </WrapPanel>
+                            <TextBlock x:Name="TenetMetaText" Margin="0,3,0,0" FontSize="{DynamicResource FontSizeMeta}"
+                                       Foreground="{DynamicResource TextSecondary}" TextWrapping="Wrap"/>
+                        </StackPanel>
+                        <UniformGrid x:Name="TenetWeaponsList" Grid.Row="1" Columns="1"/>
+                    </Grid>
+                </Border>
+            </Grid>
+        </Grid>
+    </ScrollViewer>
+</UserControl>

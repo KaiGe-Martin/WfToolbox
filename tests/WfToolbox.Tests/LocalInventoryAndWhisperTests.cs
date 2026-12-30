@@ -455,6 +455,14 @@ public class LocalInventoryAndWhisperTests
         Assert.Equal("Braton.png", files["Braton"]);
         Assert.Equal("Lato.png", files["Lato"]);
         Assert.Equal(files["Forma"], files["Forma Blueprint"]);
+        Assert.Equal(files["Forma"], files["2X Forma Blueprint"]);
+        Assert.Equal(files["Forma"], ItemVisualService.ResolveLocalIconFile("Forma Blueprint"));
+        Assert.Equal(files["Forma"], ItemVisualService.ResolveLocalIconFile("2X Forma Blueprint"));
+        Assert.Equal(files["Forma"], ItemVisualService.ResolveLocalIconFile("3X Forma Blueprint"));
+        var market = new MarketService();
+        foreach (var reward in market.Relics.SelectMany(r => r.Rewards)
+                     .Where(w => w.PartEn.Contains("Forma", StringComparison.OrdinalIgnoreCase)))
+            Assert.Equal(files["Forma"], ItemVisualService.ResolveLocalIconFile(reward.PartEn));
         using var remoteStream = assembly.GetManifestResourceStream("WfToolbox.CodexIconUrls.json")!;
         var remoteUrls = new Dictionary<string, string>(
             JsonSerializer.Deserialize<Dictionary<string, string>>(remoteStream)!,

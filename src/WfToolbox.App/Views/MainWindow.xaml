@@ -1010,7 +1010,12 @@
         <!-- ==================== 极简顶部标题栏 ==================== -->
         <Border x:Name="MainTitleBar" Grid.Row="0" Height="{DynamicResource UiTitleBarHeight}" Background="{DynamicResource BgTitleBar}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="0,0,0,1">
             <Grid>
-                <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="14,0,0,0">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+
+                <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center" Margin="14,0,0,0">
                     <Image Source="/WfToolbox;component/Assets/WT.ico" Width="20" Height="20" VerticalAlignment="Center" Margin="0,0,8,0"/>
                     <TextBlock Text="WfToolbox" FontSize="{DynamicResource FontSizeCardTitle}" FontWeight="Bold" Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center"/>
                     <Button x:Name="VersionBadgeButton" WindowChrome.IsHitTestVisibleInChrome="True"
@@ -1028,7 +1033,38 @@
                     <TextBlock Text="· 星际战甲工作台" FontSize="{DynamicResource FontSizeMeta}" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center" Margin="8,0,0,0"/>
                 </StackPanel>
 
-                <!-- 标题栏右侧快捷入口 + 窗口三键 -->
+                <!-- 识图引擎状态胶囊：右侧与下方右抽屉分割线对齐 -->
+                <Button x:Name="OcrStatusButton" Grid.Column="0" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0" Padding="0"
+                        WindowChrome.IsHitTestVisibleInChrome="True"
+                        Background="Transparent" BorderThickness="0" Visibility="Collapsed" Click="OcrStatus_Click">
+                    <Button.Template>
+                        <ControlTemplate TargetType="Button">
+                            <Border x:Name="OcrStatusPill" CornerRadius="12" BorderThickness="1" Padding="9,2" MinHeight="24"
+                                    Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}">
+                                <ContentPresenter VerticalAlignment="Center" HorizontalAlignment="Center"/>
+                            </Border>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsMouseOver" Value="True">
+                                    <Setter TargetName="OcrStatusPill" Property="Opacity" Value="0.88"/>
+                                </Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Button.Template>
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <Ellipse x:Name="OcrStatusDot" Width="6" Height="6" Margin="0,0,6,0" VerticalAlignment="Center"/>
+                        <TextBlock x:Name="OcrStatusText" FontSize="{DynamicResource FontSizeBadge}" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                        <Border x:Name="OcrProgressTrack" Width="54" Height="5" CornerRadius="2.5" Margin="7,0,0,0"
+                                Background="{DynamicResource ProgressTrack}" VerticalAlignment="Center" Visibility="Collapsed" ClipToBounds="True">
+                            <Border x:Name="OcrProgressFill" HorizontalAlignment="Left" Width="0" CornerRadius="2.5"
+                                    Background="{DynamicResource AccentPrimary}"/>
+                        </Border>
+                        <TextBlock x:Name="OcrProgressPercent" FontSize="{DynamicResource FontSizeBadge}" FontWeight="SemiBold"
+                                   Foreground="{DynamicResource AccentPrimary}" Margin="5,0,0,0" VerticalAlignment="Center" Visibility="Collapsed"/>
+                    </StackPanel>
+                </Button>
+
+                <!-- 标题栏右侧快捷入口 + 窗口三键（展开抽屉时最小宽度锁定为右抽屉宽度，确保左侧胶囊精确贴齐抽屉分割线） -->
+                <Border Grid.Column="1" Padding="8,0,0,0" MinWidth="{Binding ActualWidth, ElementName=RightDrawerBorder}" VerticalAlignment="Stretch">
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Stretch"
                             WindowChrome.IsHitTestVisibleInChrome="True">
                     <Button x:Name="MarketAccountButton" Content="登录市场账号" Style="{StaticResource PillBtn}" VerticalAlignment="Center" Margin="0,0,6,0" Click="OpenMarketAccount_Click"/>
@@ -1077,6 +1113,7 @@
                         </Button.Template>
                     </Button>
                 </StackPanel>
+                </Border>
             </Grid>
         </Border>
 
@@ -1885,6 +1922,8 @@
                     <ScrollViewer x:Name="Page14" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
                         <ItemsControl x:Name="ExchangeTasks" ItemTemplate="{StaticResource TaskSectionTemplate}"/>
                     </ScrollViewer>
+                    <!-- ==================== PAGE 17: 轮换商店（终幕 & 信条） ==================== -->
+                    <ContentControl x:Name="NemesisShopPage" Visibility="Collapsed" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"/>
                     <!-- ==================== PAGE 7: 主设置（左侧分类导航 + 右侧卡片表单） ==================== -->
                     <DockPanel x:Name="Page7" Visibility="Collapsed">
                         <TabControl x:Name="SettingsTabs" TabStripPlacement="Left" ItemContainerStyle="{StaticResource ModuleTab}" Background="Transparent" BorderThickness="0" Padding="16,0,0,0">

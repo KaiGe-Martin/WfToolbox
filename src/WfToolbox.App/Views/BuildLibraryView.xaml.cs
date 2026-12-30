@@ -67,12 +67,15 @@ public partial class BuildLibraryView : System.Windows.Controls.UserControl
     private sealed class RecBuildCardVm : System.ComponentModel.INotifyPropertyChanged
     {
         private System.Windows.Media.ImageSource? _equipmentImage;
+        public RecommendedBuildTemplate Template { get; init; } = null!;
         public string Title { get; init; } = "";
         public string Stage { get; init; } = "";
         public string Category { get; init; } = "";
         public string Tag { get; init; } = "";
         public string Reason { get; init; } = "";
         public string Acquisition { get; init; } = "";
+        public string RivenDisplay { get; init; } = "";
+        public Visibility RivenVisibility => string.IsNullOrWhiteSpace(RivenDisplay) ? Visibility.Collapsed : Visibility.Visible;
         public System.Windows.Media.Brush StageBg { get; init; } = System.Windows.Media.Brushes.Transparent;
         public System.Windows.Media.Brush StageBorder { get; init; } = System.Windows.Media.Brushes.Transparent;
         public System.Windows.Media.Brush StageFg { get; init; } = System.Windows.Media.Brushes.White;
@@ -92,7 +95,7 @@ public partial class BuildLibraryView : System.Windows.Controls.UserControl
         bool showRec = tab == "recommended";
         MyBuildsPanel.Visibility = showRec ? Visibility.Collapsed : Visibility.Visible;
         RecommendedBuildsPanel.Visibility = showRec ? Visibility.Visible : Visibility.Collapsed;
-        PasteBtn.Visibility = showRec ? Visibility.Collapsed : Visibility.Visible;
+        MyBuildsHeaderActions.Visibility = showRec ? Visibility.Collapsed : Visibility.Visible;
         BtnMyBuildsTab.Style = (Style)FindResource(showRec ? "SegPillBtn" : "SegPillActiveBtn");
         BtnRecBuildsTab.Style = (Style)FindResource(showRec ? "SegPillActiveBtn" : "SegPillBtn");
         if (showRec) RefreshRecommendedBuilds();
@@ -108,7 +111,46 @@ public partial class BuildLibraryView : System.Windows.Controls.UserControl
         RecFilterStarter.Style = stage == "萌新开荒" ? activeStyle : idleStyle;
         RecFilterStory.Style = stage == "剧情神兵" ? activeStyle : idleStyle;
         RecFilterSteel.Style = stage == "钢铁进阶" ? activeStyle : idleStyle;
+        RecFilterHot.Style = stage == "社区热门" ? activeStyle : idleStyle;
         RefreshRecommendedBuilds();
+    }
+
+    private async void RecRefresh_Click(object sender, RoutedEventArgs e)
+    {
+        RecRefreshBtn.IsEnabled = false;
+        RecRefreshBtn.Content = "同步中…";
+        try
+        {
+            var (_, message) = await RecommendedBuildCatalog.RefreshFromCloudAsync();
+            Status.Text = message;
+            RefreshRecommendedBuilds();
+        }
+        finally
+        {
+            RecRefreshBtn.IsEnabled = true;
+            RecRefreshBtn.Content = "↻ 同步推荐库";
+        }
+    }
+
+    private void RecSaveToMine_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not System.Windows.Controls.Button { Tag: RecommendedBuildTemplate template }) return;
+        try
+        {
+            var imported = _library.Import(template.ToSavedBuild());
+            if (_loaded)
+            {
+                var row = Row(imported);
+                InsertSorted(row);
+                BuildList.SelectedItem = row;
+                BuildList.ScrollIntoView(row);
+            }
+            Status.Text = $"已将「{template.Title}」收藏到「我的配装」，随时可切换查看或继续编辑。";
+        }
+        catch (Exception ex) when (IsStorageError(ex))
+        {
+            Status.Text = $"收藏失败：{ex.Message}";
+        }
     }
 
     private void RefreshRecommendedBuilds()
@@ -144,9 +186,18 @@ public partial class BuildLibraryView : System.Windows.Controls.UserControl
                 : new RecModSlotVm(modName, prefixOverride.Length > 0 ? prefixOverride : "✕", "✕ 缺失", missBg, missBd, missBd, slotFg, missBd);
         }
 
+        var allRec = RecommendedBuildCatalog.All;
+        RecFilterAll.Content = $"全部 ({allRec.Count})";
+        bool hasHot = allRec.Any(b => b.Stage == "社区热门");
+        RecFilterHot.Visibility = hasHot ? Visibility.Visible : Visibility.Collapsed;
+        if (!hasHot && _activeRecStage == "社区热门") _activeRecStage = "全部";
+        RecSourceLabel.Text = string.IsNullOrWhiteSpace(RecommendedBuildCatalog.LastUpdatedText)
+            ? RecommendedBuildCatalog.SourceLabel
+            : $"{RecommendedBuildCatalog.SourceLabel} · {RecommendedBuildCatalog.LastUpdatedText}";
+
         var filtered = _activeRecStage == "全部"
-            ? RecommendedBuildCatalog.All
-            : RecommendedBuildCatalog.All.Where(b => b.Stage == _activeRecStage);
+            ? allRec
+            : allRec.Where(b => b.Stage == _activeRecStage);
 
         var cards = new List<RecBuildCardVm>();
         foreach (var t in filtered)
@@ -155,23 +206,28 @@ public partial class BuildLibraryView : System.Windows.Controls.UserControl
             {
                 "萌新开荒" => (ownedBg, ownedBd, ownedBd),
                 "剧情神兵" => (ThemeBrush("AccentGoldSoft"), slotTop, slotTop),
+                "社区热门" => (ThemeBrush("AccentRedSoft"), ThemeBrush("AccentRed"), ThemeBrush("AccentRed")),
                 _ => (extraBg, extraBd, extraBd)
             };
 
             var extras = new List<RecModSlotVm>();
             if (!string.IsNullOrWhiteSpace(t.AuraOrStance))
                 extras.Add(MakeSlot(t.AuraOrStance, false, t.Category == "战甲" ? "光环" : "架势"));
+            if (!string.IsNullOrWhiteSpace(t.Exilus))
+                extras.Add(MakeSlot(t.Exilus, false, "特殊槽"));
             foreach (var arc in t.Arcanes)
                 extras.Add(MakeSlot(arc, true, "赋能"));
 
             var card = new RecBuildCardVm
             {
+                Template = t,
                 Title = t.Title,
                 Stage = t.Stage,
                 Category = t.Category,
                 Tag = t.Tag,
                 Reason = t.Reason,
                 Acquisition = t.Acquisition,
+                RivenDisplay = BuildRivenSpec.NormalizeForStorage(t.Riven),
                 StageBg = stBg,
                 StageBorder = stBd,
                 StageFg = stFg,
@@ -201,8 +257,124 @@ public partial class BuildLibraryView : System.Windows.Controls.UserControl
     }
 
     private Guid? _pasteTarget;
+    private string _legacyRivenText = "";
 
-    public BuildLibraryView() => InitializeComponent();
+    public BuildLibraryView()
+    {
+        InitializeComponent();
+        InitializeRivenSelectors();
+    }
+
+    private void InitializeRivenSelectors()
+    {
+        var posItems = new[] { "（未选）" }.Concat(BuildRivenSpec.PositiveOptions).ToList();
+        var negItems = new[] { "（无负面）" }.Concat(BuildRivenSpec.NegativeOptions).ToList();
+        RivenPos1Box.ItemsSource = posItems;
+        RivenPos2Box.ItemsSource = posItems;
+        RivenPos3Box.ItemsSource = posItems;
+        RivenNegBox.ItemsSource = negItems;
+        RivenPos1Box.SelectedIndex = 0;
+        RivenPos2Box.SelectedIndex = 0;
+        RivenPos3Box.SelectedIndex = 0;
+        RivenNegBox.SelectedIndex = 0;
+    }
+
+    private System.Windows.Controls.ComboBox[] RivenBoxes => [RivenPos1Box, RivenPos2Box, RivenPos3Box, RivenNegBox];
+
+    private static string SelectedRivenStat(System.Windows.Controls.ComboBox box) =>
+        box.SelectedIndex > 0 && box.SelectedItem is string s ? s : "";
+
+    private static void SelectRivenStat(System.Windows.Controls.ComboBox box, string stat)
+    {
+        if (string.IsNullOrWhiteSpace(stat) || box.ItemsSource is not IList<string> list)
+        {
+            box.SelectedIndex = 0;
+            return;
+        }
+        int idx = list.IndexOf(stat);
+        box.SelectedIndex = idx > 0 ? idx : 0;
+    }
+
+    private BuildRivenSpec ReadRivenSpecFromUi() => new(
+        SelectedRivenStat(RivenPos1Box),
+        SelectedRivenStat(RivenPos2Box),
+        SelectedRivenStat(RivenPos3Box),
+        SelectedRivenStat(RivenNegBox));
+
+    private string ComposeRivenForStorage()
+    {
+        string formatted = ReadRivenSpecFromUi().FormatCanonical();
+        if (formatted.Length > 0 && _legacyRivenText.Length > 0)
+            return $"{formatted} / {_legacyRivenText}";
+        return formatted.Length > 0 ? formatted : _legacyRivenText;
+    }
+
+    private void LoadRivenSelectors(string raw)
+    {
+        BuildRivenSpec.TryParse(raw, out var spec, out var remainder);
+        _legacyRivenText = remainder;
+        SelectRivenStat(RivenPos1Box, spec.Pos1);
+        SelectRivenStat(RivenPos2Box, spec.Pos2);
+        SelectRivenStat(RivenPos3Box, spec.Pos3);
+        SelectRivenStat(RivenNegBox, spec.Neg);
+        UpdateRivenChrome(spec);
+    }
+
+    private void UpdateRivenChrome(BuildRivenSpec spec)
+    {
+        string combo = spec.ComboLabel;
+        RivenComboBadge.Visibility = combo.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        RivenComboText.Text = combo;
+        RivenComboBadge.BorderBrush = (System.Windows.Media.Brush)FindResource(spec.IsStandardCombo ? "AccentPurple" : "AccentGold");
+        RivenComboText.Foreground = (System.Windows.Media.Brush)FindResource(spec.IsStandardCombo ? "AccentPurple" : "AccentGold");
+        ClearRivenBtn.Visibility = spec.HasAny || _legacyRivenText.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        LegacyRivenBanner.Visibility = _legacyRivenText.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        LegacyRivenText.Text = _legacyRivenText.Length > 0 ? $"保留旧版紫卡文本：{_legacyRivenText}" : "";
+    }
+
+    private void RivenSelector_Changed(object sender, SelectionChangedEventArgs e)
+    {
+        if (_changing || sender is not System.Windows.Controls.ComboBox changed) return;
+        string picked = SelectedRivenStat(changed);
+        if (picked.Length > 0)
+        {
+            _changing = true;
+            try
+            {
+                foreach (var other in RivenBoxes)
+                {
+                    if (!ReferenceEquals(other, changed) && SelectedRivenStat(other) == picked)
+                    {
+                        other.SelectedIndex = 0;
+                        Status.Text = $"「{picked}」不能在正负词条中重复选择，已自动移至当前槽位。";
+                    }
+                }
+            }
+            finally { _changing = false; }
+        }
+        UpdateRivenChrome(ReadRivenSpecFromUi());
+        SaveEdits();
+    }
+
+    private void ClearRiven_Click(object sender, RoutedEventArgs e)
+    {
+        _changing = true;
+        try
+        {
+            foreach (var box in RivenBoxes) box.SelectedIndex = 0;
+            _legacyRivenText = "";
+        }
+        finally { _changing = false; }
+        UpdateRivenChrome(BuildRivenSpec.Empty);
+        SaveEdits();
+    }
+
+    private void ClearLegacyRiven_Click(object sender, RoutedEventArgs e)
+    {
+        _legacyRivenText = "";
+        UpdateRivenChrome(ReadRivenSpecFromUi());
+        SaveEdits();
+    }
 
     private BuildSheetView? ViewFor(Guid id) =>
         SheetsPanel.Children.OfType<BuildSheetView>().FirstOrDefault(v => v.SheetId == id);
@@ -361,10 +533,16 @@ public partial class BuildLibraryView : System.Windows.Controls.UserControl
         var row = new ListBoxItem { Content = build, ContentTemplate = (DataTemplate)FindResource("BuildRow") };
         var menu = new System.Windows.Controls.ContextMenu { Style = (Style)FindResource("BuildMenu") };
         var style = (Style)FindResource("BuildMenuEntry");
+        var share = new MenuItem { Header = "分享配装", Style = style };
         var copy = new MenuItem { Header = "复制配卡", Style = style };
         var remove = new MenuItem { Header = "删除配卡", Style = style };
         remove.SetResourceReference(ForegroundProperty, "AccentRed");
         row.PreviewMouseRightButtonDown += (_, _) => BuildList.SelectedItem = row;
+        share.Click += (_, _) =>
+        {
+            if (!SaveEdits() || row.Content is not SavedBuild current) return;
+            OpenShareExport(current);
+        };
         copy.Click += (_, _) =>
         {
             if (!SaveEdits() || row.Content is not SavedBuild current) return;
@@ -373,10 +551,50 @@ public partial class BuildLibraryView : System.Windows.Controls.UserControl
             catch (Exception ex) when (IsStorageError(ex)) { Status.Text = $"复制失败：{ex.Message}"; }
         };
         remove.Click += (_, e) => { if (_active == row) Delete_Click(row, e); };
+        menu.Items.Add(share);
         menu.Items.Add(copy);
         menu.Items.Add(remove);
         row.ContextMenu = menu;
         return row;
+    }
+
+    private void ShareBuild_Click(object sender, RoutedEventArgs e)
+    {
+        if (!SaveEdits() || _active is not { Content: SavedBuild current }) return;
+        OpenShareExport(current);
+    }
+
+    private void OpenShareExport(SavedBuild build)
+    {
+        if (build.Sheets.Any(s => _reading.Contains(s.Id)))
+        {
+            Status.Text = "请等当前配卡识别完成后再生成分享码。";
+            return;
+        }
+        var dialog = new BuildShareWindow(build) { Owner = Window.GetWindow(this) };
+        _ = dialog.ShowSecondary();
+    }
+
+    private async void ImportShare_Click(object sender, RoutedEventArgs e)
+    {
+        if (!SaveEdits()) return;
+        var dialog = new BuildShareWindow() { Owner = Window.GetWindow(this) };
+        if (await dialog.ShowSecondary() && dialog.ImportedBuild is { } parsed)
+            ImportDecodedBuild(parsed);
+    }
+
+    private void ImportDecodedBuild(SavedBuild parsed)
+    {
+        try
+        {
+            var saved = _library.Import(parsed);
+            SelectNew(saved);
+            Status.Text = $"已通过分享码无损导入「{saved.DisplayName}」。";
+        }
+        catch (Exception ex) when (IsStorageError(ex))
+        {
+            Status.Text = $"分享码导入失败：{ex.Message}";
+        }
     }
 
     private static bool IsStorageError(Exception ex) => ex is IOException or UnauthorizedAccessException or
@@ -394,10 +612,22 @@ public partial class BuildLibraryView : System.Windows.Controls.UserControl
             bool textEditor = fromKeyboard && Keyboard.FocusedElement is System.Windows.Controls.TextBox;
             if (textEditor && _pasteTarget == null && data?.GetDataPresent(DataFormats.UnicodeText) == true) return false;
             if (data != null && PasteImage(data)) return true;
+            if (data?.GetDataPresent(DataFormats.UnicodeText) == true &&
+                data.GetData(DataFormats.UnicodeText) is string clipText &&
+                BuildShareCodec.ContainsShareCode(clipText))
+            {
+                if (BuildShareCodec.TryDecode(clipText, out var parsed, out var shareError) && parsed != null)
+                {
+                    if (!SaveEdits()) return true;
+                    ImportDecodedBuild(parsed);
+                }
+                else Status.Text = shareError;
+                return true;
+            }
             if (textEditor) return false;
             if (_pasteTarget is Guid id && ViewFor(id) is { } target && !_reading.Contains(id))
-                _ = target.ShowFailureAsync("剪贴板中没有图片，请复制截图后重试", () => _pasteTarget == id);
-            else Status.Text = "剪贴板里没有可保存的图片。";
+                _ = target.ShowFailureAsync("剪贴板中没有图片或分享码，请复制后重试", () => _pasteTarget == id);
+            else Status.Text = "剪贴板里没有可保存的图片或 WFTB1 分享码。";
         }
         catch (Exception ex) when (IsStorageError(ex)) { Status.Text = $"粘贴失败：{ex.Message}"; }
         return true;
@@ -437,7 +667,7 @@ public partial class BuildLibraryView : System.Windows.Controls.UserControl
             foreach (var sheet in build.Sheets) CreateSheet(row, sheet);
             NameBox.Text = build.Name;
             NotesBox.Text = build.Notes;
-            RivenBox.Text = build.Riven;
+            LoadRivenSelectors(build.Riven);
             EmptyView.Visibility = Visibility.Collapsed;
             Editor.Visibility = Visibility.Visible;
             NameBox.Tag = build.DisplayName;
@@ -522,15 +752,18 @@ public partial class BuildLibraryView : System.Windows.Controls.UserControl
             .Select(row => row.Slug).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var slots = BuildSlot.Complete(build.Slots).Select(slot => slot with
         {
-            MissingFromInventory = _inventory?.HasUpgradeInventory == true &&
+            MissingFromInventory = !slot.IsRivenCard && _inventory?.HasUpgradeInventory == true &&
                 FindStockItem(slot) is { GameRef.Length: > 0 } item && !owned!.Contains(item.Slug)
         }).ToArray();
         view.SlotGrid.Tag = layout?.Columns ?? 4;
         view.SlotGrid.ItemsSource = layout == null ? slots.Take(8).ToArray() :
             layout.MainSlots.Select(spot => slots[spot.Position]).ToArray();
-        view.ExtraSlots.ItemsSource = layout == null ? slots.Skip(8).Take(4).ToArray() :
-            layout.Extras.Select(spot => slots[spot.Position] with { LayoutLabel = spot.Label }).ToArray();
-        view.ExtraSlots.Visibility = layout is { Extras.Length: 0 } ? Visibility.Collapsed : Visibility.Visible;
+        var extraItems = layout == null ? slots.Skip(8).Take(4).ToList() :
+            layout.Extras.Select(spot => slots[spot.Position] with { LayoutLabel = spot.Label }).ToList();
+        if (layout != null && slots[11].Name.Length > 0 && extraItems.All(s => s.Position != 11))
+            extraItems.Add(slots[11] with { LayoutLabel = "赋能 2" });
+        view.ExtraSlots.ItemsSource = extraItems;
+        view.ExtraSlots.Visibility = extraItems.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
 
     }
 
@@ -759,6 +992,8 @@ public partial class BuildLibraryView : System.Windows.Controls.UserControl
         Status.Text = "";
         try
         {
+            if (!OcrModelDownloader.AreModelsReady)
+                _ = OcrModelDownloader.EnsureModelsAsync();
             var path = _library.ImagePath(build.Id, id);
             bool replacing = image != view.Preview.Source;
             if (replacing) staged = _library.StageImage(build.Id, id, image);
@@ -767,8 +1002,12 @@ public partial class BuildLibraryView : System.Windows.Controls.UserControl
             if (result.Layout == null || result.Slots == null || !result.Slots.Any(s => !string.IsNullOrWhiteSpace(s.Name)))
             {
                 choose = result.Layout == null || forced.HasValue;
-                error = result.Layout == null ? "识别失败，未匹配到布局，可手动选择或重新粘贴" :
-                    result.Status ?? "识别失败，未读出卡槽，请重新粘贴";
+                error = !OcrRuntimeEnvironment.IsVcRuntimeAvailable(out _)
+                    ? "缺少 VC++ 运行库，暂用系统 OCR 未识别出卡槽，请点击顶栏安装运行库"
+                    : !OcrModelDownloader.AreModelsReady
+                    ? "高精度 OCR 模型正在后台下载，暂用系统 OCR 未识别出卡槽，请稍后重试"
+                    : result.Layout == null ? "识别失败，未匹配到布局，可手动选择或重新粘贴"
+                    : result.Status ?? "识别失败，未读出卡槽，请重新粘贴";
                 return;
             }
 
@@ -833,7 +1072,7 @@ public partial class BuildLibraryView : System.Windows.Controls.UserControl
     private bool SaveEdits()
     {
         if (_active?.Content is not SavedBuild current) return true;
-        var updated = current with { Name = NameBox.Text, Notes = NotesBox.Text, Riven = RivenBox.Text };
+        var updated = current with { Name = NameBox.Text, Notes = NotesBox.Text, Riven = ComposeRivenForStorage() };
         if (updated == current) return true;
         try
         {
