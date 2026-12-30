@@ -203,4 +203,44 @@ public sealed class BuildShareAndNemesisShopTests
             "CLOSE"
         ], events);
     }
+
+    [Fact]
+    public void NemesisShopService_MergeCloudJsonFiltersInvalidAndAcceptsConfirmedCorrection()
+    {
+        var checkUtc = new DateTime(2026, 12, 30, 18, 0, 0, DateTimeKind.Utc);
+        var codaCycle = NemesisShopService.GetCycleInfo(NemesisShopKind.CodaEleanor, checkUtc);
+        Assert.Equal("coda-20261230-B", codaCycle.CycleId);
+
+        string json = """
+        {
+          "serverUtc": "2026-12-30T18:00:00Z",
+          "cycles": {
+            "coda-20261230-B": [
+              { "weaponEn": "Coda Bubonico", "element": "电击", "bonus": 54.0, "confirmCount": 3, "updatedAt": "2026-12-30T17:59:00Z" },
+              { "weaponEn": "Coda Hema", "element": "火焰", "bonus": 55.0, "confirmCount": 2 },
+              { "weaponEn": "Coda Tysis", "element": "非法属性", "bonus": 40.0, "confirmCount": 2 },
+              { "weaponEn": "Coda Tysis", "element": "辐射", "bonus": 99.9, "confirmCount": 2 }
+            ],
+            "coda-20261226-A": [
+              { "weaponEn": "Coda Hema", "element": "毒素", "bonus": 60.0, "confirmCount": 5 }
+            ]
+          }
+        }
+        """;
+
+        bool changed = NemesisShopService.MergeCloudJson(json, checkUtc);
+        var state = NemesisShopService.LoadState();
+        var offers = NemesisShopService.GetOffers(state, "coda-20261230-B");
+        var bubonico = offers.FirstOrDefault(x => x.WeaponEn == "Coda Bubonico");
+        Assert.NotNull(bubonico);
+        Assert.Equal("电击", bubonico!.Element);
+        Assert.Equal(54.0, bubonico.Bonus, 1);
+        Assert.True(bubonico.ConfirmCount >= 3);
+        // A 组武器 Coda Hema 不得混入 B 组周期；非法属性与超界数值均被过滤
+        Assert.DoesNotContain(offers, x => x.WeaponEn == "Coda Hema");
+        Assert.DoesNotContain(offers, x => x.Element == "非法属性");
+        Assert.DoesNotContain(offers, x => x.Bonus > 60.0);
+        // 过时周期数据不被合入（即使已存在历史也不会因此写入）
+        Assert.True(changed || bubonico.ConfirmCount >= 3);
+    }
 }

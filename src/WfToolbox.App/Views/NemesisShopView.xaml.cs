@@ -624,7 +624,19 @@ public partial class NemesisShopView : System.Windows.Controls.UserControl
         {
             UpdateResponsiveLayout(ActualWidth);
             RefreshBoard();
+            _ = TriggerCloudRefreshAsync();
         }
+    }
+
+    private async Task TriggerCloudRefreshAsync()
+    {
+        try
+        {
+            bool changed = await NemesisShopService.SyncFromCloudAsync(DateTime.UtcNow).ConfigureAwait(false);
+            if (changed)
+                await Dispatcher.InvokeAsync(RefreshBoard);
+        }
+        catch { }
     }
 
     private void Threshold_SelectionChanged(object sender, SelectionChangedEventArgs e)

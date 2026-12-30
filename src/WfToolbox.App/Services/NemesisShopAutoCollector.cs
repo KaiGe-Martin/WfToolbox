@@ -2,10 +2,7 @@ using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Drawing;
 using System.Drawing.Imaging;
-using System.Net.Http;
 using System.Runtime.InteropServices;
-using System.Text;
-using System.Text.Json;
 using System.Threading.Channels;
 
 namespace WfToolbox.App.Services;
@@ -34,11 +31,6 @@ public sealed class NemesisShopAutoCollector : IDisposable
     private struct NativeRect { public int Left, Top, Right, Bottom; }
 
     private sealed record QueuedFrame(Bitmap Crop, NemesisShopKind? ShopHint, string? HintWeaponEn);
-
-    private static readonly HttpClient UploadHttp = new() { Timeout = TimeSpan.FromSeconds(5) };
-
-    // 预留的云端众包上报接口地址（后续部署 Cloudflare Worker + D1 后配置即可开启全服静默共享）
-    private static readonly string? CloudSubmitEndpoint = null;
 
     private readonly EeLogWatcherService _logWatcher;
     private readonly Func<string> _getAnonymousId;
@@ -74,7 +66,22 @@ public sealed class NemesisShopAutoCollector : IDisposable
         _logWatcher.NemesisShopOpened += OnShopOpened;
         _logWatcher.NemesisShopWeaponPreviewed += OnWeaponPreviewed;
         _logWatcher.NemesisShopClosed += OnShopClosed;
+
+        // 启动延迟 4 秒静默与云端双向对齐一次（拉取最新全服数值 + 补报云端缺失的本机当期记录）
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                await Task.Delay(4000, _lifetimeCts.Token).ConfigureAwait(false);
+                bool changed = await NemesisShopService.SyncAndBackfillAsync(_getAnonymousId(), DateTime.UtcNow, _lifetimeCts.Token).ConfigureAwait(false);
+                if (changed)
+                    CloudSynced?.Invoke();
+            }
+            catch { }
+        }, _lifetimeCts.Token);
     }
+
+    public event Action? CloudSynced;
 
     private void RefreshCapturedCacheFromDisk()
     {
@@ -318,28 +325,8 @@ public sealed class NemesisShopAutoCollector : IDisposable
         return false;
     }
 
-    private async Task TryUploadQuietlyAsync(NemesisCycleInfo cycle, NemesisShopCaptureResult capture)
-    {
-        if (string.IsNullOrWhiteSpace(CloudSubmitEndpoint)) return;
-        try
-        {
-            string anonId = _getAnonymousId();
-            if (string.IsNullOrWhiteSpace(anonId)) return;
-
-            var payload = new
-            {
-                cycleId = cycle.CycleId,
-                shop = capture.Shop == NemesisShopKind.CodaEleanor ? "coda" : "tenet",
-                weaponEn = capture.WeaponEn,
-                element = capture.Element,
-                bonus = Math.Round(capture.Bonus, 1),
-                installId = anonId
-            };
-            using var content = new StringContent(JsonSerializer.Serialize(payload), Encoding.UTF8, "application/json");
-            using var resp = await UploadHttp.PostAsync(CloudSubmitEndpoint, content).ConfigureAwait(false);
-        }
-        catch { /* 静默众包上报失败绝不影响本机体验 */ }
-    }
+    private Task TryUploadQuietlyAsync(NemesisCycleInfo cycle, NemesisShopCaptureResult capture) =>
+        NemesisShopService.UploadOfferAsync(cycle, capture.WeaponEn, capture.Element, capture.Bonus, _getAnonymousId(), _lifetimeCts.Token);
 
     private static IntPtr GetForegroundWarframeWindow()
     {

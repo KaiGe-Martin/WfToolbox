@@ -148,6 +148,7 @@ public partial class App : System.Windows.Application
 
         _logWatcher.StateUpdated += () => Dispatcher.InvokeAsync(UpdateMiniBar);
         _nemesisShopCollector.OfferCaptured += _ => Dispatcher.InvokeAsync(() => _mainWindow.RefreshNemesisShopBoard());
+        _nemesisShopCollector.CloudSynced += () => Dispatcher.InvokeAsync(() => _mainWindow.RefreshNemesisShopBoard());
         _detector.StateChanged += () => Dispatcher.InvokeAsync(UpdateMiniBar);
         _worldState.Updated += () => Dispatcher.InvokeAsync(UpdateMiniBar);
         _worldState.WatchedFissureSpawned += f => Dispatcher.InvokeAsync(() =>

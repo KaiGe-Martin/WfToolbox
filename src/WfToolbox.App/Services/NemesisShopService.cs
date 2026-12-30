@@ -1,6 +1,8 @@
 using System.Drawing;
 using System.Globalization;
 using System.IO;
+using System.Net.Http;
+using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using WfToolbox.App.Models;
@@ -61,11 +63,16 @@ public sealed class NemesisShopState
 {
     public int HighBonusThreshold { get; set; } = 50;
     public string LastSeenCodaCycleId { get; set; } = "";
+    public string ReporterId { get; set; } = "";
     public Dictionary<string, List<NemesisOfferEntry>> OffersByCycleKey { get; set; } = new(StringComparer.Ordinal);
 }
 
 public static partial class NemesisShopService
 {
+    public const string CloudApiEndpoint = "https://wftoolbox-update.martin-portfolio-private-deployment.workers.dev/nemesis-shop";
+    private static readonly HttpClient CloudHttp = new() { Timeout = TimeSpan.FromSeconds(6) };
+    private static long _lastCloudSyncTick;
+
     public static readonly string[] Elements = ["火焰", "冰冻", "电击", "毒素", "磁力", "辐射", "冲击"];
 
     // 2026-12-30 实机游戏截图精确校准（00:00 UTC 换轮）：
@@ -200,6 +207,242 @@ public static partial class NemesisShopService
 
     public static IReadOnlyList<NemesisOfferEntry> GetOffers(NemesisShopState state, string cycleId) =>
         state.OffersByCycleKey.TryGetValue(cycleId, out var list) ? list : [];
+
+    public static string GetOrCreateReporterId(string? preferredId)
+    {
+        if (!string.IsNullOrWhiteSpace(preferredId))
+        {
+            string trimmed = preferredId.Trim();
+            if (trimmed.Length is >= 8 and <= 64)
+                return trimmed;
+        }
+        lock (StateFileLock)
+        {
+            var state = LoadState();
+            if (!string.IsNullOrWhiteSpace(state.ReporterId) && state.ReporterId.Length is >= 8 and <= 64)
+                return state.ReporterId;
+            state.ReporterId = Guid.NewGuid().ToString("N");
+            SaveState(state);
+            return state.ReporterId;
+        }
+    }
+
+    /// <summary>
+    /// 从云端全服众包接口拉取当期轮换商店数值并合并入本机（默认 60 秒节流，静默容错）。
+    /// 返回是否产生了新数据或更新。
+    /// </summary>
+    public static async Task<bool> SyncFromCloudAsync(DateTime utcNow, bool force = false, CancellationToken cancellationToken = default)
+    {
+        long nowTick = Environment.TickCount64;
+        long prevTick = Volatile.Read(ref _lastCloudSyncTick);
+        if (!force && prevTick != 0 && nowTick - prevTick < 60_000)
+            return false;
+
+        Volatile.Write(ref _lastCloudSyncTick, nowTick);
+        try
+        {
+            using var req = new HttpRequestMessage(HttpMethod.Get, CloudApiEndpoint);
+            req.Headers.UserAgent.ParseAdd("WfToolbox-ShopSync/1.0");
+            using var resp = await CloudHttp.SendAsync(req, cancellationToken).ConfigureAwait(false);
+            if (!resp.IsSuccessStatusCode) return false;
+            string json = await resp.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+            return MergeCloudJson(json, utcNow);
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// 解析云端返回 JSON 并按当前有效周期白名单安全合入本机缓存。
+    /// </summary>
+    public static bool MergeCloudJson(string json, DateTime utcNow)
+    {
+        if (string.IsNullOrWhiteSpace(json)) return false;
+        try
+        {
+            using var doc = JsonDocument.Parse(json);
+            if (!doc.RootElement.TryGetProperty("cycles", out var cyclesEl) || cyclesEl.ValueKind != JsonValueKind.Object)
+                return false;
+
+            var codaCycle = GetCycleInfo(NemesisShopKind.CodaEleanor, utcNow);
+            var tenetCycle = GetCycleInfo(NemesisShopKind.TenetGlast, utcNow);
+            var validCycles = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal)
+            {
+                [codaCycle.CycleId] = WeaponsFor(NemesisShopKind.CodaEleanor, codaCycle.Batch)
+                    .Select(w => w.NameEn).ToHashSet(StringComparer.OrdinalIgnoreCase),
+                [tenetCycle.CycleId] = WeaponsFor(NemesisShopKind.TenetGlast)
+                    .Select(w => w.NameEn).ToHashSet(StringComparer.OrdinalIgnoreCase)
+            };
+
+            bool anyChanged = false;
+            lock (StateFileLock)
+            {
+                var state = LoadState();
+                foreach (var cycleProp in cyclesEl.EnumerateObject())
+                {
+                    if (!validCycles.TryGetValue(cycleProp.Name, out var allowedWeapons)) continue;
+                    if (cycleProp.Value.ValueKind != JsonValueKind.Array) continue;
+
+                    if (!state.OffersByCycleKey.TryGetValue(cycleProp.Name, out var list))
+                    {
+                        list = [];
+                        state.OffersByCycleKey[cycleProp.Name] = list;
+                    }
+
+                    foreach (var item in cycleProp.Value.EnumerateArray())
+                    {
+                        string weaponEn = item.TryGetProperty("weaponEn", out var wp) ? (wp.GetString() ?? "") : "";
+                        string element = item.TryGetProperty("element", out var ep) ? (ep.GetString() ?? "") : "";
+                        if (!allowedWeapons.Contains(weaponEn) || !Elements.Contains(element, StringComparer.Ordinal))
+                            continue;
+                        if (!item.TryGetProperty("bonus", out var bp) || bp.ValueKind != JsonValueKind.Number)
+                            continue;
+                        double bonus = Math.Round(bp.GetDouble(), 1);
+                        if (bonus < 25.0 || bonus > 60.0) continue;
+
+                        int confirmCount = item.TryGetProperty("confirmCount", out var cp) && cp.ValueKind == JsonValueKind.Number
+                            ? Math.Max(1, cp.GetInt32())
+                            : 1;
+                        DateTimeOffset? updatedAt = null;
+                        if (item.TryGetProperty("updatedAt", out var up) && up.ValueKind == JsonValueKind.String &&
+                            DateTimeOffset.TryParse(up.GetString(), CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var parsedTs))
+                            updatedAt = parsedTs;
+
+                        int idx = list.FindIndex(x => x.WeaponEn.Equals(weaponEn, StringComparison.OrdinalIgnoreCase));
+                        if (idx < 0)
+                        {
+                            list.Add(new NemesisOfferEntry(weaponEn, element, bonus, confirmCount, "云端共享", updatedAt ?? DateTimeOffset.UtcNow));
+                            anyChanged = true;
+                        }
+                        else
+                        {
+                            var prev = list[idx];
+                            bool sameVal = string.Equals(prev.Element, element, StringComparison.Ordinal) &&
+                                           Math.Abs(prev.Bonus - bonus) < 0.05;
+                            if (sameVal)
+                            {
+                                if (confirmCount > prev.ConfirmCount)
+                                {
+                                    list[idx] = prev with { ConfirmCount = confirmCount, UpdatedAt = updatedAt ?? prev.UpdatedAt };
+                                    anyChanged = true;
+                                }
+                            }
+                            else if (confirmCount >= 2 || confirmCount > prev.ConfirmCount ||
+                                     (updatedAt.HasValue && (!prev.UpdatedAt.HasValue || updatedAt.Value > prev.UpdatedAt.Value)))
+                            {
+                                list[idx] = new NemesisOfferEntry(weaponEn, element, bonus, confirmCount, "云端共享", updatedAt ?? DateTimeOffset.UtcNow);
+                                anyChanged = true;
+                            }
+                        }
+                    }
+                }
+
+                if (anyChanged)
+                    SaveState(state);
+            }
+            return anyChanged;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// 静默上报单把武器采集结果至全服共享接口（白名单结构化数据，绝不含任何隐私信息）。
+    /// </summary>
+    public static async Task<bool> UploadOfferAsync(
+        NemesisCycleInfo cycle,
+        string weaponEn,
+        string element,
+        double bonus,
+        string? preferredReporterId,
+        CancellationToken cancellationToken = default)
+    {
+        if (bonus < 25.0 || bonus > 60.0 || !Elements.Contains(element, StringComparer.Ordinal))
+            return false;
+
+        try
+        {
+            string reporterId = GetOrCreateReporterId(preferredReporterId);
+            var payload = new
+            {
+                cycleId = cycle.CycleId,
+                shop = cycle.Shop == NemesisShopKind.CodaEleanor ? "coda" : "tenet",
+                weaponEn,
+                element,
+                bonus = Math.Round(bonus, 1),
+                installId = reporterId
+            };
+            using var req = new HttpRequestMessage(HttpMethod.Post, CloudApiEndpoint)
+            {
+                Content = new StringContent(JsonSerializer.Serialize(payload), Encoding.UTF8, "application/json")
+            };
+            req.Headers.UserAgent.ParseAdd("WfToolbox-ShopSync/1.0");
+            using var resp = await CloudHttp.SendAsync(req, cancellationToken).ConfigureAwait(false);
+            return resp.IsSuccessStatusCode;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// 启动静默同步：先拉取云端当期数据，若本机已采但云端尚缺则自动补报，不重复写 KV。
+    /// </summary>
+    public static async Task<bool> SyncAndBackfillAsync(string? preferredReporterId, DateTime utcNow, CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            using var req = new HttpRequestMessage(HttpMethod.Get, CloudApiEndpoint);
+            req.Headers.UserAgent.ParseAdd("WfToolbox-ShopSync/1.0");
+            using var resp = await CloudHttp.SendAsync(req, cancellationToken).ConfigureAwait(false);
+            if (!resp.IsSuccessStatusCode) return false;
+
+            string json = await resp.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+            Volatile.Write(ref _lastCloudSyncTick, Environment.TickCount64);
+
+            // 记录云端当前已有的武器，只对云端缺失的当期本机数据做一次静默补报
+            var cloudPresent = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            using (var doc = JsonDocument.Parse(json))
+            {
+                if (doc.RootElement.TryGetProperty("cycles", out var cyclesEl) && cyclesEl.ValueKind == JsonValueKind.Object)
+                {
+                    foreach (var cp in cyclesEl.EnumerateObject())
+                    {
+                        if (cp.Value.ValueKind != JsonValueKind.Array) continue;
+                        foreach (var item in cp.Value.EnumerateArray())
+                        {
+                            string w = item.TryGetProperty("weaponEn", out var wp) ? (wp.GetString() ?? "") : "";
+                            if (!string.IsNullOrEmpty(w)) cloudPresent.Add($"{cp.Name}:{w}");
+                        }
+                    }
+                }
+            }
+
+            bool merged = MergeCloudJson(json, utcNow);
+
+            var state = LoadState();
+            foreach (var shop in new[] { NemesisShopKind.CodaEleanor, NemesisShopKind.TenetGlast })
+            {
+                var cycle = GetCycleInfo(shop, utcNow);
+                foreach (var offer in GetOffers(state, cycle.CycleId))
+                {
+                    if (!cloudPresent.Contains($"{cycle.CycleId}:{offer.WeaponEn}"))
+                        await UploadOfferAsync(cycle, offer.WeaponEn, offer.Element, offer.Bonus, preferredReporterId, cancellationToken).ConfigureAwait(false);
+                }
+            }
+
+            return merged;
+        }
+        catch
+        {
+            return false;
+        }
+    }
 
     /// <summary>
     /// 静默写入单把武器当期效价（自动按当前周期归桶，相同数值不重复刷写）。
