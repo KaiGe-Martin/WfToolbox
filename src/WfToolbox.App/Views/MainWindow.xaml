@@ -1152,7 +1152,7 @@
                                     <TextBlock x:Name="SideLastSyncText" Text="尚未同步" FontSize="{DynamicResource FontSizeBadge}" Foreground="{DynamicResource AccentRed}" Margin="0,1,0,0" TextTrimming="CharacterEllipsis"/>
                                 </StackPanel>
                                 <Button Grid.Column="2" x:Name="BtnSidebarQuickSync" Style="{StaticResource PillBtn}" Padding="6,5" VerticalAlignment="Center"
-                                        ToolTip="立即启动或复用 AlecaFrame，同步后保持运行" Click="ManualSyncInventory_Click">
+                                        ToolTip="立即同步库存" Click="ManualSyncInventory_Click">
                                     <TextBlock FontFamily="{StaticResource FluentIcons}" FontSize="12" Text="&#xE895;"/>
                                 </Button>
                             </Grid>
@@ -1162,7 +1162,7 @@
                         <StackPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
                             <Button x:Name="BtnRailSyncCompact" Visibility="Collapsed" Style="{StaticResource NavItemBtn}" Margin="0,0,0,3"
                                     ToolTip="立即同步库存" Click="ManualSyncInventory_Click" HorizontalContentAlignment="Center">
-                                <TextBlock FontFamily="{StaticResource FluentIcons}" FontSize="15" Text="&#xE895;" VerticalAlignment="Center"/>
+                                <TextBlock x:Name="RailSyncCompactIcon" FontFamily="{StaticResource FluentIcons}" FontSize="15" Text="&#xE895;" VerticalAlignment="Center"/>
                             </Button>
                             <Button x:Name="BtnSponsor" Style="{StaticResource NavItemBtn}" Margin="0,0,0,3" Click="OpenSponsor_Click" ToolTip="自愿赞助支持 WfToolbox 持续开发（可隐藏）">
                                 <StackPanel Orientation="Horizontal">
@@ -2293,16 +2293,19 @@
                                     <StackPanel>
                                         <Border Style="{StaticResource CardBox}" Margin="0,0,0,10">
                                             <StackPanel>
-                                                <CheckBox x:Name="InventoryMasterSwitch" Checked="InventoryMaster_Changed" Unchecked="InventoryMaster_Changed" Content="启用个人库存实时同步" FontWeight="SemiBold" FontSize="{DynamicResource FontSizeCardTitle}" Foreground="{DynamicResource TextPrimary}"/>
-                                                <TextBlock Text="AlecaFrame 每次写入新库存后，工具箱会自动读取。点击单次同步会立即启动已安装的 AlecaFrame，已运行时直接等待。请等它启动后再进出地图。工具箱只读监听本地库存文件，同步或取消后均保持 AlecaFrame 运行。也可重读缓存或手动导入快照。"
-                                                           Foreground="{DynamicResource TextSecondary}" TextWrapping="Wrap" Margin="0,6,0,10"/>
+                                                <CheckBox x:Name="InventoryMasterSwitch" Checked="InventoryMaster_Changed" Unchecked="InventoryMaster_Changed" Content="启用个人库存同步" FontWeight="SemiBold" FontSize="{DynamicResource FontSizeCardTitle}" Foreground="{DynamicResource TextPrimary}"/>
+                                                <WrapPanel Margin="0,8,0,0">
+                                                    <TextBlock Text="库存来源" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                                                    <ComboBox x:Name="InvSourceCombo" Width="190" Height="30" AutomationProperties.Name="库存来源" SelectionChanged="InvSource_Changed"/>
+                                                </WrapPanel>
+                                                <TextBlock x:Name="InvSourceHint" Foreground="{DynamicResource TextSecondary}" TextWrapping="Wrap" Margin="0,6,0,10"/>
 
                                                 <TextBlock x:Name="InvConnectionInfo" Text="最近校准：暂无记录" Foreground="{DynamicResource AccentPrimary}" FontWeight="SemiBold" TextWrapping="Wrap"/>
                                                 <TextBlock x:Name="InvSettingsStatus" Foreground="{DynamicResource TextSecondary}" TextWrapping="Wrap" Margin="0,4,0,10"/>
 
                                                 <WrapPanel x:Name="SyncActions" VerticalAlignment="Center">
                                                     <Button x:Name="BtnSettingsSyncAction" Content="立即同步一次" Style="{StaticResource PrimaryBtn}" Margin="0,2,8,2" Click="ManualSyncInventory_Click"/>
-                                                    <Button Content="重读本机现有缓存" Style="{StaticResource ActionBtn}" Margin="0,2,8,2" Click="ReloadLocalCache_Click"/>
+                                                    <Button x:Name="BtnReloadCache" Content="重读本机现有缓存" Style="{StaticResource ActionBtn}" Margin="0,2,8,2" Click="ReloadLocalCache_Click"/>
                                                     <Button Content="导入快照 (.dat/.json)" Style="{StaticResource ActionBtn}" Margin="0,2,8,2" Click="ImportInventoryFile_Click"/>
                                                     <Button Content="打开我的库存" Style="{StaticResource ActionBtn}" Margin="0,2,8,2" Click="OpenOwnedRelics_Click"/>
                                                     <Button Content="清空本机缓存" Style="{StaticResource PillBtn}" Margin="0,2,0,2" Click="ClearInventoryCache_Click"/>

@@ -325,6 +325,8 @@ public partial class MainWindow
         ChkWhisperTradeOcr.IsChecked = _settings.WhisperTradeOcr;
 
         InventoryMasterSwitch.IsChecked = _settings.InventorySyncEnabled;
+        InvSourceCombo.ItemsSource = new[] { "warframe-api-helper", "AlecaFrame" };
+        InvSourceCombo.SelectedIndex = _settings.UseAlecaFrame ? 1 : 0;
         ChkAutoInvSync.IsChecked = _settings.AutoInventorySyncEnabled;
         AutoInvMinutesInput.Text = _settings.AutoInventorySyncMinutes.ToString();
         _suppressSettingEvents = false;
@@ -332,6 +334,8 @@ public partial class MainWindow
         QuickOrderPriceBox.TextChanged += (_, _) => _suggestedSidePrice = null;
         _inventory.Updated += () => Dispatcher.InvokeAsync(UpdateInventoryUi);
         _inventory.StatusChanged += _ => Dispatcher.InvokeAsync(UpdateInventorySyncStatusOnly);
+        _inventory.DirectSyncFailed += msg => Dispatcher.InvokeAsync(() =>
+            _toast.ShowResult("库存同步", msg, 860, 74, null, "#F59E0B", 6));
         _whisperAlert.HistoryUpdated += () => Dispatcher.InvokeAsync(UpdateWhisperHistoryUi);
         _visuals.VisualIndexReady += () => Dispatcher.InvokeAsync(() =>
         {
@@ -382,6 +386,9 @@ public partial class MainWindow
         SideLastSyncText.ToolTip = InvConnectionInfo.ToolTip = $"{InvConnectionInfo.Text}\n最近游戏日志活动：{(played == DateTime.MinValue ? "未知" : played.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss"))}";
         SideLastSyncText.SetResourceReference(TextBlock.ForegroundProperty, stale ? "AccentRed" : "AccentGreen");
         InvConnectionInfo.Foreground = stale ? System.Windows.Media.Brushes.Salmon : BrushGreen;
+        if (!IsDirectSyncRunning) return;
+        SideLastSyncText.Text = _inventory.SyncStateText;
+        SideLastSyncText.SetResourceReference(TextBlock.ForegroundProperty, "AccentCyan");
     }
 
     private DateTime _retryGlyph;
@@ -424,6 +431,15 @@ public partial class MainWindow
         UpdateInventoryUi();
     }
 
+    private void InvSource_Changed(object sender, SelectionChangedEventArgs e)
+    {
+        if (_suppressSettingEvents) return;
+        OrderManager.ResetTradeSync();
+        _inventory.SetUseAlecaFrame(InvSourceCombo.SelectedIndex == 1);
+        AppPaths.SaveSettings(_settings);
+        UpdateInventorySyncStatusOnly();
+    }
+
     private void UpdateWhisperHistoryUi()
     {
         WhisperRecentStatusText.Text = _whisperAlert.RecentHistory.Count == 0
@@ -431,12 +447,29 @@ public partial class MainWindow
             : "最近记录：" + string.Join("   |   ", _whisperAlert.RecentHistory.Take(3));
     }
 
+    private bool IsDirectSyncRunning => _inventory.IsWaitingForLanding && !_settings.UseAlecaFrame;
+
     private void UpdateInventorySyncStatusOnly()
     {
+        UpdateSidebarAccountCard();
         InvSettingsStatus.Text = _inventory.SyncStateText;
-        InvInlineSyncHint.Text = _inventory.IsWaitingForLanding ? "⏳ 等待 AlecaFrame 写入新缓存自动同步…" : "";
+        bool aleca = _settings.UseAlecaFrame;
+        InvInlineSyncHint.Text = !_inventory.IsWaitingForLanding ? ""
+            : aleca ? "⏳ 等待 AlecaFrame 写入新缓存自动同步…" : $"⏳ {_inventory.SyncStateText}…";
+        InvSourceHint.Text = aleca
+            ? "AlecaFrame 每次写入新库存后，工具箱会自动读取。点击单次同步会启动已安装的 AlecaFrame，等它启动后再进出地图。同步或取消后均保持 AlecaFrame 运行。"
+            : "登录游戏后点击单次同步，由开源组件 warframe-api-helper 获取当前账号的库存。缺少组件时会提示下载。";
+        BtnReloadCache.Visibility = aleca ? Visibility.Visible : Visibility.Collapsed;
 
-        if (_inventory.IsWaitingForLanding)
+        // 同步进行中禁用按钮，重复点击不会再次触发
+        BtnSidebarQuickSync.IsEnabled = BtnRailSyncCompact.IsEnabled = BtnSettingsSyncAction.IsEnabled = !IsDirectSyncRunning;
+        RailSyncCompactIcon.Text = IsDirectSyncRunning ? "\uE916" : "\uE895";
+        if (IsDirectSyncRunning)
+        {
+            BtnSidebarQuickSync.Content = "⏳";
+            BtnSettingsSyncAction.Content = "⏳ 正在同步";
+        }
+        else if (_inventory.IsWaitingForLanding)
         {
             BtnSidebarQuickSync.Content = "⏹";
             BtnSettingsSyncAction.Content = "⏹ 取消等待本次同步";
@@ -451,7 +484,6 @@ public partial class MainWindow
     public void UpdateInventoryUi()
     {
         Page9.RefreshStock();
-        UpdateSidebarAccountCard();
         UpdateInventorySyncStatusOnly();
 
         InvHeaderPlatText.Text = _inventory.Platinum.ToString("N0");
@@ -1557,10 +1589,26 @@ public partial class MainWindow
 
     private bool CheckAlecaInstallation()
     {
-        if (AlecaClient.IsInstalled()) return true;
+        if (!_settings.UseAlecaFrame || AlecaClient.IsInstalled()) return true;
         new AlecaNoticeWindow { Owner = this }.ShowDialog();
         if (IsVisible && WindowState != WindowState.Minimized) Activate();
         return false;
+    }
+
+    private bool ConfirmHelperDownload() =>
+        _settings.UseAlecaFrame || WarframeApiHelper.IsInstalled() ||
+        AppDialog.Show(this,
+            $"同步库存需要组件 warframe-api-helper {WarframeApiHelper.Version}（约 0.9 MB）。\n它会读取游戏内存中的登录凭证，可能违反 Warframe 服务条款并导致账号受限，风险由您自行承担。\n\n现在下载并继续同步吗？",
+            "缺少组件", MessageBoxButton.YesNo, MessageBoxImage.Warning) == MessageBoxResult.Yes;
+
+    private bool ChooseInventorySource()
+    {
+        var dialog = new InventorySourceWindow(_settings.UseAlecaFrame) { Owner = this };
+        if (dialog.ShowDialog() != true) return false;
+        _settings.InventorySourceChosen = true;
+        InvSourceCombo.SelectedIndex = dialog.UseAlecaFrame ? 1 : 0;
+        AppPaths.SaveSettings(_settings);
+        return true;
     }
 
     private void ManualSyncInventory_Click(object sender, RoutedEventArgs e)
@@ -1573,6 +1621,8 @@ public partial class MainWindow
             return;
         }
 
+        // 首次选择时已说明会下载组件，不再重复确认
+        if (!(_settings.InventorySourceChosen ? ConfirmHelperDownload() : ChooseInventorySource())) return;
         if (!CheckAlecaInstallation()) return;
         _inventory.RequestManualSync();
         UpdateInventorySyncStatusOnly();
@@ -1590,7 +1640,7 @@ public partial class MainWindow
     {
         var dlg = new Microsoft.Win32.OpenFileDialog
         {
-            Title = "选择 AlecaFrame lastData.dat 或标准 inventory.json 快照文件",
+            Title = "选择 inventory.json 或 lastData.dat 快照文件",
             Filter = "库存快照 (*.dat;*.json)|*.dat;*.json|所有文件 (*.*)|*.*"
         };
         if (dlg.ShowDialog(this) != true) return;

@@ -12,7 +12,15 @@
 
 ---
 
-## 2. Digital Extremes Public Export & 社区公开数据源
+## 2. warframe-api-helper (The Unlicense)
+
+- **项目地址**：https://github.com/hex-call/warframe-api-helper（原 Sainan/warframe-api-helper）
+- **用途说明**：库存同步的默认组件。本仓库与发布包不分发其二进制文件，由客户端经用户确认后从官方 Release 下载并校验。
+- **许可证**：The Unlicense
+
+---
+
+## 3. Digital Extremes Public Export & 社区公开数据源
 
 - **Digital Extremes 官方接口**：世界状态接口、个人公开档案接口、官方公开掉落表与 [Warframe Public Export](https://origin.warframe.com/PublicExport/index_en.txt.lzma)（`content.warframe.com/PublicExport`）。
   - 装备、部件、遗物与赋能贴图由客户端运行时从官方 Public Export 按需拉取缓存；白金、杜卡德货币图标与 8 个极性符号均来自官方 `PublicExport` / `ExportTextIcons`。
@@ -26,7 +34,7 @@
 
 ---
 
-## 3. 离线文字识别引擎 (RapidOCR & ONNX Runtime)
+## 4. 离线文字识别引擎 (RapidOCR & ONNX Runtime)
 
 - **PP-OCRv6 Small 模型**：由百度 PaddleOCR 研发并由 [RapidOCR](https://github.com/RapidAI/RapidOCR) 转换发布为 ONNX 格式，采用 **Apache License 2.0**（完整声明见 `src/WfToolbox.App/Assets/RivenOcr/MODEL_LICENSES.md`）。本仓库不直接分发模型二进制文件，由客户端首次启动时从官方 ModelScope / HuggingFace 镜像自动拉取缓存。
 - **Microsoft ONNX Runtime**：采用 **MIT License**（https://github.com/microsoft/onnxruntime）。
