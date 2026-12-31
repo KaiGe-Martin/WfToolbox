@@ -4,7 +4,7 @@
         Title="选择库存来源" Width="480" SizeToContent="Height" WindowStartupLocation="CenterOwner"
         WindowStyle="None" ResizeMode="NoResize" AllowsTransparency="True" Background="Transparent"
         Foreground="{StaticResource TextPrimary}" ShowInTaskbar="False">
-    <Border Background="{StaticResource BgCard}" CornerRadius="12" BorderBrush="{StaticResource FluentCardStroke}" BorderThickness="1" Padding="22">
+    <Border Style="{StaticResource DialogFrame}" Padding="22">
         <StackPanel>
             <TextBlock Text="选择库存来源" FontSize="18" FontWeight="SemiBold" Foreground="{StaticResource AccentCyan}" Margin="0,0,0,14"/>
             <RadioButton x:Name="HelperOption" GroupName="Source" Foreground="{StaticResource TextPrimary}">

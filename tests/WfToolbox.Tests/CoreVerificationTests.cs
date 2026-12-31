@@ -8,6 +8,19 @@ namespace WfToolbox.Tests;
 
 public class CoreVerificationTests
 {
+    [Theory]
+    [InlineData("咀嚼金杖", "+ 220 · 5 ％ 暴击几冫 〈 （ 重击", 220.5)]
+    [InlineData("恶狼战锤", "+21.3% 暴击几率（重击", 21.3)]
+    public void WrappedHeavyAttackCritPreservesSeparateStats(string weapon, string crit, double value)
+    {
+        var analyzer = new RivenAnalyzerService();
+        var report = analyzer.AnalyzeRivenLines([weapon, crit, "时 x2)", "+13.5% 触发时间", "+0.2 攻击范围", "-9.2% 暴击伤害"]);
+        Assert.NotNull(report);
+        Assert.Equal(4, report.Stats.Count);
+        Assert.Equal(value, report.Stats.Single(x => x.AttrSlug == "critical_chance").RawValue);
+        Assert.True(report.Stats.Single(x => x.AttrSlug == "critical_damage").IsCurse);
+    }
+
     [Fact]
     public void RelicRewards_PrepareDuringFissureAndCloseAfterSelection()
     {
@@ -216,7 +229,6 @@ public class CoreVerificationTests
     public void MixedContextAndCustomHud_DoNotConfirmWarframeWithoutLocalActor()
     {
         var settings = AppSettings.CreateDefault();
-        settings.AutoSwitchByWarframe = false;
         var catalog = new WarframeCatalog();
         using var watcher = new EeLogWatcherService("nonexistent.log");
         var detector = new WarframeDetector(settings, catalog, watcher, new LocalOcrService());
@@ -246,7 +258,6 @@ public class CoreVerificationTests
     public void OwnedWarframeFamilyIgnoresPrimeResourcesAndConflictingHud()
     {
         var settings = AppSettings.CreateDefault();
-        settings.AutoSwitchByWarframe = false;
         using var watcher = new EeLogWatcherService("nonexistent.log");
         var detector = new WarframeDetector(settings, new WarframeCatalog(), watcher, new LocalOcrService());
         watcher.ProcessLine("Sys [Info]: Logged in Local");
@@ -264,10 +275,9 @@ public class CoreVerificationTests
     }
 
     [Fact]
-    public void WarframeFamilyNormalizesVersionsForDisplayAndExistingMacroBindings()
+    public void WarframeFamilyNormalizesVersionsForDisplay()
     {
         var settings = AppSettings.CreateDefault();
-        settings.AutoSwitchByWarframe = false;
         var catalog = new WarframeCatalog();
         using var watcher = new EeLogWatcherService("nonexistent.log", catalog);
         var detector = new WarframeDetector(settings, catalog, watcher, new LocalOcrService());
@@ -353,6 +363,29 @@ public class CoreVerificationTests
     }
 
     [Fact]
+    public void FissureOptionsUseParsedNamesAndKeepLegacySelectionsRemovable()
+    {
+        var settings = AppSettings.CreateDefault();
+        var watch = settings.FissureWatch;
+        watch.WatchedMissionTypes = ["虚空级联"];
+        watch.ExtraCustomTypes = "间谍、旧类型、虚空覆涌";
+        using var world = new WorldStateService(settings);
+        world.Fissures.Add(new FissureItem { MissionTypeZh = "新轮换类型" });
+        var choices = world.FissureMissionOptions(watch).ToArray();
+        Assert.Single(choices, type => type == "虚空覆涌");
+        Assert.DoesNotContain("虚空级联", choices);
+        Assert.Contains("新轮换类型", choices);
+        Assert.Contains("旧类型", choices);
+        Assert.Contains("护送", choices);
+        Assert.Contains("前哨战", choices);
+        Assert.Contains("爆发", choices);
+        Assert.True(WorldStateService.WatchesFissureMission(watch, "间谍"));
+        WorldStateService.ToggleFissureMission(watch, "旧类型");
+        Assert.DoesNotContain("旧类型", world.FissureMissionOptions(watch));
+        Assert.True(WorldStateService.WatchesFissureMission(watch, "虚空覆涌"));
+    }
+
+    [Fact]
     public void FissureNotificationsRequireAllSelectionsAndOnlyReportNewMatchingMissions()
     {
         var settings = AppSettings.CreateDefault();
@@ -389,6 +422,16 @@ public class CoreVerificationTests
         Assert.All(world.Fissures, item => Assert.False(item.IsWatchedHighlight));
         Update(Fissure("disabled-again"));
         Assert.Equal(2, notices.Count);
+
+        watch.WatchedMissionTypes.Add("虚空级联");
+        WorldStateService.ToggleFissureMission(watch, "虚空覆涌");
+        Assert.False(WorldStateService.WatchesFissureMission(watch, "虚空级联"));
+        Assert.Equal("防御", watch.ExtraCustomTypes);
+        WorldStateService.ToggleFissureMission(watch, "防御");
+        Assert.False(WorldStateService.WatchesFissureMission(watch, "防御"));
+        WorldStateService.ToggleFissureMission(watch, "防御");
+        Assert.True(WorldStateService.WatchesFissureMission(watch, "防御"));
+        Assert.False(WorldStateService.WatchesFissureMission(watch, "移动防御"));
     }
 
     [Fact]
@@ -684,7 +727,7 @@ public class CoreVerificationTests
             mockListings.Add(new RivenAuctionListing
             {
                 BuyoutPrice = 150 + i * 25,
-                ParsedAttrs = [("multishot", "+100% 多重射击", true), ("toxin_damage", "+90% 毒素伤害", true)]
+                ParsedAttrs = [new("multishot", "+100% 多重射击", true, "+100"), new("toxin_damage", "+90% 毒素伤害", true, "+90")]
             });
         }
         // 混入 2 单刻意挂天价 88888p 的玩具垃圾词条
@@ -693,7 +736,7 @@ public class CoreVerificationTests
             mockListings.Add(new RivenAuctionListing
             {
                 BuyoutPrice = 88888,
-                ParsedAttrs = [("ammo_maximum", "+90% 弹药最大值", true), ("magazine_capacity", "+50% 弹匣容量", true)]
+                ParsedAttrs = [new("ammo_maximum", "+90% 弹药最大值", true, "+90"), new("magazine_capacity", "+50% 弹匣容量", true, "+50")]
             });
         }
         var hot = RivenAnalyzerService.ExtractAntiOutlierMarketHotStats(mockListings);

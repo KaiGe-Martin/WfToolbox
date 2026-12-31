@@ -2,8 +2,8 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Interop;
-using System.Windows.Media;
 using WfToolbox.App.Models;
+using WfToolbox.App.Services;
 using Size = System.Windows.Size;
 
 namespace WfToolbox.App.Views;
@@ -15,14 +15,13 @@ public partial class MainWindow
 
     private void InitializeMainWindowScale()
     {
-        // 虚拟卡片中新建的 Image 也会冒泡 DpiChanged，不能因此释放滚动视口缓存。
         DpiChanged += (_, e) =>
         {
             if (ReferenceEquals(e.OriginalSource, this)) SmoothScrollBehavior.ResetViewportScale();
         };
         _unscaledMainMinimum = new Size(MinWidth, MinHeight);
         MainWindowScaleSlider.Value = NormalizeMainWindowScale(_settings.MainWindowScalePercent);
-        ApplyMainWindowScale((int)MainWindowScaleSlider.Value);
+        ApplyMainWindowScale((int)MainWindowScaleSlider.Value, adjustWindowBounds: false);
         RestoreSavedMainWindowBounds();
 
         SizeChanged += (_, _) => CaptureMainWindowBounds(save: false);
@@ -44,11 +43,12 @@ public partial class MainWindow
                 double h = Math.Clamp(savedH, MinHeight, workArea.Height);
                 Width = w;
                 Height = h;
-                // 恢复用户自定义窗口尺寸后释放固定内容宽高，让主工作区自然铺满新尺寸
-                MainContentGrid.Width = double.NaN;
-                MainContentGrid.Height = double.NaN;
-                MainContentViewport.HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled;
-                MainContentViewport.VerticalScrollBarVisibility = ScrollBarVisibility.Disabled;
+            }
+            else
+            {
+                double scale = UiScaleManager.CurrentPercent / 100.0;
+                Width = Math.Min(workArea.Width, Math.Round(1360 * scale));
+                Height = Math.Min(workArea.Height, Math.Round(830 * scale));
             }
             if (_settings.MainWindowMaximized)
             {
@@ -90,7 +90,7 @@ public partial class MainWindow
     }
 
     private static int NormalizeMainWindowScale(double value) =>
-        (int)Math.Round(Math.Clamp(value, 100, 150) / 5) * 5;
+        UiScaleManager.NormalizePercent(value);
 
     private void MainWindowScale_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
     {
@@ -104,7 +104,7 @@ public partial class MainWindow
     {
         if (_settings == null || _suppressSettingEvents) return;
         int percent = NormalizeMainWindowScale(MainWindowScaleSlider.Value);
-        ApplyMainWindowScale(percent);
+        ApplyMainWindowScale(percent, adjustWindowBounds: true);
         if (WindowState == WindowState.Normal && double.IsFinite(Width) && double.IsFinite(Height))
         {
             _settings.MainWindowWidth = Math.Round(Width);
@@ -115,44 +115,35 @@ public partial class MainWindow
         AppPaths.SaveSettings(_settings);
     }
 
-    private void ApplyMainWindowScale(int percent)
+    /// <summary>
+    /// 使用原生整数字号与布局尺寸缩放（无 ScaleTransform），既保留用户自由缩放，又保证所有文字 100% 锐利。
+    /// </summary>
+    private void ApplyMainWindowScale(int percent, bool adjustWindowBounds = true)
     {
-        double previous = MainContentScale.ScaleX;
-        double scale = percent / 100.0;
-        if (scale == previous) return;
+        int previousPercent = UiScaleManager.CurrentPercent;
+        var metrics = UiScaleManager.ApplyScale(percent);
         SmoothScrollBehavior.ResetViewportScale();
 
-        // Keep the workspace measured in the same units as before zooming.
-        bool arranged = MainContentViewport.ActualWidth > 0 && MainContentViewport.ActualHeight > 0;
-        double titleHeight = MainTitleBar.Height;
-        double contentWidth = arranged ? MainContentGrid.ActualWidth : Width / previous;
-        double contentHeight = arranged ? MainContentGrid.ActualHeight : Height / previous - titleHeight;
-        double frameWidth = arranged ? Math.Max(0, ActualWidth - MainContentViewport.ActualWidth) : 0;
-        double frameHeight = arranged ? Math.Max(0, ActualHeight - MainContentViewport.ActualHeight - titleHeight * previous) : 0;
-        var workArea = MainWindowWorkArea();
-        double width = Math.Min(workArea.Width, contentWidth * scale + frameWidth);
-        double height = Math.Min(workArea.Height, (contentHeight + titleHeight) * scale + frameHeight);
-        bool normal = WindowState == WindowState.Normal;
-        double viewportWidth = normal ? width - frameWidth : MainContentViewport.ActualWidth;
-        double viewportHeight = normal ? height - frameHeight - titleHeight * scale
-            : MainContentViewport.ActualHeight + titleHeight * (previous - scale);
-        bool pinContent = !normal || contentWidth * scale - viewportWidth > .5 || contentHeight * scale - viewportHeight > .5;
-        var scrollbar = pinContent ? ScrollBarVisibility.Auto : ScrollBarVisibility.Disabled;
-        MainContentViewport.HorizontalScrollBarVisibility = scrollbar;
-        MainContentViewport.VerticalScrollBarVisibility = scrollbar;
-        MainContentGrid.Width = pinContent ? contentWidth : double.NaN;
-        MainContentGrid.Height = pinContent ? contentHeight : double.NaN;
-        MainTitleScale.ScaleX = MainTitleScale.ScaleY = scale;
-        MainContentScale.ScaleX = MainContentScale.ScaleY = scale;
-        MainWindowChrome.CaptionHeight = titleHeight * scale;
+        MainWindowChrome.CaptionHeight = metrics.TitleBarHeight;
+        NavRailCol.Width = new GridLength(_navExpanded ? metrics.NavExpandedWidth : metrics.NavCollapsedWidth);
+        if (RightDrawerBorder.Visibility == Visibility.Visible)
+            RightDrawerCol.Width = new GridLength(metrics.RightDrawerWidth);
 
-        MinWidth = Math.Min(_unscaledMainMinimum.Width * scale, workArea.Width);
-        MinHeight = Math.Min(_unscaledMainMinimum.Height * scale, workArea.Height);
-        if (!normal) return;
-        Width = width;
-        Height = height;
-        if (double.IsFinite(Left)) Left = Math.Clamp(Left, workArea.Left, Math.Max(workArea.Left, workArea.Right - width));
-        if (double.IsFinite(Top)) Top = Math.Clamp(Top, workArea.Top, Math.Max(workArea.Top, workArea.Bottom - height));
+        var workArea = MainWindowWorkArea();
+        double scale = metrics.Percent / 100.0;
+        MinWidth = Math.Min(Math.Round(_unscaledMainMinimum.Width * scale), workArea.Width);
+        MinHeight = Math.Min(Math.Round(_unscaledMainMinimum.Height * scale), workArea.Height);
+
+        if (!adjustWindowBounds || WindowState != WindowState.Normal || previousPercent == metrics.Percent)
+            return;
+
+        double ratio = metrics.Percent / (double)Math.Max(UiScaleManager.MinPercent, previousPercent);
+        double nextW = Math.Clamp(Math.Round(Width * ratio), MinWidth, workArea.Width);
+        double nextH = Math.Clamp(Math.Round(Height * ratio), MinHeight, workArea.Height);
+        Width = nextW;
+        Height = nextH;
+        if (double.IsFinite(Left)) Left = Math.Clamp(Left, workArea.Left, Math.Max(workArea.Left, workArea.Right - nextW));
+        if (double.IsFinite(Top)) Top = Math.Clamp(Top, workArea.Top, Math.Max(workArea.Top, workArea.Bottom - nextH));
     }
 
     private Rect MainWindowWorkArea()

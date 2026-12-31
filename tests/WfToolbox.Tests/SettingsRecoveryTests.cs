@@ -9,13 +9,29 @@ public class SettingsRecoveryTests : IDisposable
     private readonly DirectoryInfo _dir = Directory.CreateTempSubdirectory();
     private string FileName => Path.Combine(_dir.FullName, "settings.json");
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void OldOrionFavoriteSurvivesCatalogMerge(bool both)
+    {
+        const string sirius = "/Lotus/Powersuits/SiriusOrion/SiriusSuit";
+        var settings = AppSettings.CreateDefault();
+        settings.MasteryFavorites = ["first", "/Lotus/Powersuits/SiriusOrion/OrionSuit"];
+        if (both) settings.MasteryFavorites.Add(sirius);
+        settings.ManualCraftCheckedKeys.Add("checked");
+        AppPaths.SaveSettings(settings, FileName);
+        var result = AppPaths.LoadSettings(FileName, out var notice);
+        Assert.Null(notice);
+        Assert.Equal(new[] { "first", sirius }, result.MasteryFavorites);
+        Assert.Contains("checked", result.ManualCraftCheckedKeys);
+    }
+
     public void Dispose() => _dir.Delete(true);
 
     [Fact]
-    public void EmptyProfilesAndExistingPreferencesSurviveBackupRecovery()
+    public void ExistingPreferencesSurviveBackupRecovery()
     {
         var settings = AppSettings.CreateDefault();
-        settings.MacroProfiles.Clear();
         settings.DropSearchHotkey = "Ctrl+Alt+J";
         settings.BountyWatch.Regions = ["TauFornaxSyndicate"];
         settings.WeeklyExchanges = ["2026-12-07/catulast/aya", "2026-12-07/bird3/shard"];
@@ -25,7 +41,7 @@ public class SettingsRecoveryTests : IDisposable
         var result = AppPaths.LoadSettings(FileName, out var notice);
         Assert.Contains("恢复", notice);
         Assert.Equal("{", File.ReadAllText(Assert.Single(Directory.GetFiles(_dir.FullName, "*.corrupt-*"))));
-        Assert.Empty(result.MacroProfiles);
+        Assert.DoesNotContain("MacroProfiles", File.ReadAllText(FileName));
         Assert.Contains("TauFornaxSyndicate", result.BountyWatch.Regions);
         Assert.Contains("2026-12-07/bird3/shard", result.WeeklyExchanges);
         Assert.Contains("2026-12-07/catulast/aya-10", result.WeeklyExchanges);

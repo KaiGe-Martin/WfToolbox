@@ -38,7 +38,7 @@ public partial class MainWindow
     private static readonly string[] GuideEraOrder = { "Lith", "Meso", "Neo", "Axi" };
     private string _guideEra = "全部";
     private bool _showResurgence;
-    private bool IsGuideEquipment => _guideEra is "战甲" or "武器";
+    private bool IsGuideEquipment => _guideEra is "战甲" or "武器" or "其他";
     private Dictionary<string, int?> _guidePool = new(StringComparer.OrdinalIgnoreCase);
 
     private static GuideIndex LoadGuideIndex()
@@ -68,7 +68,7 @@ public partial class MainWindow
         _guidePageDirty = false;
         if (RelicEraFilters.Children.Count == 0)
         {
-            foreach (var era in new[] { "全部", "前纪", "中纪", "后纪", "古纪", "战甲", "武器" })
+            foreach (var era in new[] { "全部", "前纪", "中纪", "后纪", "古纪", "战甲", "武器", "其他" })
             {
                 var button = new Button { Content = era, Margin = new Thickness(0, 0, 5, 0) };
                 button.Click += (_, _) =>
@@ -112,7 +112,7 @@ public partial class MainWindow
             var rewards = pool.SelectMany(r => r.Rewards).Select(w => w.PartEn).ToHashSet(StringComparer.OrdinalIgnoreCase);
             var fromRelic = matchingRelics.SelectMany(r => r.Rewards)
                 .Select(w => _market.ResolvePartItem(w.PartEn)?.NameEn ?? w.PartEn).ToHashSet(StringComparer.OrdinalIgnoreCase);
-            var sets = _inventory.GetGuideSets(_guideEra == "战甲", _showResurgence, rewards)
+            var sets = _inventory.GetGuideSets(_guideEra, _showResurgence, rewards)
                 .Where(s => Match(s.EquipmentZh) || Match(s.EquipmentEn) || s.PartSlots.Any(p => !p.IsResource &&
                     (Match(p.PartNameZh) || Match(p.PartNameEn) || fromRelic.Contains(p.PartNameEn))))
                 .OrderByDescending(s => s.TradableSetCount).ThenBy(s => s.MissingForTradableSet).ThenBy(s => s.EquipmentZh).ToList();
@@ -148,7 +148,7 @@ public partial class MainWindow
             var grade = w.Rarity[..1];
             var count = _guideIndex.RewardCounts.GetValueOrDefault($"{relic.FullNameEn}|{grade}|{w.PartEn}", 1);
             var name = count > 1 ? $"{w.PartZh} ×{count}" : w.PartZh;
-            var color = grade == "金" ? "#E4BB71" : grade == "银" ? "#BAD4E4" : "#C99980";
+            var color = grade == "金" ? "#FFD150" : grade == "银" ? "#CCE5FF" : "#FFAA76";
             return new GuideReward(name, grade, color, w.Ducats > 0 ? $"{name} · {w.Ducats} 杜卡德" : name);
         }).ToList();
         var sources = RelicNodeRow.ForRelic(relic, _dropCodex, _showResurgence, aya);

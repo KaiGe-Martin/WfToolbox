@@ -22,6 +22,7 @@ public class MarketWeekTests
     {
         var days = MarketTradeWeek.Parse(Example, new DateTime(2026, 12, 4), new MarketSellOrder { Rank = 0, Subtype = "regular" });
         Assert.Equal(2, days.Count);
+        Assert.Equal(3, MarketTradeWeek.Parse(Example, new DateTime(2026, 12, 4), new MarketSellOrder { Rank = 0 }, 30).Count);
         Assert.Equal(7, MarketTradeWeek.Average(days));
     }
 

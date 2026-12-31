@@ -4,6 +4,8 @@
         Title="核桃助手选奖浮窗"
         WindowStyle="None" AllowsTransparency="True" Background="Transparent"
         Topmost="True" ShowInTaskbar="False" SizeToContent="WidthAndHeight"
+        FontFamily="{StaticResource AppFontFamily}" UseLayoutRounding="True" SnapsToDevicePixels="True"
+        TextOptions.TextFormattingMode="Display" TextOptions.TextRenderingMode="Grayscale" TextOptions.TextHintingMode="Fixed"
         ResizeMode="NoResize" ShowActivated="False">
     <Border Background="Transparent">
         <ItemsControl x:Name="CardsItemsControl" ItemTemplate="{StaticResource RewardQuoteCard}">

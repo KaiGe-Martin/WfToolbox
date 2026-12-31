@@ -45,6 +45,7 @@ public class RivenOverlayPanelVm
     public string WeaponTitleZh { get; init; } = "";
     public string SlotSideLabel { get; init; } = "";
     public bool IsPreview { get; init; }
+    public Func<bool>? OpenListing { get; internal set; }
     public string DispositionAndRankText { get; init; } = "";
     public string OverallGrade { get; init; } = "A";
     public Brush OverallGradeBg { get; init; } = null!;
@@ -84,6 +85,10 @@ public partial class RivenOverlayWindow : Window
     private PanelSlot _slot;
     private event Action? CloseRequested;
     private readonly DispatcherTimer _autoHideTimer;
+    private readonly DispatcherTimer _focusTimer = new() { Interval = TimeSpan.FromMilliseconds(150) };
+    private RivenOverlayWindow? _primary;
+    internal bool ListingActive { get; private set; }
+
     public event Action? RescanRequested;
     public event Action<string>? WhisperCopied;
 
@@ -92,7 +97,11 @@ public partial class RivenOverlayWindow : Window
         _settings = settings ?? AppSettings.CreateDefault();
         InitializeComponent();
         SizeChanged += (_, _) => PlacePanel();
-        Closed += (_, _) => { _other?.Close(); };
+        Closed += (_, _) => { _focusTimer.Stop(); _other?.Close(); };
+        _focusTimer.Tick += (_, _) =>
+        {
+            if (!Services.WhisperAlertService.IsWarframeOrToolboxInForeground()) HideOverlay();
+        };
         _autoHideTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(45) };
         _autoHideTimer.Tick += (_, _) => HideOverlay();
     }
@@ -106,10 +115,11 @@ public partial class RivenOverlayWindow : Window
         SetWindowLong(hwnd, GWL_EXSTYLE, style | WS_EX_NOACTIVATE);
     }
 
-    public void ShowSinglePanel(RivenOverlayPanelVm panel, Rectangle gameRect, int autoHideSeconds = 40, bool preview = false)
+    public void ShowSinglePanel(RivenOverlayPanelVm panel, Rectangle gameRect, int autoHideSeconds = 40, bool preview = false, bool trackForeground = false)
     {
         _other?.HideOverlay();
         ShowPanel(panel, gameRect, PanelSlot.Single, preview);
+        if (trackForeground && !ListingActive) _focusTimer.Start();
         ResetAutoHide(autoHideSeconds);
     }
 
@@ -125,7 +135,7 @@ public partial class RivenOverlayWindow : Window
     private RivenOverlayWindow GetOtherPanel()
     {
         if (_other != null) return _other;
-        _other = new RivenOverlayWindow(_settings);
+        _other = new RivenOverlayWindow(_settings) { _primary = this };
         _other.CloseRequested += HideOverlay;
         _other.RescanRequested += () => RescanRequested?.Invoke();
         _other.WhisperCopied += cmd => WhisperCopied?.Invoke(cmd);
@@ -150,6 +160,8 @@ public partial class RivenOverlayWindow : Window
 
     private void ShowPanel(RivenOverlayPanelVm panel, Rectangle rect, PanelSlot slot, bool preview)
     {
+        if ((_primary ?? this).ListingActive) return;
+        _focusTimer.Stop();
         _gameRect = rect;
         _slot = slot;
         PanelHost.Tag = Visibility.Visible;
@@ -232,6 +244,7 @@ public partial class RivenOverlayWindow : Window
 
     private void ResetAutoHide(int seconds)
     {
+        if (ListingActive) return;
         _autoHideTimer.Stop();
         if (seconds > 0)
         {
@@ -240,8 +253,46 @@ public partial class RivenOverlayWindow : Window
         }
     }
 
+    internal void ShowSelection(RivenOverlayPanelVm panel, Rectangle rect, bool trackForeground)
+    {
+        if (trackForeground &&
+            !Services.WhisperAlertService.IsWarframeOrToolboxInForeground()) return;
+        ShowSinglePanel(panel, rect, autoHideSeconds: 35, trackForeground: trackForeground);
+
+    }
+
+    internal void UpdateSelection(RivenOverlayPanelVm original, RivenOverlayPanelVm quoted)
+    {
+        if (!ListingActive && IsVisible && PanelHost.Content == original) PanelHost.Content = quoted;
+    }
+
+    private void ListRiven_Click(object sender, RoutedEventArgs e)
+    {
+        if (PanelHost.Content is not RivenOverlayPanelVm { OpenListing: { } open }) return;
+        var root = _primary ?? this;
+        if (root.ListingActive) return;
+        bool timed = root._autoHideTimer.IsEnabled, watched = root._focusTimer.IsEnabled;
+        root.ListingActive = true;
+        root._autoHideTimer.Stop();
+        root._focusTimer.Stop();
+        bool posted = false;
+        try { posted = open(); }
+        finally
+        {
+            root.ListingActive = false;
+            if (posted) root.HideOverlay();
+            else if (root.IsVisible)
+            {
+                if (timed) root._autoHideTimer.Start();
+                if (watched) root._focusTimer.Start();
+            }
+        }
+    }
+
     public void HideOverlay()
     {
+        if ((_primary ?? this).ListingActive) return;
+        _focusTimer.Stop();
         _autoHideTimer.Stop();
         _other?.HideOverlay();
         Hide();

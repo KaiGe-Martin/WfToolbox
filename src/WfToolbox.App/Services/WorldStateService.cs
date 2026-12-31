@@ -54,7 +54,12 @@ public class FissureItem : INotifyPropertyChanged
     public bool IsWatchedHighlight { get; set; }
 
     public event PropertyChangedEventHandler? PropertyChanged;
-    public void RefreshCountdown() => PropertyChanged?.Invoke(this, new(nameof(TimeLeftText)));
+    public bool IsEndingSoon => (ExpiryUtc - DateTime.UtcNow).TotalMinutes is > 0 and < 5;
+    public void RefreshCountdown()
+    {
+        PropertyChanged?.Invoke(this, new(nameof(TimeLeftText)));
+        PropertyChanged?.Invoke(this, new(nameof(IsEndingSoon)));
+    }
     public string Location => string.IsNullOrEmpty(PlanetZh) ? NodeZh : $"{PlanetZh} · {NodeZh}";
 
     public string ModeTag => IsSteelPath ? "钢铁" : (IsStorm ? "风暴" : "普通");
@@ -93,14 +98,14 @@ public class BountyJobItem
     public string TitleZh { get; set; } = "";
     public string SubDetailZh { get; set; } = "";
     public string LevelText { get; set; } = "";
-    public bool IsExterminateHighlight { get; set; }
+    public bool IsWatchedHighlight { get; set; }
     public DateTime ExpiryUtc { get; set; }
 
     public string DisplayLine
     {
         get
         {
-            var mark = IsExterminateHighlight ? "🟡 [速刷歼灭] " : "";
+            var mark = IsWatchedHighlight ? "★ [关注命中] " : "";
             var sub = string.IsNullOrEmpty(SubDetailZh) ? "" : $" · {SubDetailZh}";
             var lv = string.IsNullOrEmpty(LevelText) ? "" : $" ({LevelText})";
             return $"{mark}[{RegionZh}] {TitleZh}{sub}{lv}";
@@ -256,6 +261,8 @@ public partial class WorldStateService : IDisposable
 
     public void ReapplyFilterLocally()
     {
+        foreach (var job in Bounties)
+            job.IsWatchedHighlight = MatchesBountyWatch(job, _settings.BountyWatch);
         foreach (var f in Fissures)
             f.IsWatchedHighlight = MatchesWatchFilter(f, _settings.FissureWatch);
 
@@ -436,15 +443,44 @@ public partial class WorldStateService : IDisposable
             StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries) ?? [];
 
     internal static bool HasFissureWatchSelection(FissureWatchFilter filter) =>
-        filter.WatchedModes.Count > 0 && filter.WatchedTiers.Count > 0 &&
-        (filter.WatchedMissionTypes.Count > 0 || ExtraFissureMissions(filter).Length > 0);
+        filter.WatchedModes.Count > 0 && filter.WatchedTiers.Count > 0;
 
     private static string FissureMissionKey(string name) => name == "虚空级联" ? "虚空覆涌" : name;
 
+    private static readonly string[] FissureMissions =
+    [
+        "歼灭", "捕获", "破坏", "防御", "生存", "中断", "移动防御", "拦截", "虚空覆涌",
+        "挖掘", "救援", "间谍", "强袭", "虚空洪流", "元素转换", "护送", "前哨战", "爆发"
+    ];
+
+    // 保留旧配置中的额外选项，轮换出现新类型时直接采用解析后的任务名称。
+    internal IEnumerable<string> FissureMissionOptions(FissureWatchFilter watch) =>
+        FissureMissions.Concat(Fissures.Select(f => f.MissionTypeZh))
+            .Concat(watch.WatchedMissionTypes).Concat(ExtraFissureMissions(watch))
+            .Where(name => !string.IsNullOrWhiteSpace(name)).Select(FissureMissionKey)
+            .Distinct(StringComparer.OrdinalIgnoreCase);
+
+    internal static bool WatchesFissureMission(FissureWatchFilter filter, string mission) =>
+        filter.WatchedMissionTypes.Concat(ExtraFissureMissions(filter)).Any(type =>
+            string.Equals(FissureMissionKey(type), FissureMissionKey(mission), StringComparison.OrdinalIgnoreCase));
+
+    internal static void ToggleFissureMission(FissureWatchFilter filter, string mission)
+    {
+        if (!WatchesFissureMission(filter, mission))
+        {
+            filter.WatchedMissionTypes.Add(mission);
+            return;
+        }
+        bool Matches(string type) => string.Equals(FissureMissionKey(type), FissureMissionKey(mission), StringComparison.OrdinalIgnoreCase);
+        filter.WatchedMissionTypes.RemoveAll(Matches);
+        var extra = ExtraFissureMissions(filter);
+        if (extra.Any(Matches)) filter.ExtraCustomTypes = string.Join("、", extra.Where(type => !Matches(type)));
+    }
+
     public static bool MatchesWatchFilter(FissureItem f, FissureWatchFilter filter) =>
         filter.WatchedModes.Contains(f.ModeTag) && filter.WatchedTiers.Contains(f.TierZh) &&
-        filter.WatchedMissionTypes.Concat(ExtraFissureMissions(filter)).Any(type =>
-            string.Equals(FissureMissionKey(type), FissureMissionKey(f.MissionTypeZh), StringComparison.OrdinalIgnoreCase));
+        ((filter.WatchedMissionTypes.Count == 0 && ExtraFissureMissions(filter).Length == 0) ||
+         WatchesFissureMission(filter, f.MissionTypeZh));
 
     public CycleStatusItem[] GetMiniBarCycles() =>
         Cycles.Where(c => _settings.MiniBarWorlds.Contains(c.Zone)).ToArray();

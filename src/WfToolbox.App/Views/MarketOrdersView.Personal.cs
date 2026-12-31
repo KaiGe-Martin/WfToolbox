@@ -20,8 +20,15 @@ public partial class MarketOrdersView
         if (!Connected) return;
         string label = StatusChoices.FirstOrDefault(s => s.Value == _presence?.Status).Label ??
             (_presence?.Status == "offline" ? "离线" : "状态待连接");
-        PresenceLabel.Text = $"{AccountName} · {label} ▾";
-        PresenceButton.ToolTip = $"{AccountName} · {label}";
+        string name = Services.StreamerModeState.IsEnabled ? "WFM" : AccountName;
+        PresenceLabel.Text = $"{name} · {label} ▾";
+        PresenceButton.ToolTip = Services.StreamerModeState.IsEnabled ? $"Warframe Market · {label}" : $"{AccountName} · {label}";
+    }
+
+    public void RefreshPrivacyDisplay()
+    {
+        RefreshPresenceLabel();
+        DisplayOffers(_quote);
     }
 
     internal void StopPresence() => ResetPresence();
@@ -55,7 +62,8 @@ public partial class MarketOrdersView
 
     private void Presence_Click(object sender, RoutedEventArgs e)
     {
-        var menu = new System.Windows.Controls.ContextMenu { PlacementTarget = PresenceButton, Placement = PlacementMode.Bottom };
+        var menu = new System.Windows.Controls.ContextMenu { PlacementTarget = PresenceButton, Placement = PlacementMode.Bottom,
+            Style = (Style)FindResource("PresenceMenu"), ItemContainerStyle = (Style)FindResource("TaskWatchItem") };
         foreach (var (status,label) in StatusChoices)
         {
             var item = new MenuItem { Header = label, IsCheckable = true, IsChecked = _presence?.Status == status };
@@ -65,20 +73,29 @@ public partial class MarketOrdersView
         menu.IsOpen = true;
     }
 
-    private async Task ChangePresenceAsync(string status)
+    internal async Task<string?> ReadPresenceAsync()
     {
-        if (!Connected || _changingPresence) return;
+        await ConnectPresenceAsync();
+        return _presence?.Status;
+    }
+
+    internal async Task<bool> ChangePresenceAsync(string status)
+    {
+        if (!Connected || _changingPresence) return false;
         _changingPresence = true;
         PresenceButton.IsEnabled = false;
         try
         {
             await ConnectPresenceAsync();
             if (_presence?.Status == null) throw new InvalidOperationException("无法读取 Market 当前状态，请稍后重试。");
-            if (_presence.Status != status) await _presence.SetAsync(status);
+            var session = _presence;
+            if (session.Status != status) await session.SetAsync(status);
+            return _presence == session && session.Status == status;
         }
         catch (Exception ex) when (ex is WebSocketException or IOException or OperationCanceledException or TimeoutException or InvalidOperationException)
         {
-            System.Windows.MessageBox.Show(Window.GetWindow(this), ex.Message, "Market 在线状态");
+            AppDialog.Show(Window.GetWindow(this), ex.Message, "Market 在线状态");
+            return false;
         }
         finally
         {
@@ -109,7 +126,7 @@ public partial class MarketOrdersView
         {
             case "edit":
                 var item = bySlug.Values.FirstOrDefault(i => i.Id == order.ItemId);
-                var dialog = new EditOrderWindow(order, item, row.Name, row.Visual, AccountName)
+                var dialog = new EditOrderWindow(order, item, row.Name, row.Visual, AccountName, _market)
                     { Owner = Window.GetWindow(this) };
                 if (await dialog.ShowSecondary() && synchronized && _ownRows.Contains(row))
                     await RunAsync(() => WriteAsync(() => account.EditOrderAsync(order.Id,
@@ -126,9 +143,10 @@ public partial class MarketOrdersView
             case "close":
                 bool delete = action == "delete";
                 string prompt = delete ? $"删除「{row.Name}」的挂单？" : $"确认「{row.Name}」已{(order.Type=="sell" ? "售出" : "购买")} ×{step}？";
-                if (System.Windows.MessageBox.Show(Window.GetWindow(this), prompt, delete ? "删除挂单" : "确认成交",
+                if (AppDialog.Show(Window.GetWindow(this), prompt, delete ? "删除挂单" : "确认成交",
                     MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes) return;
-                await RunAsync(() => WriteAsync(() => delete ? account.DeleteOrderAsync(order.Id) : account.CloseOrderAsync(order.Id, step)));
+                if (!synchronized || !_ownRows.Contains(row)) return;
+                await RunAsync(() => WriteAsync(() => delete ? account.DeleteOrderAsync(order.Id) : CloseAndRecordAsync(order, step)));
                 break;
         }
     }

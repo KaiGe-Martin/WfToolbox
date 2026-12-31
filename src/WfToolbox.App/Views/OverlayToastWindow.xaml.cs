@@ -87,14 +87,40 @@ public partial class OverlayToastWindow : Window
             autoHideSeconds, copyButtonLabel, primaryActionLabel, onPrimaryAction, selection);
     }
 
+    internal Action<MarketWhisper> ShowWhisper(string title, string body, string sender, double x, double y, MarketWhisper? initial = null)
+    {
+        var block = CreateBodyBlock();
+        block.Text = body;
+        void Fill(MarketWhisper trade)
+        {
+            block.Inlines.Clear();
+            block.Inlines.Add(new Run(trade.Buying ? "对方想买  " : "对方想卖  ") { Foreground = (Brush)FindResource("AccentCyan") });
+            block.Inlines.Add(new Run($"{trade.Item.NameZh} ×{trade.Quantity}") { FontSize = 15, FontWeight = FontWeights.Bold });
+            block.Inlines.Add(new LineBreak());
+            block.Inlines.Add(new Run($"消息报价  {trade.Platinum} 白金") { Foreground = (Brush)FindResource("AccentGold"), FontWeight = FontWeights.Bold });
+            if (trade.Rank.HasValue) block.Inlines.Add(new Run($"  ·  等级 {trade.Rank}"));
+            block.Inlines.Add(new Run("  ·  识图参考") { Foreground = (Brush)FindResource("TextSecondary") });
+        }
+        if (initial != null) Fill(initial);
+        AddToastCard(title, block, $"{title}|{body}", x, y, $"/invite {sender}", "#10B981", 20,
+            $"📋 复制 /invite {sender}", "🎮 切回游戏", WhisperAlertService.BringWarframeToForeground, null);
+        return trade =>
+        {
+            if (!block.IsLoaded || _anchoredToSelection) return;
+            Fill(trade);
+            UpdateLayout();
+            if (!_isDragging) RepositionWindow(null);
+        };
+    }
+
     internal void ShowScreenQuotes(
-        IReadOnlyList<(string Label, MarketItemEntry Item, MarketPriceResult? Price, string? SourceSummary)> quotes,
+        IReadOnlyList<(string Label, MarketItemEntry Item, MarketPriceResult? Price, string? SourceSummary, ScreenRelic[] Relics)> quotes,
         System.Drawing.Rectangle selection,
         string? whisperCmd,
         Action? onOpenWiki = null)
     {
         var bodyBlock = CreateBodyBlock();
-        foreach (var (label, item, price, sourceSummary) in quotes)
+        foreach (var (label, item, price, sourceSummary, relics) in quotes)
         {
             if (bodyBlock.Inlines.Count > 0) bodyBlock.Inlines.Add(new LineBreak());
             bodyBlock.Inlines.Add(new Run(label));
@@ -116,7 +142,21 @@ public partial class OverlayToastWindow : Window
                     Foreground = (Brush)FindResource("AccentGold")
                 });
             }
-            if (!string.IsNullOrWhiteSpace(sourceSummary))
+            if (relics.Length > 0)
+            {
+                bodyBlock.Inlines.Add(new LineBreak());
+                bodyBlock.Inlines.Add(new Run("📖 出处  ") { Foreground = (Brush)FindResource("AccentGold"), FontWeight = FontWeights.Bold });
+                bodyBlock.Inlines.Add(new Run("遗物 "));
+                for (int i = 0; i < relics.Length; i++)
+                {
+                    if (i > 0) bodyBlock.Inlines.Add(new Run(" / "));
+                    bodyBlock.Inlines.Add(new Run(relics[i].Label)
+                    {
+                        Foreground = ParseBrush(relics[i].Color, "#F1F5F9"), FontWeight = FontWeights.SemiBold
+                    });
+                }
+            }
+            else if (!string.IsNullOrWhiteSpace(sourceSummary))
             {
                 bodyBlock.Inlines.Add(new LineBreak());
                 bodyBlock.Inlines.Add(new Run("📖 出处  ")
@@ -164,7 +204,7 @@ public partial class OverlayToastWindow : Window
     private static TextBlock CreateBodyBlock() => new()
     {
         Foreground = ParseBrush("#F1F5F9", "#F1F5F9"),
-        FontSize = 12.5,
+        FontSize = 13,
         TextWrapping = TextWrapping.Wrap,
         LineHeight = 20
     };
@@ -230,22 +270,17 @@ public partial class OverlayToastWindow : Window
         var header = new DockPanel { Margin = new Thickness(0, 0, 0, 4) };
         var closeBtn = new Button
         {
-            Content = "✕",
-            HorizontalAlignment = System.Windows.HorizontalAlignment.Right,
-            Margin = new Thickness(14, 0, 0, 0),
-            Background = Brushes.Transparent,
-            BorderThickness = new Thickness(0),
-            Foreground = ParseBrush("#94A3B8", "#94A3B8"),
-            Cursor = Cursors.Hand,
-            FontSize = 12
+            Style = (Style)FindResource("DialogCloseButton"),
+            Width = 24, Height = 24,
+            Margin = new Thickness(8, 0, 0, 0)
         };
         DockPanel.SetDock(closeBtn, Dock.Right);
         header.Children.Add(closeBtn);
         header.Children.Add(new TextBlock
         {
             Text = title,
-            FontWeight = FontWeights.SemiBold,
-            FontSize = 13.5,
+            FontWeight = FontWeights.Bold,
+            FontSize = 14,
             Foreground = accentBrush,
             TextTrimming = TextTrimming.CharacterEllipsis,
             VerticalAlignment = VerticalAlignment.Center

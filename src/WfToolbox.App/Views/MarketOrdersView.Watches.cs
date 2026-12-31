@@ -86,30 +86,30 @@ public partial class MarketOrdersView
         {
             badge = item.Selling ? "✓ 已达目标卖价" : "✓ 已达目标买价";
             badgeBg = (Brush)FindResource(item.Selling ? "AccentGold" : "AccentGreen");
-            badgeFg = new SolidColorBrush(System.Windows.Media.Color.FromRgb(12, 18, 28));
+            badgeFg = (Brush)(TryFindResource("AccentForeground") ?? new SolidColorBrush(System.Windows.Media.Color.FromRgb(12, 18, 28)));
             cardBorder = badgeBg;
         }
         else if (!snap.Ready)
         {
             badge = "同步行情中…";
-            badgeBg = new SolidColorBrush(System.Windows.Media.Color.FromArgb(40, 96, 205, 255));
-            badgeFg = (Brush)FindResource("AccentCyan");
-            cardBorder = new SolidColorBrush(System.Windows.Media.Color.FromArgb(40, 255, 255, 255));
+            badgeBg = (Brush)(TryFindResource("AccentSoft") ?? new SolidColorBrush(System.Windows.Media.Color.FromArgb(40, 96, 205, 255)));
+            badgeFg = (Brush)FindResource("AccentPrimary");
+            cardBorder = (Brush)(TryFindResource("BorderSubtle") ?? new SolidColorBrush(System.Windows.Media.Color.FromArgb(40, 255, 255, 255)));
         }
         else if (item.TargetPrice is int tp and > 0 && snap.CurrentPrice is int curP)
         {
             int gap = item.Selling ? tp - curP : curP - tp;
             badge = gap > 0 ? $"差 {gap}p 达标" : "监控中";
-            badgeBg = new SolidColorBrush(System.Windows.Media.Color.FromArgb(36, 148, 163, 184));
+            badgeBg = (Brush)(TryFindResource("BgChip") ?? new SolidColorBrush(System.Windows.Media.Color.FromArgb(36, 148, 163, 184)));
             badgeFg = (Brush)FindResource("TextSecondary");
-            cardBorder = new SolidColorBrush(System.Windows.Media.Color.FromArgb(40, 255, 255, 255));
+            cardBorder = (Brush)(TryFindResource("BorderSubtle") ?? new SolidColorBrush(System.Windows.Media.Color.FromArgb(40, 255, 255, 255)));
         }
         else
         {
             badge = item.TargetPrice is > 0 ? "等待挂单" : "自动捡漏";
-            badgeBg = new SolidColorBrush(System.Windows.Media.Color.FromArgb(36, 148, 163, 184));
+            badgeBg = (Brush)(TryFindResource("BgChip") ?? new SolidColorBrush(System.Windows.Media.Color.FromArgb(36, 148, 163, 184)));
             badgeFg = (Brush)FindResource("TextSecondary");
-            cardBorder = new SolidColorBrush(System.Windows.Media.Color.FromArgb(40, 255, 255, 255));
+            cardBorder = (Brush)(TryFindResource("BorderSubtle") ?? new SolidColorBrush(System.Windows.Media.Color.FromArgb(40, 255, 255, 255)));
         }
 
         string currentText = "--";
@@ -238,6 +238,8 @@ public partial class MarketOrdersView
                 ShowInTaskbar = false
             };
 
+            AppDialog.StyleWindow(dialog);
+
             // 顶部行情参考条
             var refParts = new List<string>();
             if (refLivePrice is int lp and > 0)
@@ -246,19 +248,20 @@ public partial class MarketOrdersView
                 refParts.Add($"近 7 日均价 {ap:0.#}p");
             if (refParts.Count > 0)
             {
+                var refText = new TextBlock
+                {
+                    Text = string.Join("  ·  ", refParts),
+                    Foreground = (Brush)FindResource("AccentCyan"),
+                    FontWeight = FontWeights.SemiBold
+                };
+                refText.SetResourceReference(TextBlock.FontSizeProperty, UiScaleManager.FontSizeMetaKey);
                 var refBanner = new Border
                 {
                     Background = new SolidColorBrush(System.Windows.Media.Color.FromArgb(32, 96, 205, 255)),
                     CornerRadius = new CornerRadius(6),
                     Padding = new Thickness(10, 6, 10, 6),
                     Margin = new Thickness(0, 0, 0, 10),
-                    Child = new TextBlock
-                    {
-                        Text = string.Join("  ·  ", refParts),
-                        Foreground = (Brush)FindResource("AccentCyan"),
-                        FontSize = 12,
-                        FontWeight = FontWeights.SemiBold
-                    }
+                    Child = refText
                 };
                 form.Children.Add(refBanner);
             }
@@ -268,7 +271,9 @@ public partial class MarketOrdersView
                 if (values == null) return null;
                 var list = values.ToList();
                 if (list.Count == 0) return null;
-                form.Children.Add(new TextBlock { Text = title, Foreground = (Brush)FindResource("TextPrimary"), FontSize = 12 });
+                var label = new TextBlock { Text = title, Foreground = (Brush)FindResource("TextPrimary") };
+                label.SetResourceReference(TextBlock.FontSizeProperty, UiScaleManager.FontSizeMetaKey);
+                form.Children.Add(label);
                 var input = new ComboBox { ItemsSource = list, SelectedIndex = 0, Margin = new Thickness(0, 3, 0, 8) };
                 if (initial != null)
                 {
@@ -288,13 +293,14 @@ public partial class MarketOrdersView
             var cyan = Number("青蓝星", spec.MaxCyanStars, editing?.Cyan);
 
             // 目标价输入与一键快填
-            form.Children.Add(new TextBlock
+            var targetLabel = new TextBlock
             {
                 Text = selling ? "期望卖出价下限（≥ 白金即提醒，留空走自动捡漏）" : "期望买入价上限（≤ 白金即提醒，留空走自动捡漏）",
                 Foreground = (Brush)FindResource("TextPrimary"),
-                FontSize = 12,
                 Margin = new Thickness(0, 2, 0, 4)
-            });
+            };
+            targetLabel.SetResourceReference(TextBlock.FontSizeProperty, UiScaleManager.FontSizeMetaKey);
+            form.Children.Add(targetLabel);
             var targetInput = new TextBox
             {
                 Style = (Style)FindResource("DarkInput"),
@@ -311,10 +317,10 @@ public partial class MarketOrdersView
                 {
                     Content = $"{label} ({value}p)",
                     Style = (Style)FindResource("PillBtn"),
-                    FontSize = 11,
                     Padding = new Thickness(8, 2, 8, 2),
                     Margin = new Thickness(0, 0, 6, 4)
                 };
+                pill.SetResourceReference(System.Windows.Controls.Control.FontSizeProperty, UiScaleManager.FontSizeBadgeKey);
                 pill.Click += (_, _) => targetInput.Text = value.ToString();
                 presets.Children.Add(pill);
             }
@@ -339,9 +345,9 @@ public partial class MarketOrdersView
                 Content = "同时开启异常低价/高价捡漏提醒（优于次优单 10%）",
                 IsChecked = editing?.EnableDealAlert ?? true,
                 Foreground = (Brush)FindResource("TextSecondary"),
-                FontSize = 11.5,
                 Margin = new Thickness(0, 0, 0, 10)
             };
+            dealCheck.SetResourceReference(System.Windows.Controls.Control.FontSizeProperty, UiScaleManager.FontSizeMetaKey);
             form.Children.Add(dealCheck);
 
             MarketWatchItem BuildChoice()

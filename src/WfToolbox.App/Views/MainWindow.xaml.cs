@@ -13,18 +13,9 @@ using MediaColor = System.Windows.Media.Color;
 
 namespace WfToolbox.App.Views;
 
-public class MacroCardView
-{
-    public string Id { get; set; } = "";
-    public string Name { get; set; } = "";
-    public string Description { get; set; } = "";
-    public string BindingSummary { get; set; } = "";
-    public string ModeButtonText { get; set; } = "";
-    public string ActivateButtonText { get; set; } = "";
-}
-
 public class SelectableTagVm
 {
+    public bool Selected { get; init; }
     public string Key { get; set; } = "";
     public bool IsEnabled { get; set; } = true;
     public string? Hint { get; set; }
@@ -38,12 +29,20 @@ public sealed class WorldCycleRow(CycleStatusItem cycle, AppSettings settings, A
 {
     public CycleStatusItem Cycle { get; private set; } = cycle;
     public string Zone => Cycle.Zone;
-    public string Accent => Zone switch
-    {
-        "夜灵平野" => "#EDBD74", "奥布山谷" => "#84D4EF",
-        "魔胎之境" => "#E79D87", _ => "#BDA4EB"
-    };
+    public string Accent => ThemeManager.IsLightTheme
+        ? Zone switch
+        {
+            "夜灵平野" => "#B47B12", "奥布山谷" => "#0284C7",
+            "魔胎之境" => "#C2410C", _ => "#7C3AED"
+        }
+        : Zone switch
+        {
+            "夜灵平野" => "#E8C067", "奥布山谷" => "#38BDF8",
+            "魔胎之境" => "#E79D87", _ => "#BDA4EB"
+        };
     public event PropertyChangedEventHandler? PropertyChanged;
+
+    public void NotifyThemeChanged() => PropertyChanged?.Invoke(this, new(nameof(Accent)));
 
     public bool IsPinned
     {
@@ -70,7 +69,6 @@ public partial class MainWindow : Window
 {
     private static readonly string[] AllModes = { "普通", "钢铁", "风暴" };
     private static readonly string[] AllTiers = { "古纪", "前纪", "中纪", "后纪", "安魂", "全能" };
-    private static readonly string[] CoreMissions = { "歼灭", "捕获", "破坏", "虚空级联", "生存", "中断" };
 
     private readonly AppSettings _settings;
     private readonly WarframeCatalog _catalog;
@@ -153,6 +151,15 @@ public partial class MainWindow : Window
         _riven = riven;
         _mastery = mastery;
         _inventory = inventory;
+        TradeSyncSwitch.IsChecked = settings.SyncMarketTrades;
+        logWatcher.TradeConfirmed += (trade, player) => Dispatcher.InvokeAsync(() =>
+            OrderManager.SyncDojoAsync(trade, player, settings, logWatcher, inventory, message =>
+            {
+                TradeSyncStatus.Text = message;
+                ShowQuickPostFeedback(message, isError: !message.Contains("WFM 已登记"));
+            }));
+        inventory.TradeStockChanged += stock => Dispatcher.InvokeAsync(() =>
+            OrderManager.SyncTradeAsync(stock, settings, logWatcher, message => TradeSyncStatus.Text = message));
         _priceSnapshot = new WfmPriceSnapshotService(market);
         _craftingPlanner = new CraftingPlannerService(inventory, mastery, market);
         Page9.InitializeInventory(inventory, market, JumpToDropCodex, OpenRelicSellers, visuals);
@@ -167,7 +174,8 @@ public partial class MainWindow : Window
             JumpToDropCodex,
             JumpToMyRelics,
             (item, qty) => _ = OpenItemInRightMarketDrawerAsync(item, qty, null),
-            ToggleMasteryFavorite);
+            ToggleMasteryFavorite, dropCodex);
+        Page15.CollectionChanged += InvalidateInventoryPage;
         _priceSnapshot.Updated += () => Dispatcher.InvokeAsync(() =>
         {
             if (_activeMasteryMode == "按白金" && Page0.IsVisible)
@@ -199,13 +207,14 @@ public partial class MainWindow : Window
 
         _cycleRows = worldState.Cycles.ToDictionary(c => c.Zone,
             c => new WorldCycleRow(c, settings, () => WorldPinsChanged?.Invoke()));
-        HomeCycles.ItemsSource = CyclesControl.ItemsSource = SideCyclesControl.ItemsSource = WorldPinOptions.ItemsSource = _cycleRows.Values;
+        BottomCyclesControl.ItemsSource = SideCyclesControl.ItemsSource = WorldPinOptions.ItemsSource = _cycleRows.Values;
         SideCyclesControl.IsVisibleChanged += (_, _) =>
         {
             DuviriMoodRotation.SetActive(SideDuviriMoodScroll, SideDuviriMoodRowHeight, SideCyclesControl.IsVisible);
             RefreshWorldSidebar(DateTime.UtcNow);
         };
         InitControlsFromSettings();
+        InitializeOcrStatusIndicator();
         SwitchRightDrawerTab(_settings.RightDrawerTab);
         InitializeInventoryAndAlerts();
         IsVisibleChanged += (_, _) => { if (IsVisible) QueueInventoryPageRefresh(); };
@@ -246,6 +255,7 @@ public partial class MainWindow : Window
         _inventory.Updated += () => Dispatcher.InvokeAsync(() =>
         {
             (LichPage.Content as LichView)?.RefreshInventory();
+            (NemesisShopPage.Content as NemesisShopView)?.RefreshBoard();
             InvalidateTaskPages(); // 库存仍提供卡尔每周任务进度。
             RefreshStandingViews();
             if (Page15.IsVisible) Page15.RefreshPlanner();
@@ -281,9 +291,6 @@ public partial class MainWindow : Window
         ChkRivenMode.IsChecked = _settings.RivenScanMode;
 
         LoopMinutesInput.Text = _settings.LoopReminderMinutes.ToString();
-        ExtraMissionInput.Text = _settings.FissureWatch.ExtraCustomTypes ?? "";
-        if (!string.IsNullOrWhiteSpace(ExtraMissionInput.Text))
-            ExtraMissionPanel.Visibility = Visibility.Visible;
 
         MasteryCategoryCombo.ItemsSource = new[] { "全部", "战甲", "主武器", "副武器", "近战武器", "同伴与守护", "曲翼与机甲", "增幅器与滑板" };
         MasteryCategoryCombo.SelectedIndex = 0;
@@ -300,13 +307,14 @@ public partial class MainWindow : Window
         _suppressSettingEvents = false;
         NoticeOptions.DataContext = _settings;
         InitNavigationOrder();
+        InitializeWorkspaceShell();
         SwitchToTab(12);
     }
 
     protected override void OnSourceInitialized(EventArgs e)
     {
         base.OnSourceInitialized(e);
-        Win11BackdropHelper.ApplyMicaWindow(this, Win11BackdropHelper.DWMSBT_MAINWINDOW_MICA);
+        Win11BackdropHelper.ApplyMicaWindow(this, Win11BackdropHelper.DWMSBT_MAINWINDOW_MICA, isLight: ThemeManager.IsLightTheme);
     }
 
     private int _activeTabIndex = -1;
@@ -323,48 +331,53 @@ public partial class MainWindow : Window
         return view;
     }
 
+    internal void RefreshNemesisShopBoard() => (NemesisShopPage.Content as NemesisShopView)?.RefreshBoard();
+
+    private NemesisShopView GetNemesisShopView()
+    {
+        if (NemesisShopPage.Content is NemesisShopView existing)
+        {
+            existing.RefreshBoard();
+            return existing;
+        }
+        var view = new NemesisShopView();
+        view.BindInventory(_mastery.Catalog, _inventory);
+        NemesisShopPage.Content = view;
+        return view;
+    }
+
     public void SwitchToTab(int idx)
     {
-        if (idx == 10) idx = 11;
+        if (idx is 10 or 11) idx = 12;
         if (idx == _activeTabIndex) return;
+        if (_activeTabIndex == 4) CloseRivenAuctions();
         if (idx == 4 && _statInputs.Count == 0) InitRivenEditor();
         if (_activeTabIndex >= 0 && !_isNavigatingHistory)
             PushBackHistory(CaptureCurrentNavEntry());
 
-        UIElement?[] pages = { Page0, Page1, Page2, Page3, Page4, null, Page6, Page7, Page8, Page9, null, Page11, Page12, Page13, Page14, Page15, LichPage };
-        System.Windows.Controls.Button?[] btns =
-        {
-            NavMasteryBtn, NavInventoryBtn, NavDropBtn, NavMarketBtn,
-            NavRivenBtn, null, NavWorldBtn, NavSettingsBtn, NavRelicsBtn, NavBuildsBtn, null, NavTasksBtn, null, NavPlannerBtn, NavExchangesBtn, NavCraftPlannerBtn, NavLichBtn
-        };
-
-        var activeBtnStyle = (Style)FindResource("NavItemActiveBtn");
-        var idleBtnStyle = (Style)FindResource("NavItemBtn");
+        UIElement?[] pages = { Page0, Page1, Page2, Page3, Page4, null, Page6, Page7, Page8, Page9, null, Page11, Page12, Page13, Page14, Page15, LichPage, NemesisShopPage };
 
         if (_activeTabIndex < 0)
         {
             for (int i = 0; i < pages.Length; i++)
             {
                 if (pages[i] is { } p) p.Visibility = i == idx ? Visibility.Visible : Visibility.Collapsed;
-                if (btns[i] is { } nav) nav.Style = i == idx ? activeBtnStyle : idleBtnStyle;
             }
         }
         else
         {
             if (_activeTabIndex < pages.Length && pages[_activeTabIndex] is { } prevPage)
                 prevPage.Visibility = Visibility.Collapsed;
-            if (_activeTabIndex < btns.Length && btns[_activeTabIndex] is { } prevBtn)
-                prevBtn.Style = idleBtnStyle;
             if (idx >= 0 && idx < pages.Length && pages[idx] is { } nextPage)
                 nextPage.Visibility = Visibility.Visible;
-            if (idx >= 0 && idx < btns.Length && btns[idx] is { } nextBtn)
-                nextBtn.Style = activeBtnStyle;
         }
         _activeTabIndex = idx;
+        SyncWorkspaceChrome(idx);
 
         MarketAccountButton.Visibility = OrderManager.Connected ? Visibility.Collapsed : Visibility.Visible;
         if (idx is 0 or 1 or 8 or 13) QueueInventoryPageRefresh();
         if (idx == 16) GetLichView();
+        if (idx == 17) GetNemesisShopView();
         if (idx == 15) Page15.RefreshPlanner();
         if (idx is 11 or 12 or 14) RefreshTaskPages();
         if (idx == 2 && !_codexPageInitialized)
@@ -411,7 +424,7 @@ public partial class MainWindow : Window
         if (_suppressSettingEvents) return;
         _settings.EnableRelicAutoOverlay = ChkRelicAutoOverlay.IsChecked == true;
         _settings.EnableWhisperAlert = ChkWhisperAlert.IsChecked == true;
-        _settings.WhisperAlertOnlyInBackground = ChkWhisperBgOnly.IsChecked == true;
+        _settings.WhisperTradeOcr = ChkWhisperTradeOcr.IsChecked == true;
         AppPaths.SaveSettings(_settings);
     }
 
@@ -473,12 +486,22 @@ public partial class MainWindow : Window
         LoginForm.Visibility = connected ? Visibility.Collapsed : Visibility.Visible;
         DisconnectButton.Visibility = connected ? Visibility.Visible : Visibility.Collapsed;
         MarketAccountCard.IsEnabled = OrderManager.IsEnabled;
-        Identity.Text = connected ? $"Warframe Market · {OrderManager.AccountName}" : "Warframe Market 账号";
+        Identity.Text = connected
+            ? (StreamerModeState.IsEnabled ? "Warframe Market · 已登录（直播隐藏）" : $"Warframe Market · {OrderManager.AccountName}")
+            : "Warframe Market 账号";
         MarketAccountButton.Content = "登录市场账号";
         MarketAccountButton.Visibility = connected ? Visibility.Collapsed : Visibility.Visible;
         MarketStatus.Text = connected ? OrderManager.StatusMessage : "";
         AccountFeedback.Text = OrderManager.StatusMessage;
         UpdateQuickPostLoginButtonText();
+    }
+
+    private void TradeSync_Click(object sender, RoutedEventArgs e)
+    {
+        _settings.SyncMarketTrades = TradeSyncSwitch.IsChecked == true;
+        OrderManager.ResetTradeSync();
+        TradeSyncStatus.Text = _settings.SyncMarketTrades ? "等待游戏成交或库存同步。" : "";
+        AppPaths.SaveSettings(_settings);
     }
 
     private void Disconnect_Click(object sender, RoutedEventArgs e) => OrderManager.Disconnect();
@@ -501,16 +524,47 @@ public partial class MainWindow : Window
             MarketCandidatesBox.Visibility = Visibility.Collapsed;
             return;
         }
+        if (MarketWhisper.TryParse(q, _market, out _))
+        {
+            MarketSearchBtn_Click(this, new RoutedEventArgs());
+            return;
+        }
         var matches = _market.SearchItems(q, 24);
         MarketCandidatesBox.ItemsSource = matches;
         MarketCandidatesBox.Visibility = matches.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
 
     }
 
-    private void MarketSearchBtn_Click(object sender, RoutedEventArgs e)
+    private async void MarketSearchBtn_Click(object sender, RoutedEventArgs e)
     {
         StopFilter(MarketSearchInput);
-        var matches = _market.SearchItems(MarketSearchInput.Text, 24);
+        var query = MarketSearchInput.Text.Trim();
+        if (MarketWhisper.TryParse(query, _market, out var message))
+        {
+            MarketCandidatesBox.Visibility = Visibility.Collapsed;
+            if (message == null)
+            {
+                MarketPriceHeader.Text = "未能精确匹配私聊中的物品，请核对英文名称。";
+                return;
+            }
+            var lookup = OpenItemInRightMarketDrawerAsync(message.Item, suggestedRank: message.Rank);
+            SideQuoteTitleText.Text = message.Label + "  ·  " + message.Item.NameZh;
+            await lookup;
+            return;
+        }
+        if (_activeQuoteItem is { } current &&
+            (query.Equals(current.NameZh, StringComparison.OrdinalIgnoreCase) || query.Equals(current.NameEn, StringComparison.OrdinalIgnoreCase)))
+        {
+            if (Environment.TickCount64 < _sideRefreshAfter)
+            {
+                ShowQuickPostFeedback("刷新间隔为 3 秒，请稍候。", isError: false);
+                return;
+            }
+            int.TryParse(QuickOrderRankBox.Text, out int rank);
+            await OpenItemInRightMarketDrawerAsync(current, suggestedRank: rank, refreshing: true);
+            return;
+        }
+        var matches = _market.SearchItems(query, 24);
         MarketCandidatesBox.ItemsSource = matches;
         MarketCandidatesBox.Visibility = matches.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         if (matches.Count > 0)
@@ -533,18 +587,48 @@ public partial class MainWindow : Window
         }
     }
 
-    private void TriggerScreenOcr_Click(object sender, RoutedEventArgs e) => _triggerScreenOcr();
+    internal AppSettings OrderWindowSettings => _settings;
 
-    // ==================== PAGE 2: 世界状态与标签式裂隙盯盘 ====================
+    private async void TriggerScreenOcr_Click(object sender, RoutedEventArgs e)
+    {
+        var button = (System.Windows.Controls.Button)sender;
+        button.IsEnabled = false;
+        try
+        {
+            WhisperAlertService.BringWarframeToForeground();
+            for (int i = 0; i < 20 && !WhisperAlertService.IsWarframeInForeground(); i++)
+                await Task.Delay(50);
+            if (WhisperAlertService.IsWarframeInForeground())
+            {
+                await Task.Delay(160);
+                if (WhisperAlertService.IsWarframeInForeground()) _triggerScreenOcr();
+            }
+            else MarketPriceHeader.Text = "未能切回游戏，请在游戏内按框选快捷键。";
+        }
+        finally { button.IsEnabled = true; }
+    }
+
+    // ==================== 世界状态与标签式裂隙盯盘 ====================
     private static SelectableTagVm BuildTagVm(string key, bool selected, MediaColor activeColor, string? label = null)
     {
+        var app = System.Windows.Application.Current;
+        Brush bg = selected
+            ? (app?.TryFindResource("AccentPrimary") as Brush ?? new SolidColorBrush(activeColor))
+            : (app?.TryFindResource("PillSurface") as Brush ?? new SolidColorBrush(MediaColor.FromArgb(18, 255, 255, 255)));
+        Brush bd = selected
+            ? (app?.TryFindResource("AccentPrimary") as Brush ?? new SolidColorBrush(activeColor))
+            : (app?.TryFindResource("BorderSubtle") as Brush ?? new SolidColorBrush(MediaColor.FromArgb(32, 255, 255, 255)));
+        Brush fg = selected
+            ? (app?.TryFindResource("AccentForeground") as Brush ?? new SolidColorBrush(MediaColor.FromRgb(7, 19, 32)))
+            : (app?.TryFindResource("TextSecondary") as Brush ?? new SolidColorBrush(MediaColor.FromRgb(203, 213, 225)));
         return new SelectableTagVm
         {
             Key = key,
             Label = label ?? key,
-            BgBrush = new SolidColorBrush(selected ? activeColor : MediaColor.FromArgb(18, 255, 255, 255)),
-            BdBrush = new SolidColorBrush(selected ? activeColor : MediaColor.FromArgb(32, 255, 255, 255)),
-            FgBrush = new SolidColorBrush(selected ? MediaColor.FromRgb(7, 19, 32) : MediaColor.FromRgb(203, 213, 225))
+            Selected = selected,
+            BgBrush = bg,
+            BdBrush = bd,
+            FgBrush = fg
         };
     }
 
@@ -555,12 +639,13 @@ public partial class MainWindow : Window
         foreach (var button in QuickTiers.Children.OfType<System.Windows.Controls.Button>().Concat(QuickMissions.Children.OfType<System.Windows.Controls.Button>()))
         {
             if (button.Tag is not string key) continue;
-            bool active = fw.WatchedTiers.Contains(key) || fw.WatchedMissionTypes.Contains(key);
+            bool active = fw.WatchedTiers.Contains(key) || WorldStateService.WatchesFissureMission(fw, key);
             button.Style = (Style)FindResource(active ? "SegPillActiveBtn" : "SegPillBtn");
         }
         ModeTagsPanel.ItemsSource = AllModes.Select(m => BuildTagVm(m, fw.WatchedModes.Contains(m), win11Cyan)).ToList();
         TierTagsPanel.ItemsSource = AllTiers.Select(t => BuildTagVm(t, fw.WatchedTiers.Contains(t), win11Cyan)).ToList();
-        MissionTagsPanel.ItemsSource = CoreMissions.Select(c => BuildTagVm(c, fw.WatchedMissionTypes.Contains(c), win11Cyan)).ToList();
+        MissionTagsPanel.ItemsSource = _worldState.FissureMissionOptions(fw).Select(c => BuildTagVm(c, WorldStateService.WatchesFissureMission(fw, c), win11Cyan)).ToList();
+        if (_worldSubTab == "fissures") RefreshWorldWatchRows();
     }
 
     private void RefreshBountyTagButtons()
@@ -570,7 +655,15 @@ public partial class MainWindow : Window
         BountyTypeTags.ItemsSource = WorldStateService.BountyMissionTypes
             .Select(type => BuildTagVm(type, watch.MissionTypes.Contains(type), color)).ToList();
         BountyRegionTags.ItemsSource = WorldStateService.BountyRegions
-            .Select(region => BuildTagVm(region.Key, watch.Regions.Contains(region.Key), color, region.Value)).ToList();
+            .Select(region =>
+            {
+                bool selected = watch.Regions.Contains(region.Key);
+                bool supported = WorldStateService.CanSelectBountyRegion(region.Key, watch);
+                var tag = BuildTagVm(region.Key, selected, color, region.Value);
+                tag.IsEnabled = selected || supported;
+                if (!supported) tag.Hint = selected ? "当前任务不适用，点击取消选择" : "此地图没有所选任务";
+                return tag;
+            }).ToList();
         BountyTierTags.ItemsSource = WorldStateService.BountyTiers.Select(tier =>
         {
             bool selected = watch.Tiers.Contains(tier.Key);
@@ -581,6 +674,7 @@ public partial class MainWindow : Window
             return tag;
         }).ToList();
         RefreshBountyWatchStatus();
+        if (_worldSubTab == "bounties") RefreshWorldWatchRows();
     }
 
     private void RefreshBountyWatchStatus()
@@ -593,31 +687,37 @@ public partial class MainWindow : Window
         }
 
         var unsupported = new List<string>();
-        int supported = 0;
+        var validMaps = new HashSet<string>();
         foreach (var region in WorldStateService.BountyRegions.Where(row => watch.Regions.Contains(row.Key)))
         foreach (var tier in WorldStateService.BountyTiers.Where(row => watch.Tiers.Contains(row.Key)))
         {
-            var missing = watch.MissionTypes.Where(type => !WorldStateService.BountyCanOccur(region.Key, tier.Key, type)).ToArray();
-            supported += watch.MissionTypes.Count - missing.Length;
-            if (missing.Length == watch.MissionTypes.Count)
+            if (watch.MissionTypes.Any(type => WorldStateService.BountyCanOccur(region.Key, tier.Key, type)))
+                validMaps.Add(region.Key);
+            else
                 unsupported.Add($"{region.Value} · {tier.Value}");
-            else if (missing.Length > 0)
-                unsupported.Add($"{region.Value} · {tier.Value} · {string.Join("、", missing)}");
         }
 
         var now = DateTime.UtcNow;
         int active = _worldState.Bounties.Count(job => job.ExpiryUtc > now && WorldStateService.MatchesBountyWatch(job, watch));
-        BountyWatchStatus.Text = supported == 0 ? "当前选择没有有效的赏金组合。" :
+        BountyWatchStatus.Text = validMaps.Count == 0 ? "当前选择没有有效的赏金组合。" :
             active > 0 ? $"当前轮换命中 {active} 项。" :
             _worldState.LastUpdated == default && _worldState.Bounties.Count == 0 ? "等待赏金轮换数据。" :
             "关注已生效，当前轮换暂无符合条件的赏金。";
+        var missingMaps = validMaps.Where(map => !_worldState.Bounties.Any(job => job.RegionKey == map &&
+            job.ExpiryUtc > now && job.MissionTypeZh.Length > 0)).Select(map => WorldStateService.BountyRegions[map]).ToArray();
+        if (missingMaps.Length > 0)
+        {
+            if (active == 0 && missingMaps.Length == validMaps.Count) BountyWatchStatus.Text = "";
+            else BountyWatchStatus.Text += "\n";
+            BountyWatchStatus.Text += $"{string.Join("、", missingMaps)} 暂无轮换数据，暂时无法提醒。";
+        }
         if (unsupported.Count > 0)
         {
             string sample = string.Join("；", unsupported.Take(3));
             if (unsupported.Count > 3) sample += $" 等 {unsupported.Count} 项";
             BountyWatchStatus.Text += "\n已跳过不支持的组合　" + sample;
         }
-        BountyWatchStatus.Foreground = (Brush)FindResource(unsupported.Count > 0 ? "AccentGold" : "TextSecondary");
+        BountyWatchStatus.Foreground = (Brush)FindResource(unsupported.Count > 0 || missingMaps.Length > 0 ? "AccentGold" : "TextSecondary");
         BountyWatchStatus.Visibility = Visibility.Visible;
     }
 
@@ -636,7 +736,7 @@ public partial class MainWindow : Window
         ToggleListItem(choices, key);
         AppPaths.SaveSettings(_settings);
         RefreshBountyTagButtons();
-        RefreshWorldSidebar(DateTime.UtcNow);
+        _worldState.ReapplyFilterLocally();
     }
 
     private static void ToggleListItem(List<string> list, string item)
@@ -668,24 +768,9 @@ public partial class MainWindow : Window
     private void MissionTag_Click(object sender, RoutedEventArgs e)
     {
         if (sender is not System.Windows.Controls.Button btn || btn.Tag is not string key) return;
-        ToggleListItem(_settings.FissureWatch.WatchedMissionTypes, key);
+        WorldStateService.ToggleFissureMission(_settings.FissureWatch, key);
         AppPaths.SaveSettings(_settings);
         RefreshFissureTagButtons();
-        _worldState.ReapplyFilterLocally();
-    }
-
-    private void ToggleOtherMissionInput_Click(object sender, RoutedEventArgs e)
-    {
-        ExtraMissionPanel.Visibility = ExtraMissionPanel.Visibility == Visibility.Visible ? Visibility.Collapsed : Visibility.Visible;
-        if (ExtraMissionPanel.Visibility == Visibility.Visible)
-            ExtraMissionInput.Focus();
-    }
-
-    private void ExtraMissionInput_TextChanged(object sender, TextChangedEventArgs e)
-    {
-        if (_suppressSettingEvents) return;
-        _settings.FissureWatch.ExtraCustomTypes = ExtraMissionInput.Text.Trim();
-        AppPaths.SaveSettings(_settings);
         _worldState.ReapplyFilterLocally();
     }
 
@@ -743,36 +828,40 @@ public partial class MainWindow : Window
         if (SidePanelTimers.IsVisible && now >= _worldSidebarRefreshAt) RefreshWorldSidebar(now);
         foreach (var clock in _taskClocks) UpdateTaskClock(clock,now);
         if (DateTime.UtcNow >= _nextAccountRefresh) { _nextAccountRefresh = DateTime.UtcNow.AddSeconds(30); UpdateSidebarAccountCard(); }
-        if (Page6.IsVisible) UpdateTrader();
+        if (IsVisible) UpdateTrader();
         if (Page8.IsVisible && _showResurgence) RefreshRotationClock();
-        if (_worldState.Cycles.Count > 0 &&
-            (Page6.Visibility == Visibility.Visible || Page12.Visibility == Visibility.Visible ||
-             (!_rightDrawerCollapsed && (SidePanelTimers.Visibility == Visibility.Visible || SidePanelFissures.Visibility == Visibility.Visible))))
+        if (_worldState.Cycles.Count > 0 && IsVisible) RefreshCycleRows();
+        bool showAllFissures = FissuresListBox.IsVisible;
+        if (showAllFissures || SidePanelTimers.IsVisible || SidePanelFissures.IsVisible)
         {
-            RefreshCycleRows();
-            foreach (var f in _worldState.Fissures) f.RefreshCountdown();
+            foreach (var fissure in _worldState.Fissures)
+                if (showAllFissures || fissure.IsWatchedHighlight) fissure.RefreshCountdown();
         }
     }
 
     private void RefreshCycleRows()
     {
         foreach (var cycle in _worldState.Cycles)
+        {
             _cycleRows[cycle.Zone].Refresh(cycle);
+            _cycleRows[cycle.Zone].NotifyThemeChanged();
+        }
     }
 
     private void RefreshWorldUi()
     {
         RefreshCycleRows();
-        FissuresListBox.ItemsSource = _worldState.Fissures;
+        RefreshBountyWatchStatus();
+        ApplyWorldPageFilters();
         var watch = _settings.FissureWatch;
+        if (!MissionTagsPanel.Items.Cast<SelectableTagVm>().Select(tag => tag.Key).SequenceEqual(_worldState.FissureMissionOptions(watch)))
+            RefreshFissureTagButtons();
         bool hasSelection = WorldStateService.HasFissureWatchSelection(watch);
         var matches = _worldState.Fissures.Where(f => hasSelection && f.IsWatchedHighlight).ToList();
         SideFissuresListBox.ItemsSource = matches;
-        SideFissuresEmpty.Text = matches.Count > 0 ? "" : !hasSelection ? "请选择难度、纪元和任务类型" :
+        SideFissuresEmpty.Text = matches.Count > 0 ? "" : !hasSelection ? "请选择难度和纪元" :
             _worldState.LastUpdated == default ? "等待世界状态更新" : "当前没有符合筛选的裂隙";
         RefreshWorldSidebar(DateTime.UtcNow);
-        BountiesListBox.ItemsSource = _worldState.Bounties;
-        RefreshBountyWatchStatus();
         UpdateTrader();
         InvalidateTaskPages();
         RefreshRelicRotationPages();
@@ -890,9 +979,9 @@ public partial class MainWindow : Window
                 Content = kw,
                 Style = pillStyle,
                 Padding = new Thickness(8, 2, 8, 2),
-                Margin = new Thickness(0, 0, 5, 3),
-                FontSize = 11
+                Margin = new Thickness(0, 0, 5, 3)
             };
+            btn.SetResourceReference(System.Windows.Controls.Control.FontSizeProperty, UiScaleManager.FontSizeBadgeKey);
             btn.Click += (_, _) =>
             {
                 DropCodexInput.Text = kw;
@@ -905,6 +994,21 @@ public partial class MainWindow : Window
             };
             CodexHistoryPills.Children.Add(btn);
         }
+    }
+
+    internal void OpenScreenWiki(string query, DropCodexEntry? hit)
+    {
+        if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
+        Show();
+        Activate();
+        _codexPageInitialized = true;
+        if (_activeTabIndex != 2) _currentWikiArticleName = null;
+        SwitchToTab(2);
+        DropCodexCandidatesBox.ItemsSource = null;
+        DropCodexInput.Text = query;
+        StopFilter(DropCodexInput);
+        if (hit == null) RefreshDropCodexSearch();
+        else CommitDropCandidate(hit, query);
     }
 
     public void JumpToDropCodex(string itemKeyword)
@@ -1035,16 +1139,42 @@ public partial class MainWindow : Window
         e.Handled = true;
     }
 
-    private void CommitDropCandidate(DropCodexEntry entry)
+    private void CommitDropCandidate(DropCodexEntry entry, string? query = null)
     {
         RecordWikiArticleTransition(entry.NameZh);
-        DropCodexInput.Text = entry.NameZh;
+        DropCodexInput.Text = query ?? entry.NameZh;
         StopFilter(DropCodexInput);
         DropCodexInput.CaretIndex = DropCodexInput.Text.Length;
         DropCodexCandidatesBox.SelectedItem = entry;
         DropCodexCandidatesBox.Visibility = Visibility.Collapsed;
         DropArticle.ShowEntry(entry, _dropCodex);
         RecordCodexHistory(entry.NameZh);
+    }
+
+    private void WikiGoal_Click(object sender, RoutedEventArgs e)
+    {
+        if (DropArticle.Current is { } item && item.Category != "星图与敌人")
+            Page15.EditGoal(new FarmingGoal(item.NameZh, item.NameEn, item.Category));
+        else AppDialog.Show(this, "请先在 Wiki 打开要收集的物品。", "加入规划");
+    }
+
+    private void InventoryGoal_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { DataContext: InventoryCardVm card })
+            Page15.EditGoal(InventoryGoal(card));
+    }
+
+    private FarmingGoal InventoryGoal(InventoryCardVm card)
+    {
+        if (card.CategoryKind == "sets") return new(card.TitleZh, card.EquipmentEn, "装备与蓝图");
+        var item = _market.FindBySlug(card.Slug);
+        var en = item?.NameEn ?? card.TitleEn;
+        var entry = _dropCodex.FindExact(en);
+        var category = card.CategoryKind switch
+        {
+            "mods" => "MOD", "arcanes" => "赋能", _ => entry?.Category ?? "装备与蓝图"
+        };
+        return new(item?.NameZh ?? card.TitleZh, en, category);
     }
 
     private void OpenCodexWiki_Click(object sender, RoutedEventArgs e) => OpenCodexWiki();
@@ -1070,42 +1200,6 @@ public partial class MainWindow : Window
         else if (_rivenOverlay.IsRerollContext)
             _ = _rivenOverlay.TriggerGameScreenScanAsync(isRerollContext:true);
         AppPaths.SaveSettings(_settings);
-    }
-
-    private async void SearchRivenAuction_Click(object sender, RoutedEventArgs e)
-    {
-        RivenOutputBox.Visibility = Visibility.Visible;
-        RivenOutputBox.Tag = null;
-        var w = FindEditorWeapon();
-        if (w == null)
-        {
-            RivenOutputBox.ItemsSource = new[] { "找不到该裂罅武器，请检查武器名。" };
-            return;
-        }
-        RivenOutputBox.ItemsSource = new[] { $"正在查询 {w.NameZh} ({w.NameEn}) 在线紫卡拍卖…" };
-        var auctions = await _riven.SearchOnlineAuctionsAsync(w);
-        if (auctions.Count == 0)
-        {
-            RivenOutputBox.ItemsSource = new[] { $"{w.NameZh} 暂无卖家在线的紫卡拍卖。" };
-            return;
-        }
-        RivenOutputBox.ItemsSource = auctions.Select(a =>
-        {
-            var p = a.BuyoutPrice.HasValue ? $"一口价 {a.BuyoutPrice}p" : $"起拍 {a.StartingPrice}p";
-            return $"💎 {p} | {a.ModRank}级 {a.ReRolls}洗 段位{a.MasteryLevel} | {a.AttrSummary} — 卖家:{a.Seller} [{a.Status}] (双击复制 /w)";
-        }).ToList();
-        RivenOutputBox.Tag = auctions;
-    }
-
-    private async void RivenOutputBox_MouseDoubleClick(object sender, MouseButtonEventArgs e)
-    {
-        if (RivenOutputBox.Tag is List<RivenAuctionListing> list &&
-            RivenOutputBox.SelectedIndex >= 0 && RivenOutputBox.SelectedIndex < list.Count)
-        {
-            var cmd = list[RivenOutputBox.SelectedIndex].WhisperCommand;
-            if (!await WhisperClipboard.CopyAsync(cmd)) { RivenStatus.Text = WhisperClipboard.Busy; return; }
-            _toast.ShowResult("✅ 已复制紫卡私聊", cmd, 900, 100, null, "#A855F7", 4);
-        }
     }
 
     private void RefreshMasteryUi() => RefreshMasteryCardsInternal();
@@ -1158,7 +1252,8 @@ public partial class MainWindow : Window
         try
         {
             var (ok, msg) = await _mastery.SyncFromOfficialApiAsync(GidInputBox.Text);
-            System.Windows.MessageBox.Show(this, msg, ok ? "官网精通同步成功" : "同步提示",
+            string displayMsg = StreamerModeState.MaskSyncMessage(msg, _mastery.DisplayName, _mastery.AccountGid);
+            AppDialog.Show(this, displayMsg, ok ? "官网精通同步成功" : "同步提示",
                 MessageBoxButton.OK, ok ? MessageBoxImage.Information : MessageBoxImage.Warning);
         }
         finally
@@ -1178,7 +1273,8 @@ public partial class MainWindow : Window
         if (dlg.ShowDialog(this) != true) return;
         bool ok = _mastery.LoadFromCustomFile(dlg.FileName, out var msg);
         if (ok) GidInputBox.Text = _mastery.AccountGid;
-        System.Windows.MessageBox.Show(this, msg, ok ? "导入成功" : "导入失败",
+        string displayMsg = StreamerModeState.MaskSyncMessage(msg, _mastery.DisplayName, _mastery.AccountGid);
+        AppDialog.Show(this, displayMsg, ok ? "导入成功" : "导入失败",
             MessageBoxButton.OK, ok ? MessageBoxImage.Information : MessageBoxImage.Warning);
     }
 }

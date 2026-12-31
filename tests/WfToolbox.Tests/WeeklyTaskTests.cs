@@ -43,6 +43,94 @@ public class WeeklyTaskTests
     }
 
     [Fact]
+    public void TaskNoticesRespectWatchSwitchesAndBothTenMinuteWindows()
+    {
+        var s = AppSettings.CreateDefault();
+        var start = DateTime.UtcNow;
+        var end = start.AddHours(1);
+        var arb = new TaskLine("防御", Mode: "arbitration", Start: start, End: end) { ArbitrationMission = "防御" };
+        var invasion = new TaskLine("部件", Mode: "invasion", Start: start, End: end) { RewardKinds = ["武器部件"] };
+        Assert.False(arb.NoticeDue(s, start.AddMinutes(-11)));
+        Assert.True(arb.NoticeDue(s, start.AddMinutes(-10)));
+        Assert.False(arb.NoticeDue(s, start));
+        Assert.True(arb.NoticeDue(s, end.AddMinutes(-10)));
+        Assert.False(arb.NoticeDue(s, end));
+        s.NotifyArbStart = false;
+        Assert.False(arb.NoticeDue(s, start.AddMinutes(-1)));
+        Assert.True(arb.NoticeDue(s, end.AddMinutes(-1)));
+        s.NotifyArbEnd = false;
+        Assert.False(arb.NoticeDue(s, end.AddMinutes(-1)));
+        s.NotifyArbStart = s.NotifyArbEnd = true;
+        s.ArbitrationMissions = ["生存"];
+        Assert.False(arb.NoticeDue(s, start.AddMinutes(-1)));
+        Assert.False(arb.NoticeDue(s, end.AddMinutes(-1)));
+        Assert.False(invasion.NoticeDue(s, start.AddSeconds(-1)));
+        Assert.True(invasion.NoticeDue(s, start));
+        Assert.False(invasion.NoticeDue(s, end));
+        s.InvasionRewards = ["Forma"];
+        Assert.False(invasion.NoticeDue(s, start));
+        s.InvasionRewards.Add("武器部件");
+        Assert.True(invasion.NoticeDue(s, start));
+        s.NotifyInvasion = false;
+        Assert.False(invasion.NoticeDue(s, start));
+    }
+
+    [Fact]
+    public void LiveArbitrationChangesAtTheSlotBoundaryEvenWhenThePreviousSlotWasFiltered()
+    {
+        var start = DateTime.UtcNow.Date.AddHours(14);
+        var slot = new TaskLine("生存", Mode: "arbitration", Start: start, End: start.AddHours(1));
+        Assert.False(MainWindow.IsLiveArbitration(slot, start.AddTicks(-1)));
+        Assert.True(MainWindow.IsLiveArbitration(slot, start));
+        Assert.False(MainWindow.IsLiveArbitration(slot, slot.End));
+        Assert.False(MainWindow.IsLiveArbitration(slot with { Mode = "alert" }, start));
+        Assert.Equal(start, MainWindow.NextTaskBoundary(slot, start.AddMinutes(-10)));
+        Assert.Equal(slot.End, MainWindow.NextTaskBoundary(slot, start));
+    }
+
+    [Fact]
+    public void HomeKeepsUpcomingWatchedArbitrationsInRecommendedOrder()
+    {
+        var settings = AppSettings.CreateDefault();
+        settings.ArbitrationMissions = ["防御"];
+        using var world = new WorldStateService(settings);
+        var now = DateTime.UtcNow;
+        var live = new TaskLine("生存", Mode: "arbitration", Start: now, End: now.AddHours(1)) { ArbitrationMission = "生存" };
+        var defense = live with { Title = "防御", ArbitrationMission = "防御", Start = now.AddHours(3), End = now.AddHours(4) };
+        var later = defense with { Start = now.AddHours(15), End = now.AddHours(16) };
+        const string title = "高价值仲裁 · 未来 24 小时";
+        world.Recommended.Add(new(title, [live, later, defense]));
+        world.Recommended.Add(new("入侵", [defense with { Mode = "invasion" }]));
+        var home = MainWindow.BuildHomeSections(world, settings, now, _ => false);
+        Assert.Equal(new[] { later, defense }, Assert.Single(home, s => s.Name == title).Rows);
+        Assert.DoesNotContain(home, s => s.Name == "入侵");
+    }
+
+    [Fact]
+    public void TaskWatchesFilterActiveRowsAndClearingRestoresAll()
+    {
+        var settings = AppSettings.CreateDefault();
+        using var world = new WorldStateService(settings);
+        var now = DateTime.UtcNow;
+        var defense = new TaskLine("防御", Mode: "arbitration", End: now.AddMinutes(30)) { ArbitrationMission = "防御" };
+        var mirror = defense with { Title = "镜像防御", ArbitrationMission = "镜像防御" };
+        var forma = new TaskLine("Forma", Mode: "invasion", End: now.AddHours(1)) { RewardKinds = ["Forma"] };
+        var part = forma with { Title = "部件", RewardKinds = ["武器部件"] };
+        world.Recommended.Add(new("高价值仲裁 · 未来 24 小时", [defense, mirror]));
+        world.Recommended.Add(new("入侵", [forma, part]));
+        TaskLine[] Home() => MainWindow.BuildHomeSections(world, settings, now, _ => false)
+            .SelectMany(section => section.Rows).Where(t => t.Mode is "invasion" or "arbitration").ToArray();
+        settings.ArbitrationMissions = ["防御"];
+        settings.InvasionRewards = ["武器部件"];
+        Assert.Equal(new[] { part, defense }, Home());
+        settings.ArbitrationMissions = ["生存"];
+        Assert.Equal(part, Assert.Single(Home()));
+        settings.ArbitrationMissions.Clear();
+        settings.InvasionRewards.Clear();
+        Assert.Equal(new[] { forma, part, defense, mirror }, Home());
+    }
+
+    [Fact]
     public void WorldSidebarPrioritizesActiveGroupsAndSkipsUnwatchedEntries()
     {
         var settings = AppSettings.CreateDefault();
@@ -78,10 +166,21 @@ public class WeeklyTaskTests
         Assert.Equal(new[] { "警报与活动", "虚空商人", "关注的入侵", "关注的裂隙", "高价值仲裁" },
             sidebar.Groups.Select(group => group.Title));
         Assert.Equal("热美亚裂缝", Assert.IsType<WorldSidebarRow>(Assert.Single(sidebar.Groups[0].Rows)).Title);
-        Assert.Contains("电磁力场装置", Assert.IsType<WorldSidebarRow>(Assert.Single(sidebar.Groups[2].Rows)).Detail);
+        Assert.True(sidebar.Groups[2].SeparateCards);
+        Assert.True(sidebar.Groups[4].SeparateCards);
+        Assert.All(sidebar.Groups.Where(g => g != sidebar.Groups[2] && g != sidebar.Groups[4]), group => Assert.False(group.SeparateCards));
+        var invasion = Assert.IsType<InvasionCard>(Assert.Single(sidebar.Groups[2].Rows));
+        Assert.DoesNotContain("二选一", invasion.Title);
+        Assert.Equal(2, invasion.Choices.Length);
+        Assert.Contains("电磁力场装置", invasion.Choices[0].Reward);
+        Assert.All(invasion.Choices, c => Assert.DoesNotContain("支援", c.Reward));
+        Assert.Equal("支援科普斯", invasion.Choices[0].Tip);
+        Assert.Empty(invasion.Progress);
         Assert.True(Assert.IsType<FissureItem>(Assert.Single(sidebar.Groups[3].Rows)).IsSteelPath);
 
         settings.InvasionRewards.Clear();
+        Assert.Contains(MainWindow.BuildWorldSidebar(world, settings, now).Groups, g => g.Title == "关注的入侵");
+        settings.InvasionRewards.Add("Forma");
         settings.FissureWatch.WatchedTiers.Clear();
         var filtered = MainWindow.BuildWorldSidebar(world, settings, now);
         Assert.Equal(new[] { "警报与活动", "虚空商人", "高价值仲裁" }, filtered.Groups.Select(g => g.Title));
@@ -99,10 +198,16 @@ public class WeeklyTaskTests
             var now = Enumerable.Range(0, 24).Select(hour => day.AddHours(hour).AddMinutes(5))
                 .First(time => world.UpcomingHighValueArbitrations(time, 1).Any() == hasLiveSlot);
             var (groups, refreshAt) = MainWindow.BuildWorldSidebar(world, AppSettings.CreateDefault(), now);
-            var rows = Assert.Single(groups).Rows.Cast<WorldSidebarRow>().ToArray();
+            var rows = Assert.Single(groups).Rows.Cast<ArbitrationCard>().ToArray();
             var expected = world.UpcomingHighValueArbitrations(now).Take(3).ToArray();
             Assert.Equal(3, rows.Length);
-            Assert.Equal(expected.Select(task => task.Title), rows.Select(row => row.Title));
+            Assert.Equal(expected.Select(task => task.Title), rows.Select(row => row.Task.Title));
+            Assert.All(rows, row =>
+            {
+                Assert.NotEmpty(row.Task.ArbitrationLocation);
+                Assert.EndsWith("　·　" + row.Task.ArbitrationLocation, row.Task.Title);
+                Assert.Contains(row.Task.ArbitrationMission, row.Task.Title.Split("　·　")[0]);
+            });
             Assert.Equal(hasLiveSlot, rows[0].Clock != null);
             Assert.All(rows.Skip(1), row => Assert.Null(row.Clock));
             Assert.Equal(hasLiveSlot ? expected[0].End : expected[0].Start, refreshAt);
@@ -118,20 +223,20 @@ public class WeeklyTaskTests
             [new("入侵", []), icebind, new("每日突击", []), new("高价值仲裁 · 未来 24 小时", []), new("钢铁侵袭", [])],
             [new(WorldStateService.AlertsAndEventsSection, []), new("深层科研", [new("阶段", Mode: "CT_LAB")]), new("1999 日历", []),
              new("无尽回廊", []), new("时光科研", [new("阶段", Mode: "CT_HEX")]), new("每周执刑官猎杀", [])]);
-        Assert.Equal(new[] { WorldStateService.AlertsAndEventsSection, "六人副本", "每日突击", "每周执刑官猎杀",
+        Assert.Equal(new[] { WorldStateService.AlertsAndEventsSection, "每日突击", "每周执刑官猎杀",
             MainWindow.ResearchSectionName, MainWindow.VaultWeeklySectionName, "无尽回廊", "入侵", "钢铁侵袭", "高价值仲裁 · 未来 24 小时", "1999 日历" },
             sections.Select(s => s.Name));
         var research = sections.Single(s => s.Name == MainWindow.ResearchSectionName);
         Assert.Equal(new[] { "深层科研", "时光科研", "衰退室" }, research.Rows.Select(r => r.Title));
         Assert.Equal(new[] { "CT_LAB", "CT_HEX", "netracell" }, research.Rows.Select(r => r.Mode));
         var grouped = sections.Single(s => s.Name == MainWindow.VaultWeeklySectionName);
-        Assert.Equal(new[] { "descendia", "kahl" }, grouped.Rows.Select(r => r.Mode));
-        Assert.Equal(new[] { "沉沦之地", "切片哥 · 击溃合一众" }, grouped.Rows.Select(r => r.Title));
+        Assert.Equal(new[] { "icebind", "descendia", "kahl" }, grouped.Rows.Select(r => r.Mode));
+        Assert.Equal(new[] { "六人副本 · 冰缚", "沉沦之地", "切片哥 · 击溃合一众" }, grouped.Rows.Select(r => r.Title));
         Assert.Single(grouped.Rows.Select(r => r.End).Distinct());
     }
 
     [Fact]
-    public void HomePlacesWatchesAfterEventsAndHidesCompletedTasks()
+    public void TaskTabsKeepCompletedTasksAndAllCircuitChoices()
     {
         var settings = AppSettings.CreateDefault();
         settings.InvasionRewards = ["电磁力场装置"];
@@ -167,19 +272,53 @@ public class WeeklyTaskTests
         }));
 
         var home = MainWindow.BuildHomeSections(world, settings, now, task => task.Mode == "icebind");
-        Assert.Equal(new[] { "警报与活动", "交易市场 · 我的关注", "关注的裂隙", "入侵", "无尽回廊" },
-            home.Take(5).Select(section => section.Name));
-        Assert.Equal("fissure", Assert.Single(home[2].Rows).Mode);
-        Assert.Equal("TestGenesis", Assert.Single(Assert.Single(home[4].Rows).Rewards));
-        Assert.DoesNotContain(home, section => section.Name == "六人副本");
+        Assert.Contains(home, section => section.Name == "交易市场 · 我的关注");
+        Assert.Equal("fissure", Assert.Single(home.Single(s => s.Name == "关注的裂隙").Rows).Mode);
+        Assert.Equal(new[] { "TestGenesis", "OtherGenesis" }, Assert.Single(home.Single(s => s.Name == "无尽回廊").Rows).Rewards);
+        Assert.Contains(home.SelectMany(s => s.Rows), t => t.Mode == "icebind");
         Assert.Contains(home, section => section.Name == MainWindow.ResearchSectionName && section.Rows.Any(row => row.Mode == "netracell"));
+        var completed = MainWindow.BuildHomeSections(world, settings, now, _ => true);
+        Assert.Single(completed.Single(s => s.Name == "入侵").Rows);
+        Assert.Equal(3, completed.Single(s => s.Name == MainWindow.VaultWeeklySectionName).Rows.Count);
+    }
 
-        var completedInvasion = MainWindow.BuildHomeSections(world, settings, now, task => task.Mode == "invasion");
-        Assert.DoesNotContain(completedInvasion, section => section.Name == "入侵");
+    [Fact]
+    public void TaskTabsSortIndependentRowsAndWeeklyGroupsWithoutReorderingStages()
+    {
+        var settings = AppSettings.CreateDefault();
+        using var world = new WorldStateService(settings);
+        var now = DateTime.UtcNow;
+        TaskLine[] Rows(string mode) => new[] { "1", "2", "3" }.Select(n =>
+            new TaskLine(n, Mode: mode, End: now.AddDays(1))).ToArray();
+        world.Recommended.Add(new("每日突击", [.. Rows("sortie")]));
+        world.Recommended.Add(new("钢铁侵袭", [.. Rows("incursion")]));
+        world.Recommended.Add(new("入侵", [.. Rows("invasion")]));
+        world.Weekly.Add(new("每周执刑官猎杀", [.. Rows("archon")]));
+        var home = MainWindow.BuildHomeSections(world, settings, now, t => t.Title == "1" || t.Mode == "archon");
+        foreach (var name in new[] { "入侵", "钢铁侵袭" })
+            Assert.Equal(new[] { "2", "3", "1" }, home.Single(g => g.Name == name).Rows.Select(t => t.Title));
+        Assert.Equal(new[] { "1", "2", "3" }, home.Single(g => g.Name == "每日突击").Rows.Select(t => t.Title));
+        Assert.True(home.FindIndex(g => g.Name == "每周执刑官猎杀") > home.FindIndex(g => g.Name == MainWindow.VaultWeeklySectionName));
+    }
 
-        var watched = MainWindow.BuildHomeSections(world, settings, now, task => task.Mode is "descendia" or "netracell");
-        Assert.Equal("kahl", Assert.Single(watched.Single(section => section.Name == MainWindow.VaultWeeklySectionName).Rows).Mode);
-        Assert.DoesNotContain(watched.SelectMany(section => section.Rows), row => row.Mode is "standing" or "netracell");
+    [Fact]
+    public void CalendarMergesByKeyKeepsUnpairedRowsAndSupportsOldMarks()
+    {
+        var settings = AppSettings.CreateDefault();
+        using var world = new WorldStateService(settings);
+        var now = DateTime.UtcNow;
+        var task = new TaskLine("任务", "完成挑战", Mode: "calendar", End: now.AddDays(1), Key: "a");
+        var reward = task with { Title = "奖励", Detail = "", Key = "r", CalendarTaskKey = "a", Rewards = ["Forma", "CalendarVosforPack"] };
+        world.Weekly.Add(new("1999 日历", [task, task with { Key = "b" }, reward, reward with { Key = "extra", CalendarTaskKey = null }]));
+        var rows = MainWindow.BuildHomeSections(world, settings, now, _ => true).Single(g => g.Name == "1999 日历").Rows;
+        Assert.Equal(new[] { "a", "b", "extra" }, rows.Select(t => t.Key));
+        Assert.Equal("完成挑战", rows[0].Detail);
+        Assert.Equal(new[] { "Forma", "荧尘包" }, rows[0].Rewards);
+        var journal = new MissionRunJournal();
+        journal.Toggle(reward, "Tenno");
+        Assert.True(journal.Status(rows[0], "Tenno").Manual);
+        journal.Toggle(rows[0], "Tenno");
+        Assert.False(journal.Status(reward, "Tenno").Done);
     }
 
     [Fact]
@@ -480,7 +619,7 @@ public class WeeklyTaskTests
         Stage(42, 2);
         Assert.All(rows, row => Assert.True(Done(row)));
         home = MainWindow.BuildHomeSections(world, AppSettings.CreateDefault(), now.UtcDateTime, Done);
-        Assert.DoesNotContain(home.SelectMany(section => section.Rows), task => task.Mode == mode);
+        Assert.All(Assert.Single(home.SelectMany(section => section.Rows), task => task.Mode == mode).Stages, stage => Assert.True(Done(stage)));
     }
 
     [Fact]
@@ -789,12 +928,63 @@ public class WeeklyTaskTests
         string Feed(long expiry) => JsonSerializer.Serialize(new { activation=now-60, expiry,
             invasions=new[]{new {id="id", node="SolNode181",ally="FC_GRINEER",missions=new[]{"Capture","Defense"}}}});
         ws.ParseOfficialWorldState(official,null,Feed(now+60));
-        var inv=ws.Recommended.Single(s=>s.Name=="入侵").Rows;
-        Assert.Equal("FC_GRINEER",inv[0].Side);
-        Assert.True(inv[0].Priority);
-        Assert.Contains("待更新",inv[1].Title);
+        var inv = Assert.Single(ws.Recommended.Single(s => s.Name == "入侵").Rows);
+        Assert.True(inv.Priority);
+        Assert.Contains("待更新", Assert.Single(inv.InvasionChoices, c => c.Side == "FC_CORPUS").Title);
+        Assert.True(Assert.Single(inv.InvasionChoices, c => c.Side == "FC_GRINEER").Priority);
         ws.ParseOfficialWorldState(official,null,Feed(now-1));
         Assert.All(ws.Recommended.Single(s=>s.Name=="入侵").Rows,x=>Assert.False(x.Priority));
+    }
+
+    [Fact]
+    public void InvasionChoicesShareOneTaskNoticeAndProgress()
+    {
+        var settings = AppSettings.CreateDefault();
+        using var world = new WorldStateService(settings);
+        world.ParseOfficialWorldState("""
+        {"Invasions":[{"_id":{"$oid":"choice"},"Node":"SolNode131","Faction":"FC_CORPUS","DefenderFaction":"FC_GRINEER",
+          "AttackerReward":{"countedItems":[{"ItemType":"/Lotus/Types/Recipes/Components/UtilityUnlockerBlueprint","ItemCount":1}]},
+          "DefenderReward":{"countedItems":[{"ItemType":"/Lotus/Types/Recipes/Components/FormaBlueprint","ItemCount":1}]}}]}
+        """);
+        var task = Assert.Single(world.Recommended.Single(s => s.Name == "入侵").Rows);
+        Assert.Contains("二选一", task.Title);
+        Assert.Contains("支援科普斯：战甲特殊功能槽连接器 蓝图", task.Rewards[0]);
+        Assert.Contains("支援克隆尼：Forma 蓝图", task.Rewards[1]);
+        foreach (string kind in new[] { "Forma", "特殊功能槽连接器" })
+        {
+            settings.InvasionRewards = [kind];
+            Assert.True(task.NoticeDue(settings, DateTime.UtcNow));
+            Assert.Single(MainWindow.BuildWorldSidebar(world, settings, DateTime.UtcNow).Groups.Single(g => g.Title == "关注的入侵").Rows);
+        }
+        settings.InvasionRewards = ["武器部件"];
+        Assert.False(task.NoticeDue(settings, DateTime.UtcNow));
+        var dir = Directory.CreateTempSubdirectory();
+        try
+        {
+            var path = Path.Combine(dir.FullName, "journal.json");
+            var runs = Enumerable.Range(1, 3).Select(i => new LoggedRun("Tenno", DateTime.UtcNow.AddMinutes(-i),
+                DateTime.UtcNow, task.Node, "invasion", task.Id, "FC_GRINEER")).ToList();
+            File.WriteAllText(path, JsonSerializer.Serialize(new { Runs = runs, Marks = Array.Empty<TaskMark>() }));
+            var journal = new MissionRunJournal(path);
+            Assert.True(journal.Status(task, "Tenno").Done);
+            runs.Add(runs[0] with { Started = DateTime.UtcNow, Side = "FC_CORPUS" });
+            File.WriteAllText(path, JsonSerializer.Serialize(new { Runs = runs, Marks = Array.Empty<TaskMark>() }));
+            journal = new MissionRunJournal(path);
+            Assert.Contains("克隆尼 2/3", journal.Status(task, "Tenno", out int progress).Text);
+            Assert.Equal(-2, progress);
+            settings.InvasionRewards.Clear();
+            var group = MainWindow.BuildWorldSidebar(world, settings, DateTime.UtcNow, journal, "Tenno")
+                .Groups.Single(g => g.Title == "关注的入侵");
+            var card = Assert.IsType<InvasionCard>(Assert.Single(group.Rows));
+            Assert.Equal("2/3", card.Progress);
+            Assert.False(card.Choices[0].Selected);
+            Assert.True(card.Choices[1].Selected);
+            journal.Toggle(task.InvasionChoices[0], "Tenno");
+            Assert.True(journal.Status(task, "Tenno").Manual);
+            journal.Toggle(task, "Tenno");
+            Assert.False(journal.Status(task, "Tenno").Done);
+        }
+        finally { dir.Delete(true); }
     }
 
     [Fact]
@@ -963,9 +1153,10 @@ public class WeeklyTaskTests
 
             var sidebarInProgress = MainWindow.BuildWorldSidebar(world, settings, now, journal, player);
             var watchedGroup = Assert.Single(sidebarInProgress.Groups, g => g.Title == "关注的入侵");
-            var watchedRow = Assert.IsType<WorldSidebarRow>(Assert.Single(watchedGroup.Rows));
-            Assert.Contains("移动防御（实战）", watchedRow.Title);
-            Assert.Contains("日志 1/3", watchedRow.Detail);
+            var watchedRow = Assert.IsType<InvasionCard>(Assert.Single(watchedGroup.Rows));
+            Assert.Equal(task.InvasionLocation, watchedRow.Title);
+            Assert.Equal("移动防御（实战）", Assert.Single(watchedRow.Choices).Mission);
+            Assert.Equal("1/3", watchedRow.Progress);
 
             // Replay all 3 runs from EE.log without invasionAllyFaction (1 host mobile defense + 2 host exterminations).
             var epoch = now.AddMinutes(-26).ToString("ddd MMM d HH:mm:ss yyyy", CultureInfo.InvariantCulture);

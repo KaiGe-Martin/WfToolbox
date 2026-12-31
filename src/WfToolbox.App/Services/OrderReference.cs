@@ -2,8 +2,10 @@ using System.Text.Json;
 
 namespace WfToolbox.App.Services;
 
-internal sealed record OrderReference(string Player, int Price, int Quantity, int Size)
+internal sealed record OrderReference(string Player, int Price, int Quantity, int Size, bool Own = false)
 {
+    internal string WhisperCommand { get; init; } = "";
+    public string DisplayPlayer => Own ? "★ 我" : Player;
     public decimal UnitPrice => (decimal)Price / Size;
     public string Description => $"每笔 {Size} 件，共 {Price} 白金";
     // 只带入恰好能换算为整数白金的价格，避免舍入后错误挂单。
@@ -23,10 +25,11 @@ internal sealed record OrderReference(string Player, int Price, int Quantity, in
             var type = raw.GetProperty("type").GetString();
             if (type is not ("sell" or "buy")) continue;
             var order = MarketService.ParseOrderElement(raw, spec.Name, type == "sell");
-            if (order == null || order.Id == orderId || string.IsNullOrWhiteSpace(order.SellerName) ||
-                order.SellerName.Equals(account, StringComparison.OrdinalIgnoreCase) ||
+            if (order == null || string.IsNullOrWhiteSpace(order.SellerName) ||
                 order.PerTrade is < 1 or > 6 || order.Quantity < order.PerTrade || !spec.MatchesAttributes(order)) continue;
-            (type == "sell" ? sell : buy).Add(new(order.SellerName, order.Platinum, order.Quantity, order.PerTrade));
+            (type == "sell" ? sell : buy).Add(new(order.SellerName, order.Platinum, order.Quantity, order.PerTrade,
+                order.Id == orderId || order.SellerName.Equals(account, StringComparison.OrdinalIgnoreCase))
+                { WhisperCommand = order.WhisperCommand });
         }
         return (sell.OrderBy(x => x.UnitPrice).Take(5).ToArray(),
             buy.OrderByDescending(x => x.UnitPrice).Take(5).ToArray());

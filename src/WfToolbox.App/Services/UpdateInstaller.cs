@@ -83,7 +83,7 @@ internal static class UpdateInstaller
         {
             var pending = Directory.Exists(backup);
             string result = pending ? $"请保留备份并检查目录：{backup}" : exited ? "已回滚到旧版本。" : "未替换旧版本。";
-            System.Windows.MessageBox.Show($"{ex.Message}\n{result}", "WfToolbox 更新提示");
+            WfToolbox.App.Views.AppDialog.Show($"{ex.Message}\n{result}", "WfToolbox 更新提示");
             if (exited && !pending)
             {
                 try
@@ -92,7 +92,7 @@ internal static class UpdateInstaller
                     using var previous = Start(root, "--rollback", id);
                     restored.WaitOne(TimeSpan.FromSeconds(90));
                 }
-                catch (Exception error) { System.Windows.MessageBox.Show(error.Message, "请手动启动 WfToolbox"); }
+                catch (Exception error) { WfToolbox.App.Views.AppDialog.Show(error.Message, "请手动启动 WfToolbox"); }
             }
         }
     }

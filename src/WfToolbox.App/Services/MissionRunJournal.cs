@@ -432,12 +432,16 @@ public sealed class MissionRunJournal
         }
     }
 
-    public (string Text, bool Manual, bool Done) Status(TaskLine task, string player)
+    public (string Text, bool Manual, bool Done) Status(TaskLine task, string player) =>
+        Status(task, player, out _);
+
+    internal (string Text, bool Manual, bool Done) Status(TaskLine task, string player, out int invasionProgress)
     {
+        invasionProgress = 0;
         if (task.Mode is "arbitration" or "event") return ("", false, false);
         lock (_gate)
         {
-            if (_data.Marks.Any(m => m.Key == task.Key && m.Player == player)) return ("已手动确认", true, true);
+            if (_data.Marks.Any(m => task.MatchesMark(m.Key) && m.Player == player)) return ("已手动确认", true, true);
             if (task.Mode == "calendar")
             {
                 if (task.CalendarTaskKey is { } key && _data.Marks.Any(m => m.Player == player && m.Key == key))
@@ -476,14 +480,22 @@ public sealed class MissionRunJournal
             bool active = _run is { } current && Matches(current) && MatchesInvasionSide(current, task);
             if (task.Mode == "invasion")
             {
+                // 双方共用一个进度，以进攻方为正，改投防守方先抵消已有进度。
+                var reference = task.InvasionChoices.FirstOrDefault() ?? task;
                 int count = 0;
                 foreach (var r in runs.OrderBy(r => r.Started))
                 {
-                    int delta = ResolveInvasionSideDelta(r, task);
+                    int delta = ResolveInvasionSideDelta(r, reference);
                     if (delta == 0) continue;
                     count = Math.Clamp(count + delta, -3, 3);
                 }
-                count = Math.Max(0, count);
+                if (task.InvasionChoices.Length == 2 && count != 0)
+                {
+                    invasionProgress = count;
+                    string side = task.InvasionChoices[count > 0 ? 0 : 1].Detail;
+                    return ($"{(active ? "进行中 · " : "")}{side} {Math.Abs(count)}/3", false, Math.Abs(count) == 3);
+                }
+                invasionProgress = count = Math.Max(0, count);
                 return (active ? $"进行中 · {count}/3" : $"日志 {count}/3", false, count == 3);
             }
             return runs.Any() ? ("日志已完成", false, true) : (active ? "进行中" : "待确认", false, false);
@@ -495,7 +507,7 @@ public sealed class MissionRunJournal
         if (task.Mode is "arbitration" or "icebind" or "event") return;
         lock (_gate)
         {
-            if (_data.Marks.RemoveAll(m => m.Key == task.Key && m.Player == player) == 0)
+            if (_data.Marks.RemoveAll(m => task.MatchesMark(m.Key) && m.Player == player) == 0)
                 _data.Marks.Add(new(player, task.Key, task.End));
             Save();
         }

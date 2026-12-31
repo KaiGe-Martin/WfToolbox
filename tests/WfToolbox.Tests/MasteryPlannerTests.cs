@@ -213,6 +213,9 @@ public class MasteryPlannerTests
         Assert.Contains(catalog, c => c.NameZh == "巴托腾" && c.Category == "同伴与守护");
         Assert.Contains(catalog, c => c.NameZh == "莱斯腾" && c.Category == "同伴与守护");
         Assert.Contains(catalog, c => c.NameZh == "阿卡腾" && c.Category == "同伴与守护");
+        // 双子战甲仅保留正式记经验的 SiriusSuit，绝不保留 excludeFromCodex 的重复形态 OrionSuit
+        Assert.Contains(catalog, c => c.UniqueName == "/Lotus/Powersuits/SiriusOrion/SiriusSuit");
+        Assert.DoesNotContain(catalog, c => c.UniqueName == "/Lotus/Powersuits/SiriusOrion/OrionSuit");
     }
 
     [Fact]
@@ -234,5 +237,45 @@ public class MasteryPlannerTests
         var profile = inv.BuildFullComponentProfile(pupacyst!);
         // 毒囊骨茧的突变原聚合物是氏族材料而非武器部件，不应作为武器组件槽显示
         Assert.DoesNotContain(profile.Slots, s => s.PartNameZh.Contains("部件", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void CraftingPlanner_EmbedsSubMaterialsInsidePartCardsAndCollapsesRelicsByWidth()
+    {
+        var settings = AppSettings.CreateDefault();
+        var market = new MarketService();
+        var mastery = new AccountMasteryService(settings);
+        var inv = new LocalInventoryService(settings, market, mastery,
+            Path.Combine(Path.GetTempPath(), $"inv_{Guid.NewGuid():N}.dat"));
+        var planner = new CraftingPlannerService(inv, mastery, market);
+
+        var voruna = mastery.FindCatalogByEnglishName("Voruna Prime");
+        Assert.NotNull(voruna);
+        var vorunaGoal = planner.BuildGoalSummary(voruna!);
+        Assert.True(vorunaGoal.IsPrimeOrVaultable);
+        Assert.NotNull(vorunaGoal.Parts);
+        // 4 个部件卡片（总图+头+体+系统），普通材料全部内嵌在各自卡片内，不再出现独立材料卡片
+        Assert.Equal(4, vorunaGoal.Parts!.Count);
+        var bp = vorunaGoal.Parts.Single(p => p.NameZh == "Voruna Prime 蓝图");
+        Assert.Contains(bp.SubMaterials, m => m.NameEn == "Orokin Cell");
+        var sys = vorunaGoal.Parts.Single(p => p.NameZh == "Voruna Prime 系统 蓝图");
+        Assert.Contains(sys.SubMaterials, m => m.NameEn == "Argon Crystal");
+        Assert.Contains(sys.SubMaterials, m => m.NameEn == "Cryotic");
+
+        var agg = CraftingPlannerService.AggregatePartCards([vorunaGoal]);
+        Assert.Equal(4, agg.Count);
+        Assert.DoesNotContain(agg, p => p.NameEn == "Alloy Plate" || p.NameEn == "Orokin Cell");
+
+        // 宽度动态折叠遗物校验
+        var relics = Enumerable.Range(1, 5).Select(i => new WfToolbox.App.Views.PlannerRelicChipVm { RelicNameZh = $"后纪 V{i}" }).ToList();
+        var row = new WfToolbox.App.Views.PlannerMaterialRowVm { AllRelics = relics };
+        row.ApplyMaxVisibleRelics(3);
+        Assert.Equal(2, row.VisibleRelics.Count);
+        Assert.Equal("+3 更多 ›", row.MoreRelicsText);
+        Assert.Equal(System.Windows.Visibility.Visible, row.HasMoreRelicsVisibility);
+
+        row.ApplyMaxVisibleRelics(5);
+        Assert.Equal(5, row.VisibleRelics.Count);
+        Assert.Equal(System.Windows.Visibility.Collapsed, row.HasMoreRelicsVisibility);
     }
 }

@@ -18,35 +18,35 @@
     </UserControl.Resources>
     <DockPanel>
         <!-- 顶部词条摘要卡片（图标 + 名称/英文名 + 类别标签 + 本地持有库存 + 查价跳转 + 返回） -->
-        <Border x:Name="HeaderCard" DockPanel.Dock="Top" Background="#16FFFFFF" BorderBrush="#24FFFFFF"
+        <Border x:Name="HeaderCard" DockPanel.Dock="Top" Background="{DynamicResource BgSubtle}" BorderBrush="{DynamicResource BorderSubtle}"
                 BorderThickness="1" CornerRadius="8" Padding="12,9" Margin="0,0,0,8">
             <DockPanel>
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="8,0,0,0">
-                    <Button x:Name="TradeJumpButton" Content="💎 查价速挂" Style="{StaticResource TradeBtn}"
+                    <Button x:Name="TradeJumpButton" Content="查价速挂" Style="{StaticResource TradeBtn}"
                             Visibility="Collapsed" Margin="0,0,6,0" Click="TradeJump_Click"/>
                     <Button x:Name="BackButton" Content="← 返回上层" Style="{StaticResource PillBtn}"
                             Click="Back_Click" Visibility="Collapsed"/>
                 </StackPanel>
 
                 <Border x:Name="IconFrame" DockPanel.Dock="Left" Width="44" Height="44" CornerRadius="7"
-                        Background="#181F2D" BorderBrush="#26FFFFFF" BorderThickness="1" Padding="4" Margin="0,0,10,0">
+                        Background="{DynamicResource BgIconWell}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1" Padding="4" Margin="0,0,10,0">
                     <Image x:Name="EntryIcon" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality"/>
                 </Border>
 
                 <StackPanel VerticalAlignment="Center">
                     <WrapPanel VerticalAlignment="Center">
-                        <TextBlock x:Name="Heading" TextWrapping="Wrap" VerticalAlignment="Center" FontSize="15"
-                                   FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}"/>
-                        <Border x:Name="CategoryPill" Background="#2460CDFF" BorderBrush="#4D60CDFF" BorderThickness="1"
+                        <TextBlock x:Name="Heading" TextWrapping="Wrap" VerticalAlignment="Center" FontSize="{DynamicResource FontSizeCardTitle}"
+                                   FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"/>
+                        <Border x:Name="CategoryPill" Background="{DynamicResource AccentSoft}" BorderBrush="{DynamicResource AccentBorder}" BorderThickness="1"
                                 CornerRadius="4" Padding="6,1" Margin="8,0,0,0" VerticalAlignment="Center" Visibility="Collapsed">
-                            <TextBlock x:Name="CategoryText" FontSize="10.5" FontWeight="SemiBold" Foreground="{StaticResource AccentCyan}"/>
+                            <TextBlock x:Name="CategoryText" FontSize="{DynamicResource FontSizeBadge}" FontWeight="SemiBold" Foreground="{DynamicResource AccentPrimary}"/>
                         </Border>
-                        <Border x:Name="OwnedPill" Background="#2034D399" BorderBrush="#4D34D399" BorderThickness="1"
+                        <Border x:Name="OwnedPill" Background="{DynamicResource AccentGreenSoft}" BorderBrush="{DynamicResource AccentGreen}" BorderThickness="1"
                                 CornerRadius="4" Padding="6,1" Margin="6,0,0,0" VerticalAlignment="Center" Visibility="Collapsed">
-                            <TextBlock x:Name="OwnedText" FontSize="10.5" FontWeight="SemiBold" Foreground="#86EFAC"/>
+                            <TextBlock x:Name="OwnedText" FontSize="{DynamicResource FontSizeBadge}" FontWeight="SemiBold" Foreground="{DynamicResource AccentGreen}"/>
                         </Border>
                     </WrapPanel>
-                    <TextBlock x:Name="SubHeading" FontSize="11.5" Foreground="{StaticResource TextSecondary}"
+                    <TextBlock x:Name="SubHeading" FontSize="{DynamicResource FontSizeMeta}" Foreground="{DynamicResource TextSecondary}"
                                Margin="0,2,0,0" TextTrimming="CharacterEllipsis"/>
                 </StackPanel>
             </DockPanel>

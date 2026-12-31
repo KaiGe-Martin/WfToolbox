@@ -72,6 +72,8 @@ public class AccountMasteryService
     public AccountMasteryService(AppSettings settings)
     {
         _settings = settings;
+        if (settings.MasteryFavorites.Contains(SunMoonAlias, StringComparer.OrdinalIgnoreCase))
+            settings.MasteryFavorites = settings.MasteryFavorites.Select(CanonicalEquipment).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         AccountGid = settings.PlayerAccountGid ?? "";
         LoadCatalog();
         LoadInitialProfileFromDisk();
@@ -111,6 +113,10 @@ public class AccountMasteryService
         return c;
     }
 
+    internal const string SunMoonAlias = "/Lotus/Types/Friendly/PlayerControllable/Weapons/DuviriDualSwords";
+    internal static string CanonicalEquipment(string key) =>
+        string.Equals(key, SunMoonAlias, StringComparison.OrdinalIgnoreCase) ? SunMoonAlias + "Weapon" : key;
+
     private void LoadCatalog() => _catalog.AddRange(ReadCatalog());
 
     internal static List<MasteryCatalogItem> ReadCatalog()
@@ -119,8 +125,11 @@ public class AccountMasteryService
         if (!File.Exists(path)) return [];
         try
         {
-            return JsonSerializer.Deserialize<List<MasteryCatalogItem>>(File.ReadAllText(path),
+            var items = JsonSerializer.Deserialize<List<MasteryCatalogItem>>(File.ReadAllText(path),
                 new JsonSerializerOptions { PropertyNameCaseInsensitive = true }) ?? [];
+            if (items.Any(x => x.UniqueName == SunMoonAlias + "Weapon"))
+                items.RemoveAll(x => x.UniqueName == SunMoonAlias);
+            return items;
         }
         catch { return []; }
     }
@@ -298,7 +307,7 @@ public class AccountMasteryService
             long xp = entry.TryGetProperty("XP", out var xpProp) && xpProp.TryGetInt64(out var xpi) ? xpi : 0;
             if (!string.IsNullOrEmpty(it))
             {
-                _xpByUniqueName[it] = Math.Max(_xpByUniqueName.GetValueOrDefault(it, 0), xp);
+                RecordXp(it, xp);
             }
         }
 
@@ -328,7 +337,7 @@ public class AccountMasteryService
             var it = entry.TryGetProperty("ItemType", out var itProp) ? itProp.GetString() : null;
             long xp = entry.TryGetProperty("XP", out var xpProp) && xpProp.TryGetInt64(out var xpi) ? xpi : 0;
             if (!string.IsNullOrEmpty(it))
-                _xpByUniqueName[it] = Math.Max(_xpByUniqueName.GetValueOrDefault(it, 0), xp);
+                RecordXp(it, xp);
         }
 
         RebuildMasteredCache();
@@ -349,7 +358,7 @@ public class AccountMasteryService
     public MasteryCatalogItem? FindCatalogByUniqueName(string uniqueName) =>
         string.IsNullOrWhiteSpace(uniqueName)
             ? null
-            : _catalog.FirstOrDefault(c => c.UniqueName.Equals(uniqueName, StringComparison.OrdinalIgnoreCase));
+            : _catalog.FirstOrDefault(c => c.UniqueName.Equals(CanonicalEquipment(uniqueName), StringComparison.OrdinalIgnoreCase));
 
     /// <summary>
     /// Warframe 官方段位总经验阈值：
@@ -408,6 +417,12 @@ public class AccountMasteryService
             }
         }
         return total;
+    }
+
+    private void RecordXp(string key, long xp)
+    {
+        key = CanonicalEquipment(key);
+        _xpByUniqueName[key] = Math.Max(_xpByUniqueName.GetValueOrDefault(key), xp);
     }
 
     private void RebuildMasteredCache()

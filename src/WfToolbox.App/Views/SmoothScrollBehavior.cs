@@ -1,6 +1,5 @@
 using System.Diagnostics;
 using System.Runtime.CompilerServices;
-using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -12,6 +11,7 @@ namespace WfToolbox.App.Views;
 /// <summary>
 /// 全局平滑鼠标滚轮行为：拦截 ScrollViewer 滚轮事件，通过帧同步指数缓动（CompositionTarget.Rendering）
 /// 将离散台阶式滚动平滑插值为 60/120/144Hz 浏览器级丝滑滚动；静止时自动解绑渲染回调，零后台 CPU 占用。
+/// 不使用 BitmapCache，确保滚动前后及静止状态文字始终以原生整数字形清晰渲染、绝不发虚。
 /// </summary>
 public static class SmoothScrollBehavior
 {
@@ -26,8 +26,7 @@ public static class SmoothScrollBehavior
 
     private sealed class ScrollState
     {
-        public BitmapCache? ViewportCache;
-        public double PixelScale;
+        public double PixelScale = 1.0;
         public double TargetOffset;
         public double CurrentOffset;
         public double LastAppliedOffset;
@@ -88,21 +87,7 @@ public static class SmoothScrollBehavior
 
         if (!state.IsAnimating)
         {
-            // 主窗口还有独立的界面缩放，不能只按显示器 DPI 取整。
-            state.PixelScale = VisualTreeHelper.GetDpi(sv).DpiScaleY;
-            if (PresentationSource.FromVisual(sv)?.RootVisual is Visual root)
-                state.PixelScale *= sv.TransformToAncestor(root).TransformBounds(new Rect(0, 0, 1, 1)).Height;
-            // 只缓存裁剪后的视口。停下时切回直接绘制会令部分字形跳动一个像素。
-            if (sv.CacheMode == null)
-            {
-                // WPF 的 BitmapCache 已计入系统 DPI，只补偿当前屏幕和界面缩放的差值。
-                state.ViewportCache = new BitmapCache(state.PixelScale * 96.0 / GetDpiForSystem())
-                {
-                    SnapsToDevicePixels = true
-                };
-                sv.CacheMode = state.ViewportCache;
-                sv.IsVisibleChanged += OnViewportVisibilityChanged;
-            }
+            state.PixelScale = Math.Max(1.0, VisualTreeHelper.GetDpi(sv).DpiScaleY);
             state.IsAnimating = true;
             Active.Add(new WeakReference<ScrollViewer>(sv));
             if (Active.Count == 1)
@@ -113,26 +98,10 @@ public static class SmoothScrollBehavior
         }
     }
 
-    [DllImport("user32.dll")]
-    private static extern uint GetDpiForSystem();
-
-    private static void OnViewportVisibilityChanged(object sender, DependencyPropertyChangedEventArgs e)
-    {
-        if (e.NewValue is false && sender is ScrollViewer sv && States.TryGetValue(sv, out var state))
-            ReleaseViewport(sv, state);
-    }
-
     internal static void ResetViewportScale()
     {
         foreach (var (sv, state) in States)
-            if (state.ViewportCache != null) ReleaseViewport(sv, state);
-    }
-
-    private static void ReleaseViewport(ScrollViewer sv, ScrollState state)
-    {
-        sv.IsVisibleChanged -= OnViewportVisibilityChanged;
-        if (sv.CacheMode == state.ViewportCache) sv.ClearValue(UIElement.CacheModeProperty);
-        state.ViewportCache = null;
+            state.PixelScale = Math.Max(1.0, VisualTreeHelper.GetDpi(sv).DpiScaleY);
     }
 
     private static ScrollViewer? FindInnerScrollViewer(DependencyObject? source, ScrollViewer outer)

@@ -61,6 +61,17 @@ public class RivenGradeReport
     public bool LikelyMissingNegative { get; set; }
 }
 
+public sealed record RivenAuctionStat(string Slug, string TextZh, bool IsPositive, string Input)
+{
+    internal static RivenAuctionStat FromMarket(string slug, string label, string? unit, double value, bool positive)
+    {
+        string input = value.ToString("+0.####;-0.####;0", CultureInfo.InvariantCulture);
+        if (unit == "multiply") input = "×" + value.ToString("0.####", CultureInfo.InvariantCulture);
+        var suffix = unit switch { "percent" => "%", "seconds" => " 秒", _ => "" };
+        return new(slug, $"{input}{suffix} {label}", positive, input);
+    }
+}
+
 public class RivenAuctionListing
 {
     public string Seller { get; set; } = "";
@@ -73,7 +84,12 @@ public class RivenAuctionListing
     public string Polarity { get; set; } = "";
     public string RivenName { get; set; } = "";
     public string AttrSummary { get; set; } = "";
-    public List<(string Slug, string TextZh, bool IsPositive)> ParsedAttrs { get; set; } = new();
+    public string PriceLabel => BuyoutPrice.HasValue ? $"一口价 {BuyoutPrice}p" : $"起拍 {StartingPrice}p";
+    private static string Number(int value) => value < 0 ? "?" : value.ToString();
+    public string Info => $"段位 {Number(MasteryLevel)}    等级 {Number(ModRank)}    循环 {Number(ReRolls)}";
+    public string OnlineLabel => Status == "ingame" ? "游戏中" : "在线";
+    public BuildPolarity? Symbol => RivenCardDetails.Symbol(Polarity);
+    public List<RivenAuctionStat> ParsedAttrs { get; set; } = new();
     public string WhisperCommand { get; set; } = "";
 }
 
@@ -263,6 +279,20 @@ public class RivenAnalyzerService
         catch { }
     }
 
+    internal RivenWeaponEntry? FindEditorWeapon(string input)
+    {
+        string q = input.Trim();
+        if (q.Length == 0) return null;
+        var matches = SearchWeapons(q, 2);
+        return matches.Count == 1 ? matches[0] : matches.FirstOrDefault(w =>
+            new[] { w.NameZh, w.NameEn, w.Slug }.Contains(q, StringComparer.OrdinalIgnoreCase));
+    }
+
+    internal RivenAttrEntry[] EditorAttributes(RivenWeaponEntry? weapon) =>
+        new[] { new RivenAttrEntry { NameZh = "选择属性" } }.Concat(Attributes
+            .Where(a => weapon == null || a.ExclusiveTo.Length == 0 || a.ExclusiveTo.Contains(weapon.RivenType))
+            .OrderBy(a => a.NameZh)).ToArray();
+
     public List<RivenWeaponEntry> SearchWeapons(string query, int max = 25)
     {
         if (string.IsNullOrWhiteSpace(query)) return _weapons.Take(max).ToList();
@@ -284,6 +314,8 @@ public class RivenAnalyzerService
     {
         var line = raw.Normalize(System.Text.NormalizationForm.FormKC).Trim()
             .Replace('−','-').Replace('–','-').Replace("变隹","变焦");
+        // 近战暴击几率的“率”在重击换行提示前可能被 OCR 拆成偏旁和标点。
+        line = Regex.Replace(line, @"暴\s*击\s*几[冫〈<‘’'""\s]{0,7}(?=\(\s*重\s*击)", "暴击几率");
         // Windows 简中 OCR 会拆开一段数值，并将小数点读作间隔点。
         line = Regex.Replace(line, @"(?<=\d)\s+(?=\d)", "");
         line = Regex.Replace(line, @"(?<=\d)\s*[·•.,،]\s*(?=\d)", ".");
@@ -619,7 +651,7 @@ public class RivenAnalyzerService
 
     private RivenWeaponEntry? DetectWeaponFromLines(List<string> lines)
     {
-        var joined = string.Join(" ", lines);
+        var joined = string.Join(" ", lines).Replace("冰淞", "冰凇");
         foreach (var w in _weapons.OrderByDescending(x => x.NameZh.Length))
         {
             if ((!string.IsNullOrEmpty(w.NameZh) && joined.Contains(w.NameZh, StringComparison.OrdinalIgnoreCase)) ||
@@ -686,14 +718,14 @@ public class RivenAnalyzerService
                 int start = el.TryGetProperty("starting_price", out var sp) && sp.ValueKind == JsonValueKind.Number ? sp.GetInt32() : 0;
 
                 if (!el.TryGetProperty("item", out var item)) continue;
-                int rank = item.TryGetProperty("mod_rank", out var mr) && mr.TryGetInt32(out var mri) ? mri : 0;
-                int rolls = item.TryGetProperty("re_rolls", out var rr) && rr.TryGetInt32(out var rri) ? rri : 0;
-                int mastery = item.TryGetProperty("mastery_level", out var ml) && ml.TryGetInt32(out var mli) ? mli : 8;
+                int rank = item.TryGetProperty("mod_rank", out var mr) && mr.TryGetInt32(out var mri) ? mri : -1;
+                int rolls = item.TryGetProperty("re_rolls", out var rr) && rr.TryGetInt32(out var rri) ? rri : -1;
+                int mastery = item.TryGetProperty("mastery_level", out var ml) && ml.TryGetInt32(out var mli) ? mli : -1;
                 string pol = item.TryGetProperty("polarity", out var po) ? (po.GetString() ?? "") : "";
                 string rName = item.TryGetProperty("name", out var nm) ? (nm.GetString() ?? "") : "";
 
                 var attrParts = new List<string>();
-                var parsedAttrs = new List<(string Slug, string TextZh, bool IsPositive)>();
+                var parsedAttrs = new List<RivenAuctionStat>();
                 if (item.TryGetProperty("attributes", out var atArr) && atArr.ValueKind == JsonValueKind.Array)
                 {
                     foreach (var a in atArr.EnumerateArray())
@@ -704,9 +736,9 @@ public class RivenAnalyzerService
                             ? true
                             : (a.TryGetProperty("positive", out var negProp) && negProp.ValueKind == JsonValueKind.False ? false : val >= 0);
                         var zh = _attrSlugToZh.TryGetValue(uName, out var z) ? z : uName;
-                        var formatted = $"{(val >= 0 ? "+" : "")}{val}% {zh}";
-                        attrParts.Add(formatted);
-                        parsedAttrs.Add((uName, formatted, isPos));
+                        var stat = RivenAuctionStat.FromMarket(uName, zh, _attrs.FirstOrDefault(a => a.Slug == uName)?.Unit, val, isPos);
+                        attrParts.Add(stat.TextZh);
+                        parsedAttrs.Add(stat);
                     }
                 }
 

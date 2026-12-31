@@ -154,6 +154,19 @@ public partial class LichView : System.Windows.Controls.UserControl
         LoadRound();
     }
 
+    private void SearchLich_Click(object sender, RoutedEventArgs e)
+    {
+        new LichAuctionWindow(_mode) { Owner = Window.GetWindow(this) }.ShowDialog();
+    }
+
+    private void ListLich_Click(object sender, RoutedEventArgs e)
+    {
+        if (Window.GetWindow(this) is not MainWindow owner) return;
+        var dialog = new LichListingWindow(owner.OrderManager, _mode) { Owner = owner };
+        if (dialog.ShowDialog() == true)
+            AppDialog.Show(owner, "玄骸已上架到 Warframe Market。", "上架成功");
+    }
+
     private void Switch(object sender, RoutedEventArgs e)
     {
         _scan?.Cancel();
@@ -168,7 +181,7 @@ public partial class LichView : System.Windows.Controls.UserControl
     {
         _loading = true;
         for (int i = 0; i < Modes.Children.Count; i++)
-            ((Button)Modes.Children[i]).Style = (Style)FindResource(i == _mode ? "PrimaryBtn" : "ActionBtn");
+            ((Button)Modes.Children[i]).Style = (Style)FindResource(i == _mode ? "SubTabActiveBtn" : "SubTabBtn");
         Correction.IsExpanded = _mode == 2;
         Correction.Header = _mode == 2 ? "杀毒卡" : "手动校准";
         HuntPanel.Visibility = _mode == 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -277,7 +290,7 @@ public partial class LichView : System.Windows.Controls.UserControl
 
     private void Reset(object sender, RoutedEventArgs e)
     {
-        if (System.Windows.MessageBox.Show(Window.GetWindow(this), "清空当前类型的记录并开始新一轮？", "玄骸解密",
+        if (AppDialog.Show(Window.GetWindow(this), "清空当前类型的记录并开始新一轮？", "玄骸解密",
             MessageBoxButton.YesNo) != MessageBoxResult.Yes) return;
         if (_mode == 0) HideHunt();
         _scan?.Cancel();
@@ -528,8 +541,9 @@ public partial class LichView : System.Windows.Controls.UserControl
             var row = new DockPanel();
             if (option != null)
             {
-                var tag = new TextBlock { Text = option.Element, FontSize = 11.5, Margin = new Thickness(5, 0, 0, 0),
+                var tag = new TextBlock { Text = option.Element, Margin = new Thickness(5, 0, 0, 0),
                     VerticalAlignment = VerticalAlignment.Center, Foreground = (Brush)FindResource(option.ColorKey) };
+                tag.SetResourceReference(TextBlock.FontSizeProperty, UiScaleManager.FontSizeMetaKey);
                 DockPanel.SetDock(tag, Dock.Right);
                 row.Children.Add(tag);
             }
@@ -645,7 +659,7 @@ public partial class LichView : System.Windows.Controls.UserControl
     {
         var panel = new StackPanel();
         var header = new DockPanel();
-        var close = new Button { Content = "×", Style = (Style)FindResource("PillBtn") };
+        var close = new Button { Style = (Style)FindResource("DialogCloseButton"), Width = 26, Height = 26 };
         close.Click += (_, _) => _overlay?.Close();
         DockPanel.SetDock(close, Dock.Right);
         header.Children.Add(close);

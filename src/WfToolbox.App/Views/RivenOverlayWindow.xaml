@@ -32,14 +32,6 @@
                 <Trigger Property="IsPressed" Value="True"><Setter Property="Opacity" Value="0.8"/></Trigger>
             </Style.Triggers>
         </Style>
-        <Style x:Key="OverlayCloseButton" TargetType="Button" BasedOn="{StaticResource OverlayIconButton}">
-            <Style.Triggers>
-                <Trigger Property="IsMouseOver" Value="True">
-                    <Setter Property="Background" Value="#5B303C"/>
-                    <Setter Property="Foreground" Value="#FFD4DB"/>
-                </Trigger>
-            </Style.Triggers>
-        </Style>
         <DataTemplate x:Key="RivenPanelTemplate">
             <Border Width="332" Background="#F21E182B" BorderBrush="#88A855F7" BorderThickness="1.5" CornerRadius="10" Padding="12,10">
                 <Border.Effect>
@@ -53,7 +45,7 @@
                             <Border Background="#38A855F7" CornerRadius="4" Padding="5,2" Margin="6,0,4,0" VerticalAlignment="Center">
                                 <TextBlock Text="{Binding SlotSideLabel}" FontSize="10" FontWeight="SemiBold" Foreground="#F3E8FF"/>
                             </Border>
-                            <Button Click="RescanBtn_Click" Margin="0,0,2,0" AutomationProperties.Name="刷新">
+                            <Button Click="RescanBtn_Click" Margin="0,0,4,0" AutomationProperties.Name="刷新">
                                 <Button.Style>
                                     <Style TargetType="Button" BasedOn="{StaticResource OverlayIconButton}">
                                         <Setter Property="ToolTip" Value="重新扫描当前画面紫卡"/>
@@ -68,12 +60,7 @@
                                       Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
                                       StrokeThickness="1.35" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
                             </Button>
-                            <Button Style="{StaticResource OverlayCloseButton}" ToolTip="关闭紫卡浮层" Click="CloseBtn_Click"
-                                    AutomationProperties.Name="关闭紫卡浮层">
-                                <Path Data="M1,1 L11,11 M11,1 L1,11" Width="11" Height="11" Stretch="Uniform"
-                                      Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
-                                      StrokeThickness="1.35" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
-                            </Button>
+                            <Button Style="{StaticResource DialogCloseButton}" Click="CloseBtn_Click" ToolTip="关闭紫卡浮层" AutomationProperties.Name="关闭紫卡浮层" Width="24" Height="24"/>
                         </StackPanel>
 
                         <Border Width="30" Height="30" CornerRadius="15" Background="{Binding OverallGradeBg}" BorderBrush="#66FFFFFF" BorderThickness="1" Margin="0,0,9,0">
@@ -82,9 +69,9 @@
 
                         <Grid>
                             <StackPanel VerticalAlignment="Center">
-                                <TextBlock Text="{Binding WeaponTitleZh}" FontSize="14.5" FontWeight="Bold" Foreground="#E9D5FF"
+                                <TextBlock Text="{Binding WeaponTitleZh}" FontSize="15" FontWeight="Bold" Foreground="#E9D5FF"
                                            TextTrimming="CharacterEllipsis" ToolTip="{Binding WeaponTitleZh}"/>
-                                <TextBlock Text="{Binding DispositionAndRankText}" FontSize="10.5" Foreground="#C4B5FD" Margin="0,1,0,0"/>
+                                <TextBlock Text="{Binding DispositionAndRankText}" FontSize="11" Foreground="#C4B5FD" Margin="0,1,0,0"/>
                             </StackPanel>
                             <Thumb x:Name="DragHandle" Cursor="SizeAll" ToolTip="拖动并保存此卡位置"
                                    DragDelta="Title_DragDelta" DragCompleted="Title_DragCompleted"
@@ -111,9 +98,9 @@
                                         </Grid.ColumnDefinitions>
                                         <DockPanel Grid.Column="0" VerticalAlignment="Center">
                                             <TextBlock Text="{Binding TagDot}" FontSize="11" FontWeight="Bold" Foreground="{Binding DotColor}" Margin="0,0,5,0" VerticalAlignment="Center"/>
-                                            <TextBlock Text="{Binding StatText}" FontSize="11.5" FontWeight="SemiBold" Foreground="#F8FAFC" TextTrimming="CharacterEllipsis" ToolTip="{Binding RangeTip}"/>
+                                            <TextBlock Text="{Binding StatText}" FontSize="12" FontWeight="SemiBold" Foreground="#F8FAFC" TextTrimming="CharacterEllipsis" ToolTip="{Binding RangeTip}"/>
                                         </DockPanel>
-                                        <TextBlock Grid.Column="1" Text="{Binding PercentText}" FontSize="11.5" FontWeight="Bold" Foreground="#FFFFFF"
+                                        <TextBlock Grid.Column="1" Text="{Binding PercentText}" FontSize="12" FontWeight="Bold" Foreground="#FFFFFF"
                                                    Margin="0,0,6,0" TextAlignment="Right" Typography.NumeralAlignment="Tabular"
                                                    VerticalAlignment="Center" ToolTip="{Binding RangeTip}"/>
                                         <views:RivenDispositionBar Grid.Column="2" Style="{StaticResource RivenDispositionBar}"
@@ -128,8 +115,26 @@
 
                     <!-- 3. 相似词条在线拍卖参考价（3×2 紧凑卡片矩阵，单击复制 /w 私聊） -->
                     <DockPanel Margin="0,0,0,5">
-                        <TextBlock Text="相似词条在线参考价 (单击复制私聊)" FontSize="11.5" FontWeight="SemiBold" Foreground="#DDD6FE"/>
-                        <TextBlock DockPanel.Dock="Right" HorizontalAlignment="Right" Text="{Binding SimilarStatusText}" FontSize="10.5" Foreground="#94A3B8"/>
+                        <Button DockPanel.Dock="Right" Content="上架紫卡" Width="56" Height="21" Margin="7,0,0,0"
+                                Foreground="#FAF5FF" FontSize="11" FontWeight="SemiBold" Click="ListRiven_Click"
+                                ToolTip="核对词条与价格，确认后才会提交">
+                            <Button.Style>
+                                <Style TargetType="Button" BasedOn="{StaticResource OverlayIconButton}">
+                                    <Setter Property="Background" Value="#7139AC"/>
+                                    <Style.Triggers>
+                                        <Trigger Property="IsMouseOver" Value="True">
+                                            <Setter Property="Background" Value="#9052D4"/>
+                                        </Trigger>
+                                        <DataTrigger Binding="{Binding OpenListing}" Value="{x:Null}">
+                                            <Setter Property="Visibility" Value="Collapsed"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Button.Style>
+                        </Button>
+                        <TextBlock DockPanel.Dock="Right" VerticalAlignment="Center" Text="{Binding SimilarStatusText}" FontSize="11" Foreground="#C4B5D9"/>
+                        <TextBlock Text="相似词条参考价 · 单击复制私聊" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                                   FontSize="12" FontWeight="SemiBold" Foreground="#DDD6FE"/>
                     </DockPanel>
 
                     <ItemsControl ItemsSource="{Binding SimilarCards}">
@@ -145,14 +150,14 @@
                                         <ControlTemplate TargetType="Button">
                                             <Border x:Name="sbd" Background="#22FFFFFF" BorderBrush="#26FFFFFF" BorderThickness="1" CornerRadius="6" Padding="6,5">
                                                 <StackPanel>
-                                                    <DockPanel Margin="0,0,0,3">
-                                                        <TextBlock Text="{Binding SimilarityText}" FontSize="10" FontWeight="Bold" Foreground="#A5F3FC" VerticalAlignment="Center"/>
-                                                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                                                    <TextBlock Text="{Binding SimilarityText, StringFormat=相似度 {0}}" FontSize="10" FontWeight="Bold" Foreground="#A5F3FC"/>
+                                                    <Viewbox StretchDirection="DownOnly" HorizontalAlignment="Left" Margin="0,1,0,3">
+                                                        <StackPanel Orientation="Horizontal">
                                                             <TextBlock Text="{Binding PriceText}" FontSize="11" FontWeight="Bold" Foreground="#FFFFFF" Margin="0,0,3,0"/>
                                                             <Image Source="{StaticResource IconPlatinum}" Width="11" Height="11"/>
                                                         </StackPanel>
-                                                    </DockPanel>
-                                                    <TextBlock Text="{Binding AttrLinesText}" FontSize="9.8" Foreground="#E2E8F0" LineHeight="13" TextTrimming="CharacterEllipsis" MaxHeight="54"/>
+                                                    </Viewbox>
+                                                    <TextBlock Text="{Binding AttrLinesText}" FontSize="10" Foreground="#E2E8F0" LineHeight="13" TextTrimming="CharacterEllipsis" MaxHeight="54"/>
                                                 </StackPanel>
                                             </Border>
                                             <ControlTemplate.Triggers>
@@ -172,17 +177,17 @@
 
                     <!-- 4. 该武器毕业词条推荐（命中项高亮发光！） -->
                     <DockPanel Margin="0,0,0,3">
-                        <TextBlock Text="毕业词条推荐" FontSize="11.5" FontWeight="SemiBold" Foreground="#DDD6FE" ToolTip="{Binding ArchetypeHintText}"/>
+                        <TextBlock Text="毕业词条推荐" FontSize="12" FontWeight="SemiBold" Foreground="#DDD6FE" ToolTip="{Binding ArchetypeHintText}"/>
                         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" HorizontalAlignment="Right">
                             <Border Background="#557C3AED" CornerRadius="3" Padding="5,1" Margin="0,0,4,0">
-                                <TextBlock Text="核心必选" FontSize="9.5" Foreground="#F3E8FF"/>
+                                <TextBlock Text="核心必选" FontSize="10" Foreground="#F3E8FF"/>
                             </Border>
                             <Border Background="#24FFFFFF" CornerRadius="3" Padding="5,1">
-                                <TextBlock Text="优质可选" FontSize="9.5" Foreground="#CBD5E1"/>
+                                <TextBlock Text="优质可选" FontSize="10" Foreground="#CBD5E1"/>
                             </Border>
                         </StackPanel>
                     </DockPanel>
-                    <TextBlock Text="{Binding ArchetypeHintText}" FontSize="9.8" Foreground="#A78BFA" TextTrimming="CharacterEllipsis" ToolTip="{Binding ArchetypeHintText}" Margin="0,0,0,5"/>
+                    <TextBlock Text="{Binding ArchetypeHintText}" FontSize="10" Foreground="#A78BFA" TextTrimming="CharacterEllipsis" ToolTip="{Binding ArchetypeHintText}" Margin="0,0,0,5"/>
 
                     <Grid>
                         <Grid.ColumnDefinitions>
@@ -196,7 +201,7 @@
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate>
                                         <Border Background="{Binding TagBg}" BorderBrush="{Binding TagBorder}" BorderThickness="1" CornerRadius="4" Padding="6,2" Margin="0,0,4,4">
-                                            <TextBlock Text="{Binding Label}" FontSize="10.5" FontWeight="{Binding TagWeight}" Foreground="{Binding TagFg}"/>
+                                            <TextBlock Text="{Binding Label}" FontSize="11" FontWeight="{Binding TagWeight}" Foreground="{Binding TagFg}"/>
                                         </Border>
                                     </DataTemplate>
                                 </ItemsControl.ItemTemplate>

@@ -23,6 +23,7 @@ public class SubFilterPillVm
 
 public class ComponentSlotVm : INotifyPropertyChanged
 {
+    public IReadOnlyList<string> Grades { get; init; } = [];
     private ImageSource? _iconSource;
     private Func<Action<ImageSource>, ImageSource?>? _iconLoader;
     internal Func<Action<ImageSource>, ImageSource?>? IconLoader { init => _iconLoader = value; }
@@ -114,10 +115,14 @@ public sealed class InventoryColumnCountConverter : IMultiValueConverter
 
 public class InventoryCardVm : INotifyPropertyChanged
 {
+    public IReadOnlyList<string> Grades { get; init; } = [];
     private ImageSource? _itemImage;
     private Func<Action<ImageSource>, ImageSource?>? _imageLoader;
     internal Func<Action<ImageSource>, ImageSource?>? ImageLoader { init => _imageLoader = value; }
     public string CategoryKind { get; init; } = "parts";
+    public bool IsPlanned { get; set; }
+    public string GoalStar => IsPlanned ? "★" : "☆";
+    public string GoalTip => !IsPlanned ? "加入规划" : CategoryKind == "sets" ? "已收藏，查看制作规划" : "已加入规划，点击编辑目标";
     public bool UsesTallArtwork => CategoryKind is "mods" or "arcanes";
     public bool UsesWidenedArcaneArtwork => CategoryKind == "arcanes" &&
         ItemImage is BitmapSource bitmap && bitmap.PixelWidth < bitmap.PixelHeight * 1.28;
@@ -290,6 +295,9 @@ public partial class MainWindow
     private string? _hoverPreviewEquipName;
 
     private MarketItemEntry? _activeQuoteItem;
+    private string? _suggestedSidePrice;
+    private DateTime? _sideQuotedAt;
+    private long _sideRefreshAfter;
     private MarketPriceResult? _activeQuoteResult;
     private bool _quoteShowingBuyOrders;
     private bool _rightDrawerCollapsed;
@@ -313,7 +321,8 @@ public partial class MainWindow
         InvSortCombo.SelectedIndex = 0;
 
         ChkWhisperAlert.IsChecked = _settings.EnableWhisperAlert;
-        ChkWhisperBgOnly.IsChecked = _settings.WhisperAlertOnlyInBackground;
+        RefreshChatRegionLabel();
+        ChkWhisperTradeOcr.IsChecked = _settings.WhisperTradeOcr;
 
         InventoryMasterSwitch.IsChecked = _settings.InventorySyncEnabled;
         InvSourceCombo.ItemsSource = new[] { "warframe-api-helper", "AlecaFrame" };
@@ -322,6 +331,7 @@ public partial class MainWindow
         AutoInvMinutesInput.Text = _settings.AutoInventorySyncMinutes.ToString();
         _suppressSettingEvents = false;
 
+        QuickOrderPriceBox.TextChanged += (_, _) => _suggestedSidePrice = null;
         _inventory.Updated += () => Dispatcher.InvokeAsync(UpdateInventoryUi);
         _inventory.StatusChanged += _ => Dispatcher.InvokeAsync(UpdateInventorySyncStatusOnly);
         _inventory.DirectSyncFailed += msg => Dispatcher.InvokeAsync(() =>
@@ -345,19 +355,22 @@ public partial class MainWindow
 
     private void RefreshSideHotkeysHint()
     {
-        SideHotkeysText.Text = $"框选 {KeyLabel(_settings.ScreenQuoteHotkey)} · 出处 {KeyLabel(_settings.WikiHotkey)}";
+        SideWarframeText.ToolTip = $"框选 {KeyLabel(_settings.ScreenQuoteHotkey)} · 出处 {KeyLabel(_settings.WikiHotkey)}";
     }
 
     private void UpdateSidebarAccountCard()
     {
-        var displayName = !string.IsNullOrWhiteSpace(_mastery.DisplayName)
-            ? _mastery.DisplayName
-            : (!string.IsNullOrWhiteSpace(_logWatcher.PlayerName) ? _logWatcher.PlayerName : "Tenno");
+        bool streamer = StreamerModeState.IsEnabled;
+        var displayName = streamer
+            ? "Tenno"
+            : (!string.IsNullOrWhiteSpace(_mastery.DisplayName)
+                ? _mastery.DisplayName
+                : (!string.IsNullOrWhiteSpace(_logWatcher.PlayerName) ? _logWatcher.PlayerName : "Tenno"));
         SideAccountNameText.Text = displayName;
         var rank = _mastery.PlayerMasteryRank;
         bool enabled = _settings.InventorySyncEnabled;
-        var identity = (rank,_inventory.ActiveGlyph ?? "",enabled);
-        if (!Equals(SideRankIcon.Tag,identity) || DateTime.UtcNow >= _retryGlyph)
+        var identity = (rank, streamer ? "" : (_inventory.ActiveGlyph ?? ""), enabled, streamer);
+        if (!Equals(SideRankIcon.Tag, identity) || (!streamer && DateTime.UtcNow >= _retryGlyph))
             ShowAccountIcon(identity);
         var visibility = enabled ? Visibility.Visible : Visibility.Collapsed;
         SideLastSyncText.Visibility = InvConnectionInfo.Visibility = BtnSidebarQuickSync.Visibility = visibility;
@@ -368,20 +381,28 @@ public partial class MainWindow
         DateTime played = _logWatcher.TaskJournal?.LastPlayedUtc ?? DateTime.MinValue;
         bool stale = !synced.HasValue || played - synced.Value.UtcDateTime > TimeSpan.FromHours(1);
         string stamp = synced.HasValue ? $"{synced.Value.ToLocalTime():yyyy-MM-dd HH:mm:ss}" : "暂无记录";
-        SideLastSyncText.Text = stale ? "需要校准" : $"最近校准：{stamp}";
+        SideLastSyncText.Text = stale ? "尚未同步" : "最新同步";
         InvConnectionInfo.Text = (stale ? "需要校准　·　" : "") + $"最近校准：{stamp}";
         SideLastSyncText.ToolTip = InvConnectionInfo.ToolTip = $"{InvConnectionInfo.Text}\n最近游戏日志活动：{(played == DateTime.MinValue ? "未知" : played.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss"))}";
-        SideLastSyncText.Foreground = InvConnectionInfo.Foreground = stale ? System.Windows.Media.Brushes.Salmon : BrushGreen;
+        SideLastSyncText.SetResourceReference(TextBlock.ForegroundProperty, stale ? "AccentRed" : "AccentGreen");
+        InvConnectionInfo.Foreground = stale ? System.Windows.Media.Brushes.Salmon : BrushGreen;
         if (!IsDirectSyncRunning) return;
         SideLastSyncText.Text = _inventory.SyncStateText;
         SideLastSyncText.SetResourceReference(TextBlock.ForegroundProperty, "AccentCyan");
     }
 
     private DateTime _retryGlyph;
-    private async void ShowAccountIcon((int Rank,string Glyph,bool Enabled) identity)
+    private async void ShowAccountIcon((int Rank, string Glyph, bool Enabled, bool Streamer) identity)
     {
         SideRankIcon.Tag = identity;
         _retryGlyph = DateTime.MaxValue;
+        if (identity.Streamer)
+        {
+            SideRankIcon.Source = null;
+            SideMrBadgeText.Text = "T";
+            SideMrBadgeText.Visibility = Visibility.Visible;
+            return;
+        }
         SideRankIcon.Source = identity.Rank is >= 0 and <= 36 ? new System.Windows.Media.Imaging.BitmapImage(
             new Uri($"pack://application:,,,/WfToolbox;component/Assets/MasteryRanks/{identity.Rank}.png")) : null;
         SideMrBadgeText.Text = identity.Rank > 0 ? $"MR{identity.Rank}" : "—";
@@ -404,6 +425,7 @@ public partial class MainWindow
             _suppressSettingEvents = false;
             return;
         }
+        OrderManager.ResetTradeSync();
         _inventory.SetSyncEnabled(InventoryMasterSwitch.IsChecked == true);
         AppPaths.SaveSettings(_settings);
         UpdateInventoryUi();
@@ -412,6 +434,7 @@ public partial class MainWindow
     private void InvSource_Changed(object sender, SelectionChangedEventArgs e)
     {
         if (_suppressSettingEvents) return;
+        OrderManager.ResetTradeSync();
         _inventory.SetUseAlecaFrame(InvSourceCombo.SelectedIndex == 1);
         AppPaths.SaveSettings(_settings);
         UpdateInventorySyncStatusOnly();
@@ -439,7 +462,8 @@ public partial class MainWindow
         BtnReloadCache.Visibility = aleca ? Visibility.Visible : Visibility.Collapsed;
 
         // 同步进行中禁用按钮，重复点击不会再次触发
-        BtnSidebarQuickSync.IsEnabled = BtnSettingsSyncAction.IsEnabled = !IsDirectSyncRunning;
+        BtnSidebarQuickSync.IsEnabled = BtnRailSyncCompact.IsEnabled = BtnSettingsSyncAction.IsEnabled = !IsDirectSyncRunning;
+        RailSyncCompactIcon.Text = IsDirectSyncRunning ? "\uE916" : "\uE895";
         if (IsDirectSyncRunning)
         {
             BtnSidebarQuickSync.Content = "⏳";
@@ -528,14 +552,15 @@ public partial class MainWindow
         }).ToList();
     }
 
-    private ComponentSlotVm BuildSlotVm(EquipmentPartSlotInfo slot, MasteryCatalogItem? ownerEquip, string equipEnFallback)
+    private ComponentSlotVm BuildSlotVm(EquipmentPartSlotInfo slot, MasteryCatalogItem? ownerEquip, string equipEnFallback, bool showGrades = true)
     {
         var vm = new ComponentSlotVm
         {
             OwnerEquipment = ownerEquip,
             EquipmentEnFallback = equipEnFallback,
             PartNameZh = slot.PartNameZh,
-            SlotTooltip = $"{slot.PartNameZh}：{ModalComponentVm.FormatCompactCount(slot.OwnedTotalForCraft)} / {slot.RequiredCount} {(slot.IsComplete ? "已拥有 ✔" : "点击查看出处与交易")}",
+            Grades = showGrades ? _market.GradesFor(slot.PartSlug) : [],
+            SlotTooltip = slot.ComponentStock != null ? $"{slot.PartNameZh}\n{slot.ComponentStock}" : $"{slot.PartNameZh}：{ModalComponentVm.FormatCompactCount(slot.OwnedTotalForCraft)} / {slot.RequiredCount} {(slot.IsComplete ? "已拥有 ✔" : "点击查看出处与交易")}",
             IsComplete = slot.IsComplete,
             CountText = slot.OwnedTotalForCraft > 0 ? ModalComponentVm.FormatCompactCount(slot.OwnedTotalForCraft) : "",
             IconLoader = onLoaded => _visuals.GetImmediateOrCachedImage(slot.PartSlug, slot.PartNameEn, onLoaded)
@@ -610,6 +635,7 @@ public partial class MainWindow
                     CategoryKind = "parts",
                     Slug = x.Part.Slug,
                     TitleZh = x.Part.NameZh,
+                    Grades = _market.GradesFor(x.Part.Slug),
                     TitleEn = x.Part.NameEn,
                     FullTooltip = $"{x.Part.NameZh}（点击卡片查看掉落遗物与详情）",
                     SubtitleText = sub,
@@ -723,13 +749,16 @@ public partial class MainWindow
         }
 
         InvEmptyStateCard.Visibility = Visibility.Collapsed;
+        foreach (var card in cards)
+            card.IsPlanned = card.CategoryKind == "sets" && _mastery.FindCatalogByEnglishName(card.EquipmentEn) is { } equipment
+                ? IsMasteryFavorited(equipment.UniqueName) : Page15.IsTracked(InventoryGoal(card));
         InvCardsItemsControl.ItemsSource = cards;
     }
 
     private InventoryCardVm BuildSetCard(PrimeSetProgressRow s, bool resurgence = false)
     {
         var catItem = _mastery.FindCatalogByEnglishName(s.EquipmentEn);
-        var miniSlots = s.PartSlots.Select(slot => BuildSlotVm(slot, catItem, s.EquipmentEn)).ToList();
+        var miniSlots = s.PartSlots.Select(slot => BuildSlotVm(slot, catItem, s.EquipmentEn, showGrades: false)).ToList();
 
         var card = new InventoryCardVm
         {
@@ -949,6 +978,8 @@ public partial class MainWindow
             _settings.MasteryFavorites.Add(uniqueName);
         AppPaths.SaveSettings(_settings);
         Page15?.RefreshPlanner();
+        if (!Page0.IsVisible) _masteryPageDirty = true;
+        InvalidateInventoryPage();
         UpdateMasteryXpBarSegments();
     }
 
@@ -1027,7 +1058,7 @@ public partial class MainWindow
     private void MasteryModeBtn_Click(object sender, RoutedEventArgs e)
     {
         if (sender is not System.Windows.Controls.Button btn || btn.Tag is not string mode) return;
-        _activeMasteryMode = mode;
+        _activeMasteryMode = _activeMasteryMode == mode ? "全部" : mode;
 
         var buttons = new (System.Windows.Controls.Button Btn, string Key)[]
         {
@@ -1036,7 +1067,7 @@ public partial class MainWindow
             (MasteryModeLevelingBtn, "升级中"),
             (MasteryModeDoneBtn, "已精通"),
             (MasteryModePlatinumBtn, "按白金"),
-            (MasteryModeAllBtn, "全部")
+            (MasteryModeUnvaultedBtn, "出库")
         };
         foreach (var (b, k) in buttons)
             b.Style = (Style)FindResource(_activeMasteryMode == k ? "SegPillActiveBtn" : "SegPillBtn");
@@ -1053,7 +1084,6 @@ public partial class MainWindow
             return;
         }
 
-        // 仅收集未精通可交易装备当前缺失的部件与整套 slug（去重）
         var unmastered = _mastery.QueryProgress("全部", "", "未精通");
         var slugs = new List<string>();
         foreach (var x in unmastered)
@@ -1150,7 +1180,9 @@ public partial class MainWindow
             : 0;
         MasterySummaryBadge.Text = string.IsNullOrEmpty(_mastery.DisplayName)
             ? $"已满级精通 {_mastery.TotalMasteredCount} / {_mastery.TotalCatalogCount} 件装备"
-            : $"{_mastery.DisplayName} (段位 MR.{_mastery.PlayerMasteryRank})  ·  已满级精通 {_mastery.TotalMasteredCount} / {_mastery.TotalCatalogCount} 件";
+            : StreamerModeState.IsEnabled
+                ? $"段位 MR.{_mastery.PlayerMasteryRank}  ·  已满级精通 {_mastery.TotalMasteredCount} / {_mastery.TotalCatalogCount} 件"
+                : $"{_mastery.DisplayName} (段位 MR.{_mastery.PlayerMasteryRank})  ·  已满级精通 {_mastery.TotalMasteredCount} / {_mastery.TotalCatalogCount} 件";
         MasteryOverallPercentText.Text = _mastery.HasMasteryXpEstimate
             ? $"{_mastery.RankProgressPercent:0.0}%"
             : $"{totalPct:0.0}%";
@@ -1198,7 +1230,9 @@ public partial class MainWindow
 
         var cat = MasteryCategoryCombo.SelectedItem as string ?? "全部";
         var q = MasterySearchInput?.Text ?? "";
-        var baseFilter = _activeMasteryMode is "已有部件" or "按白金" ? "未精通" : _activeMasteryMode;
+        var baseFilter = _activeMasteryMode is "已有部件" or "按白金"
+            ? "未精通"
+            : (_activeMasteryMode == "出库" ? "全部" : _activeMasteryMode);
         var items = _mastery.QueryProgress(cat, q, baseFilter);
 
         if (_masteryGroup >= 0)
@@ -1206,6 +1240,7 @@ public partial class MainWindow
 
         bool ownedOnly = _activeMasteryMode == "已有部件";
         bool platMode = _activeMasteryMode == "按白金";
+        bool unvaultedMode = _activeMasteryMode == "出库";
         var profiles = items.Select(x =>
         {
             var profile = _inventory.BuildFullComponentProfile(x.Item);
@@ -1230,6 +1265,12 @@ public partial class MainWindow
                 .OrderBy(p => p.quote.EstimatedPlatinum.HasValue ? 0 : 1)
                 .ThenBy(p => p.quote.EstimatedPlatinum ?? int.MaxValue)
                 .ThenBy(p => p.quote.MissingPartCount)
+                .ThenBy(p => p.x.Item.NameZh, StringComparer.Ordinal);
+        }
+        else if (unvaultedMode)
+        {
+            profiles = profiles.Where(p => p.profile.IsPrimeOrVaultable && !p.profile.Vaulted)
+                .OrderBy(p => p.x.IsMastered)
                 .ThenBy(p => p.x.Item.NameZh, StringComparer.Ordinal);
         }
 
@@ -1283,19 +1324,27 @@ public partial class MainWindow
     private void ToggleRightDrawer_Click(object sender, RoutedEventArgs e)
     {
         _rightDrawerCollapsed = !_rightDrawerCollapsed;
-        RightDrawerCol.Width = _rightDrawerCollapsed ? new GridLength(0) : new GridLength(328);
+        RightDrawerCol.Width = _rightDrawerCollapsed ? new GridLength(0) : new GridLength(UiScaleManager.Current.RightDrawerWidth);
         RightDrawerBorder.Visibility = _rightDrawerCollapsed ? Visibility.Collapsed : Visibility.Visible;
-        BtnToggleRightDrawer.Content = _rightDrawerCollapsed ? "◫ 展开侧栏" : "◫ 收起侧栏";
+        BtnToggleRightDrawer.Content = _rightDrawerCollapsed ? "展开抽屉" : "收起抽屉";
     }
 
-    private void SwitchRightDrawerTab(int tabIdx)
+    private void SwitchRightDrawerTab(int tabIdx, bool auctions = false)
     {
+        if (!auctions && RivenAuctionPanel.Visibility == Visibility.Visible)
+        {
+            _auctionRequest++;
+            _continuousGrade = false;
+            RivenOutputBox.ItemsSource = null;
+        }
+        RivenAuctionPanel.Visibility = Visible(auctions);
+        RivenRefPrice.Visibility = RivenRefOffers.Visibility = Visible(!auctions);
         if (_rightDrawerCollapsed)
         {
             _rightDrawerCollapsed = false;
-            RightDrawerCol.Width = new GridLength(328);
+            RightDrawerCol.Width = new GridLength(UiScaleManager.Current.RightDrawerWidth);
             RightDrawerBorder.Visibility = Visibility.Visible;
-            BtnToggleRightDrawer.Content = "◫ 收起侧栏";
+            BtnToggleRightDrawer.Content = "收起抽屉";
         }
 
         UIElement[] bodies = { SidePanelTimers, SidePanelFissures, SidePanelMarket, SidePanelStanding };
@@ -1304,8 +1353,8 @@ public partial class MainWindow
         if (tabIdx == 3) RefreshStandingSidebar();
         for (int i = 0; i < bodies.Length; i++)
         {
-            bodies[i].Visibility = i == tabIdx ? Visibility.Visible : Visibility.Collapsed;
-            btns[i].Style = (Style)FindResource(i == tabIdx ? "SegPillActiveBtn" : "SegPillBtn");
+            bodies[i].Visibility = Visible(i == tabIdx && !auctions);
+            btns[i].Style = (Style)FindResource(i == tabIdx ? "DrawerTabActiveBtn" : "DrawerTabBtn");
         }
     }
 
@@ -1321,7 +1370,7 @@ public partial class MainWindow
     private void OpenFissureSettings_Click(object sender, RoutedEventArgs e)
     {
         SwitchToTab(7);
-        SettingsTabs.SelectedIndex = 0;
+        SettingsTabs.SelectedItem = WatchNoticeTab;
     }
 
     private void OpenMyOrdersPage_Click(object sender, RoutedEventArgs e)
@@ -1332,7 +1381,7 @@ public partial class MainWindow
     }
 
     public async Task OpenItemInRightMarketDrawerAsync(MarketItemEntry item, int suggestedQty = 1, int? suggestedRank = null,
-        MarketPriceResult? capturedQuote = null)
+        MarketPriceResult? capturedQuote = null, bool refreshing = false)
     {
         _pendingScreenSidebarQuote = null;
         SwitchRightDrawerTab(2);
@@ -1341,13 +1390,18 @@ public partial class MainWindow
         _activeQuoteResult = null;
         MarketOrdersBox.ItemsSource = null;
         MarketOrdersBox.Tag = null;
-        QuickOrderPriceBox.Clear();
+        BtnQuoteSideSell.Content = "在线卖单";
+        BtnQuoteSideBuy.Content = "在线求购";
+        _sideQuotedAt = null;
+        _sideRefreshAfter = refreshing ? Environment.TickCount64 + 3000 : 0;
+        if (!refreshing || QuickOrderPriceBox.Text == _suggestedSidePrice) QuickOrderPriceBox.Clear();
+        _suggestedSidePrice = null;
         MarketSearchInput.Text = item.NameZh;
         StopFilter(MarketSearchInput);
         SideQuoteTitleText.Text = $"{item.NameZh} ({item.NameEn})";
         MarketPriceHeader.Text = "正在查询实时买卖盘报价…";
 
-        QuickOrderQtyBox.Text = Math.Max(1, suggestedQty).ToString();
+        if (!refreshing) QuickOrderQtyBox.Text = Math.Max(1, suggestedQty).ToString();
         if (item.MaxRank.HasValue && item.MaxRank.Value > 0)
         {
             QuickOrderRankPanel.Visibility = Visibility.Visible;
@@ -1363,9 +1417,14 @@ public partial class MainWindow
         await SideHistory.LoadQuoteAsync(_market, item, suggestedRank, res =>
         {
             _activeQuoteResult = res;
+            _sideQuotedAt = res != null && capturedQuote == null ? DateTime.Now : null;
             if (res is { LowestPlatinum: > 0 })
             {
-                if (string.IsNullOrWhiteSpace(QuickOrderPriceBox.Text)) QuickOrderPriceBox.Text = res.LowestPlatinum.ToString();
+                if (string.IsNullOrWhiteSpace(QuickOrderPriceBox.Text))
+                {
+                    QuickOrderPriceBox.Text = res.LowestPlatinum.ToString();
+                    _suggestedSidePrice = QuickOrderPriceBox.Text;
+                }
 
             }
             RenderRightDrawerQuotes();
@@ -1395,8 +1454,17 @@ public partial class MainWindow
             return;
 
         var res = _activeQuoteResult;
-        int minSell = res?.LowestPlatinum ?? 0;
-        int maxBuy = res?.HighestBuyPlatinum ?? 0;
+        if (res == null)
+        {
+            MarketPriceHeader.Text = "实时查价失败，请稍后点击搜索刷新";
+            MarketOrdersBox.ItemsSource = null;
+            MarketOrdersBox.Tag = null;
+            BtnQuoteSideSell.Content = "在线卖单";
+            BtnQuoteSideBuy.Content = "在线求购";
+            return;
+        }
+        int minSell = res.LowestPlatinum;
+        int maxBuy = res.HighestBuyPlatinum;
         BtnQuoteSideSell.Content = minSell > 0 ? $"卖单 · 最低 {minSell}p" : "在线卖单";
         BtnQuoteSideBuy.Content = maxBuy > 0 ? $"求购 · 最高 {maxBuy}p" : "在线求购";
 
@@ -1407,6 +1475,7 @@ public partial class MainWindow
 
         MarketPriceHeader.Text = string.Join("  ·  ", new[]
         {
+            _sideQuotedAt?.ToString("HH:mm:ss") ?? "框选报价 · 点击搜索刷新",
             minSell > 0 ? $"最低卖 {minSell}p (均 {res!.Top5AvgPlatinum}p)" : "暂无卖单",
             _activeQuoteItem.Ducats > 0 ? $"{_activeQuoteItem.Ducats} 杜卡德" : null,
             stockText,
@@ -1423,7 +1492,10 @@ public partial class MainWindow
 
         var roleText = _quoteShowingBuyOrders ? "买家" : "卖家";
         MarketOrdersBox.ItemsSource = orders.Take(5).Select(o =>
-            $"{o.Platinum} 白金 (×{o.Quantity})  ·  {roleText}: {o.SellerName} [{o.Status}]  (双击复制 /w)").ToList();
+        {
+            string seller = StreamerModeState.MaskSellerName(o.SellerName, OrderManager.AccountName, _mastery.DisplayName, _logWatcher.PlayerName);
+            return $"{o.Platinum} 白金 (×{o.Quantity})  ·  {roleText}: {seller} [{o.Status}]  (双击复制 /w)";
+        }).ToList();
         MarketOrdersBox.Tag = orders;
     }
 
@@ -1441,10 +1513,10 @@ public partial class MainWindow
             return;
         }
 
-        if (!int.TryParse(QuickOrderPriceBox.Text, out int price) || price <= 0 ||
-            !int.TryParse(QuickOrderQtyBox.Text, out int qty) || qty <= 0)
+        if (!int.TryParse(QuickOrderPriceBox.Text, out int price) || price is < 1 or > 900000 ||
+            !int.TryParse(QuickOrderQtyBox.Text, out int qty) || qty is < 1 or > 9999)
         {
-            ShowQuickPostFeedback("请填写有效的正整数单价与数量。", isError: true);
+            ShowQuickPostFeedback("单价应为 1–900000，数量应为 1–9999。", isError: true);
             return;
         }
 
@@ -1452,21 +1524,30 @@ public partial class MainWindow
         string side = QuickOrderSideCombo.SelectedIndex == 1 ? "buy" : "sell";
         var actionLabel = side == "sell" ? "出售" : "求购";
 
-        if (System.Windows.MessageBox.Show(
-                this,
-                $"确认公开上架【{actionLabel}】{_activeQuoteItem.NameZh}\n单价：{price} 白金  ×  数量：{qty}？",
-                "确认快速发布挂单",
-                MessageBoxButton.OKCancel,
-                MessageBoxImage.Question) != MessageBoxResult.OK)
-        {
-            return;
-        }
-
+        var item = _activeQuoteItem;
+        var account = OrderManager.AccountName;
         BtnQuickPostSubmit.IsEnabled = false;
-        BtnQuickPostSubmit.Content = "发布中…";
+        BtnQuickPostSubmit.Content = "核对状态…";
         try
         {
-            var (ok, msg) = await OrderManager.QuickPostOrderAsync(_activeQuoteItem, side, price, qty, rank);
+            var status = await OrderManager.ReadPresenceAsync();
+            if (status == null || !OrderManager.Connected || account != OrderManager.AccountName)
+            {
+                ShowQuickPostFeedback("无法确认当前账号状态，请稍后重试。", true);
+                return;
+            }
+            var title = $"{actionLabel}  ·  {item.NameZh}" + (QuickOrderRankPanel.IsVisible ? $"  ·  等级 {rank}" : "");
+            var dialog = new QuickOrderDialog(title, price, qty, status == "invisible") { Owner = this };
+            if (dialog.ShowDialog() != true) return;
+            if (account != OrderManager.AccountName || !OrderManager.Connected) { ShowQuickPostFeedback("账号已变更，请重新确认。", true); return; }
+            if (dialog.GoOnline && !await OrderManager.ChangePresenceAsync("ingame"))
+            {
+                ShowQuickPostFeedback("未能确认切换为游戏中，未发布挂单。", true);
+                return;
+            }
+            if (account != OrderManager.AccountName || !OrderManager.Connected) { ShowQuickPostFeedback("账号已变更，请重新确认。", true); return; }
+            BtnQuickPostSubmit.Content = "发布中…";
+            var (ok, msg) = await OrderManager.QuickPostOrderAsync(item, side, price, qty, rank);
             ShowQuickPostFeedback(msg, isError: !ok);
         }
         finally
@@ -1516,7 +1597,7 @@ public partial class MainWindow
 
     private bool ConfirmHelperDownload() =>
         _settings.UseAlecaFrame || WarframeApiHelper.IsInstalled() ||
-        System.Windows.MessageBox.Show(this,
+        AppDialog.Show(this,
             $"同步库存需要组件 warframe-api-helper {WarframeApiHelper.Version}（约 0.9 MB）。\n它会读取游戏内存中的登录凭证，可能违反 Warframe 服务条款并导致账号受限，风险由您自行承担。\n\n现在下载并继续同步吗？",
             "缺少组件", MessageBoxButton.YesNo, MessageBoxImage.Warning) == MessageBoxResult.Yes;
 
@@ -1567,7 +1648,7 @@ public partial class MainWindow
         bool ok = _inventory.ImportFromFile(dlg.FileName, out var msg);
         InvSettingsStatus.Text = msg;
         UpdateInventoryUi();
-        System.Windows.MessageBox.Show(this, msg, ok ? "库存导入成功" : "导入失败",
+        AppDialog.Show(this, msg, ok ? "库存导入成功" : "导入失败",
             MessageBoxButton.OK, ok ? MessageBoxImage.Information : MessageBoxImage.Warning);
     }
 
@@ -1598,6 +1679,41 @@ public partial class MainWindow
 
     private void AutoInvMinutesInput_LostFocus(object sender, RoutedEventArgs e) =>
         AutoInvMinutesInput.Text = _settings.AutoInventorySyncMinutes.ToString();
+
+    private void RefreshChatRegionLabel() => ChatRegionLabel.Text =
+        _settings.WhisperChatRegion == null ? "聊天区域 · 默认左下角" : "聊天区域 · 自定义";
+
+    private void ResetChatRegion_Click(object sender, RoutedEventArgs e)
+    {
+        _settings.WhisperChatRegion = null;
+        AppPaths.SaveSettings(_settings);
+        RefreshChatRegionLabel();
+    }
+
+    private async void PickChatRegion_Click(object sender, RoutedEventArgs e)
+    {
+        WhisperAlertService.BringWarframeToForeground();
+        for (int i = 0; i < 20 && !WhisperAlertService.IsWarframeInForeground(); i++) await Task.Delay(75);
+        await Task.Delay(200);
+        var game = WhisperAlertService.ForegroundGameWindow();
+        if (!WhisperVision.TryClientArea(game, out var area))
+        {
+            AppDialog.Show(this, "请先打开游戏并展开聊天框，再进行框选。", "聊天区域");
+            return;
+        }
+        using var selection = ScreenSelectionWindow.SelectFrozen(false, out var rect, "请框选聊天消息区域，包含发送者、物品和价格。按 ESC 取消");
+        if (selection == null) return;
+        Activate();
+        var region = WhisperVision.Normalize(area, rect);
+        if (region == null)
+        {
+            AppDialog.Show(this, "请在游戏窗口内框选完整的聊天消息区域。", "聊天区域");
+            return;
+        }
+        _settings.WhisperChatRegion = region;
+        AppPaths.SaveSettings(_settings);
+        RefreshChatRegionLabel();
+    }
 
     private void TestWhisperAlert_Click(object sender, RoutedEventArgs e) =>
         _whisperAlert.TriggerTestAlert();

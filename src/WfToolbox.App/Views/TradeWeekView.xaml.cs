@@ -10,7 +10,15 @@ public partial class TradeWeekView : System.Windows.Controls.UserControl
 {
     private IReadOnlyList<TradeDay> _days = [];
     private DateTime _start;
-    public double? LastAveragePrice => _days.Count == 0 ? null : MarketTradeWeek.Average(_days);
+    public int DayCount { get; set; } = 7;
+    public double? LastAveragePrice
+    {
+        get
+        {
+            var week = _days.Where(d => d.Date >= _start.AddDays(DayCount - 7)).ToArray();
+            return week.Length == 0 ? null : MarketTradeWeek.Average(week);
+        }
+    }
 
     public TradeWeekView() => InitializeComponent();
 
@@ -22,11 +30,12 @@ public partial class TradeWeekView : System.Windows.Controls.UserControl
         int request = ++_request;
         var today = DateTime.UtcNow.Date;
         void Show(IReadOnlyList<TradeDay> days, MarketSellOrder? offer, string message) =>
-            Display(days, today.AddDays(-7), offer?.Platinum ?? 0, offer?.Rank, message);
+            Display(days, today.AddDays(-DayCount), offer?.Platinum ?? 0, offer?.Rank, message);
 
         Show([], null, "正在查询历史成交…");
         var quotes = capturedQuote == null
-            ? market.FetchTopPriceAsync(item, item.MaxRank.HasValue ? suggestedRank : null, spec)
+            ? market.FetchTopPriceAsync(item, item.MaxRank.HasValue ? suggestedRank : null, spec,
+                priority: MarketRequestPriority.Interactive, forceRefresh: true)
             : Task.FromResult<MarketPriceResult?>(capturedQuote);
         var history = market.FetchTradeHistoryAsync(item.Slug);
         var res = await quotes;
@@ -35,22 +44,28 @@ public partial class TradeWeekView : System.Windows.Controls.UserControl
         var json = await history;
         if (request != _request) return;
         var offer = res?.TopOrders.FirstOrDefault();
-        if (offer?.PerTrade > 1) { Show([], offer, $"最低挂单每笔 {offer.PerTrade} 件，暂无同规格比较"); return; }
-        if (json == null) { Show([], offer, "历史行情暂不可用"); return; }
+        var comparable = offer ?? new MarketSellOrder { Rank = spec?.Rank ?? (item.MaxRank.HasValue ? suggestedRank ?? 0 : null),
+            Subtype = spec?.Subtype, AmberStars = spec?.Amber, CyanStars = spec?.Cyan, Charges = spec?.Charges };
+        ShowHistory(json, today, comparable, offer?.PerTrade > 1 ? 0 : offer?.Platinum ?? 0);
+    }
+
+    internal void ShowHistory(string? json, DateTime today, MarketSellOrder comparable, int lowest)
+    {
+        var start = today.AddDays(-DayCount);
         try
         {
-            var comparable = offer ?? (item.MaxRank.HasValue ? new MarketSellOrder { Rank = suggestedRank ?? 0 } : null);
-            var days = MarketTradeWeek.Parse(json, today, comparable);
-            Show(days, comparable, "近 7 日暂无同规格成交");
+            var days = json == null ? [] : MarketTradeWeek.Parse(json, today, comparable, DayCount);
+            Display(days, start, lowest, comparable.Rank, json == null ? "历史行情暂不可用" : $"近 {DayCount} 日暂无同规格成交");
         }
         catch (Exception ex) when (ex is System.Text.Json.JsonException or KeyNotFoundException or InvalidOperationException or FormatException)
         {
-            Show([], offer, "历史行情格式暂不支持");
+            Display([], start, 0, null, "历史行情格式暂不支持");
         }
     }
 
     public void Display(IReadOnlyList<TradeDay> days, DateTime start, int lowest, int? rank, string empty)
     {
+        Heading.Text = $"近 {DayCount} 日成交参考";
         _days = days;
         _start = start;
         Chart.Visibility = days.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
@@ -64,12 +79,12 @@ public partial class TradeWeekView : System.Windows.Controls.UserControl
         }
         var average = MarketTradeWeek.Average(days);
         var diff = (lowest / average - 1) * 100;
-        Verdict.Text = lowest <= 0 ? "暂无可比在线卖单" : Math.Abs(diff) < 0.05 ? "最低卖价与均价持平"
+        Verdict.Text = lowest <= 0 ? "历史成交走势" : Math.Abs(diff) < 0.05 ? "最低卖价与均价持平"
             : diff > 0 ? $"高于均价 {diff:0.#}% · 可等降价" : $"低于均价 {-diff:0.#}% · 可考虑买入";
         Verdict.Foreground = (System.Windows.Media.Brush)FindResource(lowest <= 0 ? "TextSecondary" : diff > 0 ? "AccentGold" : "AccentGreen");
         Detail.Text = $"{(lowest > 0 ? $"最低 {lowest}p  ·  " : "")}成交均价 {average:0.##}p  ·  成交量 {days.Sum(d => (long)d.Volume)}" +
             (rank.HasValue ? $"  ·  等级 {rank}" : "");
-        Dates.Text = $"{start:MM/dd} — {start.AddDays(6):MM/dd} UTC  ·  有成交 {days.Count} 天";
+        Dates.Text = $"{start:MM/dd} — {start.AddDays(DayCount - 1):MM/dd} UTC  ·  有成交 {days.Count} 天";
         Draw();
     }
 
@@ -85,7 +100,7 @@ public partial class TradeWeekView : System.Windows.Controls.UserControl
         DateTime? lastDay = null;
         foreach (var day in _days)
         {
-            double x = 3 + (day.Date - _start).Days * (Chart.ActualWidth - 6) / 6;
+            double x = 3 + (day.Date - _start).Days * (Chart.ActualWidth - 6) / (DayCount - 1);
             double y = max == min ? 25 : 45 - 40 * (day.Price - min) / (max - min);
             if (lastDay == day.Date.AddDays(-1))
                 Chart.Children.Add(new Line { X1 = lastX, Y1 = lastY, X2 = x, Y2 = y, Stroke = stroke, StrokeThickness = 2 });

@@ -18,12 +18,10 @@ public sealed class BuildImageReader
             ? new Grid(box.Left + box.Width / 8, box.Top + box.Height * (box.Height * 2 / box.Width > .85 ? .42 : .45), box.Width / 4, box.Height / 2, box.Height * 2 / box.Width > .85)
             : Locate(image);
         if (grid == null) return null;
-        var ocr = new LocalOcrService();
-        if (!ocr.IsAvailable) return null;
         var slots = BuildSlot.Empty();
         var (x, y, dx, dy, tall) = grid;
 
-        async Task<(string text, BuildMod? mod, bool review)> Read(double cx, double baseline, bool extra)
+        (string text, BuildMod? mod, bool review) Read(double cx, double baseline, bool extra)
         {
             Func<BuildMod, bool> allowed = extra ? m => m.Type is "ARCANE" or "AURA" or "STANCE" || m.Utility
                 : m => m.Type is not ("ARCANE" or "AURA" or "STANCE");
@@ -39,7 +37,7 @@ public sealed class BuildImageReader
                     if(area.Width<8 || area.Height<5) continue;
                     using var crop=image.Clone(area,PixelFormat.Format32bppArgb);
                     using var enlarged=TitleInk(crop,contrast);
-                    var text=string.Join(" ",(await ocr.RecognizeBitmapAsync(enlarged)).Select(v=>v.Text)).Trim();
+                    var text=string.Join(" ",ScreenTextOcr.Read(enlarged)).Trim();
                     if(text.Length>bestText.Length)bestText=text;
                     if(BuildModCatalog.Match(text,allowed,out bool uncertain) is not BuildMod mod)continue;
                     if(!uncertain)return(text,mod,false);
@@ -58,22 +56,82 @@ public sealed class BuildImageReader
                 if (rect.Width < dx * .55 || rect.Height < 8) continue;
                 using var crop = image.Clone(rect, PixelFormat.Format32bppArgb);
                 using var enhanced = enhance ? Contrast(crop) : null;
-                var lines = await ocr.RecognizeBitmapAsync(enhanced ?? crop);
-                var joined = string.Join(" ", lines.Select(l => l.Text));
+                var lines = ScreenTextOcr.Read(enhanced ?? crop);
+                var joined = string.Join(" ", lines);
                 if (!enhance && joined.Length > 0) raw = joined;
-                foreach (var text in new[] { joined }.Concat(lines.Select(l => l.Text)))
+                foreach (var text in new[] { joined }.Concat(lines))
                     if (BuildModCatalog.Match(text, allowed, out bool review) is BuildMod mod)
                     {
                         if (!review) return (text, mod, false);
                         candidate ??= (text, mod, true);
                     }
             }
-            return candidate ?? (raw.Replace("- ", "-"), null, true);
+            var cleanedRaw = raw.Replace("- ", "-").Trim();
+            if (cleanedRaw.Count(char.IsLetter) < 2 || cleanedRaw.Length > 42) cleanedRaw = "";
+            return candidate ?? (cleanedRaw, null, cleanedRaw.Length > 0);
+        }
+
+        // Companion grids have 5 columns; Necramech grids have 3 rows (4x3). Expand when matching cards appear adjacent.
+        static bool IsCompanionMod(BuildMod? mod) =>
+            mod?.Type is "SENTINEL" or "COMPANION" or "KUBROW" or "KAVAT" or "BEAST" or "HELMINTH CHARGER";
+        static bool IsNecramechMod(BuildMod? mod) =>
+            mod != null && (mod.Type == "NECRAMECH" || mod.Name.StartsWith("殁世机甲", StringComparison.Ordinal));
+
+        var mainReads = new (string text, BuildMod? mod, bool review)[8];
+        for (int i = 0; i < 8; i++)
+            mainReads[i] = Read(x + dx * (i % 4), y + dy * (i / 4), false);
+
+        if (!tall && selected == null && mainReads.Count(r => IsCompanionMod(r.mod)) >= 2)
+        {
+            var leftTop = Read(x - dx, y, false);
+            var leftBot = Read(x - dx, y + dy, false);
+            var rightTop = Read(x + dx * 4, y, false);
+            var rightBot = Read(x + dx * 4, y + dy, false);
+            bool hasLeft = IsCompanionMod(leftTop.mod) || IsCompanionMod(leftBot.mod);
+            bool hasRight = !hasLeft && (IsCompanionMod(rightTop.mod) || IsCompanionMod(rightBot.mod));
+            if (hasLeft || hasRight)
+            {
+                double startX = hasLeft ? x - dx : x;
+                for (int idx = 0; idx < 10; idx++)
+                {
+                    int col = idx % 5, rowIdx = idx / 5;
+                    var hit = hasLeft
+                        ? (col == 0 ? (rowIdx == 0 ? leftTop : leftBot) : mainReads[rowIdx * 4 + (col - 1)])
+                        : (col == 4 ? (rowIdx == 0 ? rightTop : rightBot) : mainReads[rowIdx * 4 + col]);
+                    int pos = BuildSlot.MainPosition(idx);
+                    var readSlot = slots[pos] with { Name = hit.mod?.Name ?? hit.text, Review = hit.review };
+                    slots[pos] = BuildCardReading.Read(image, readSlot, startX + dx * col, y + dy * rowIdx, dx, dy, false);
+                }
+                return slots;
+            }
+        }
+
+        if (!tall && selected == null && mainReads.Count(r => IsNecramechMod(r.mod)) >= 2)
+        {
+            var above = Enumerable.Range(0, 4).Select(c => Read(x + dx * c, y - dy, false)).ToArray();
+            var below = Enumerable.Range(0, 4).Select(c => Read(x + dx * c, y + dy * 2, false)).ToArray();
+            bool hasAbove = above.Any(r => IsNecramechMod(r.mod));
+            bool hasBelow = !hasAbove && below.Any(r => IsNecramechMod(r.mod));
+            if (hasAbove || hasBelow)
+            {
+                double startY = hasAbove ? y - dy : y;
+                for (int idx = 0; idx < 12; idx++)
+                {
+                    int col = idx % 4, rowIdx = idx / 4;
+                    var hit = hasAbove
+                        ? (rowIdx == 0 ? above[col] : mainReads[(rowIdx - 1) * 4 + col])
+                        : (rowIdx == 2 ? below[col] : mainReads[rowIdx * 4 + col]);
+                    int pos = BuildSlot.MainPosition(idx);
+                    var readSlot = slots[pos] with { Name = hit.mod?.Name ?? hit.text, Review = hit.review };
+                    slots[pos] = BuildCardReading.Read(image, readSlot, x + dx * col, startY + dy * rowIdx, dx, dy, false);
+                }
+                return slots;
+            }
         }
 
         for (int i = 0; i < 8; i++)
         {
-            var hit = await Read(x + dx * (i % 4), y + dy * (i / 4), false);
+            var hit = mainReads[i];
             slots[i] = slots[i] with { Name = hit.mod?.Name ?? hit.text, Review = hit.review };
         }
 
@@ -83,10 +141,10 @@ public sealed class BuildImageReader
         if (tall) return slots;
 
         // Arsenal layouts place extra slots above the grid or alongside it. Only accept catalogued extras.
-        foreach (var (column, row) in new[] { (4, .5), (4, -.4), (4, -.75), (4, 1.0), (4, 0.0),
+        foreach (var (column, row) in new[] { (4, .5), (4, -.4), (4, -.75), (4, 1.0), (4, 1.5), (4, 0.0),
                                                (0, -1.0), (1, -1.0), (2, -1.0), (3, -1.0), (5, .5), (5, -.4) })
         {
-            var hit = await Read(x + column * dx, y + row * dy, true);
+            var hit = Read(x + column * dx, y + row * dy, true);
             if (hit.mod is not BuildMod mod || slots.Skip(8).Any(s => s.Name == mod.Name)) continue;
             int index = mod.Type switch { "ARCANE" => slots[10].Name == "" ? 10 : 11, "AURA" or "STANCE" => 8, _ => 9 };
             if (slots[index].Name == "")
@@ -173,7 +231,7 @@ public sealed class BuildImageReader
         return padded;
     }
 
-    private static Bitmap Contrast(Bitmap crop)
+    internal static Bitmap Contrast(Bitmap crop)
     {
         var canvas = new Bitmap(crop.Width * 3 + 20, crop.Height * 3 + 20);
         using var graphics = Graphics.FromImage(canvas);
@@ -198,11 +256,39 @@ public sealed class BuildImageReader
         var data = new byte[bits.Stride * h];
         try { Marshal.Copy(bits.Scan0, data, 0, data.Length); }
         finally { bitmap.UnlockBits(bits); }
-        // Expanded community cards have long horizontal frames above both rows.
-        bool FramePixel(int px,int py)
+
+        // 优先定位双排已装配蓝点矩阵；若严格阈值仅找到单排或备选栏，再试放宽阈值（兼容 720p/576p 压缩图）。
+        var strict = FindBlueDotGrid(data, bits.Stride, w, h, scale, relaxed: false);
+        if (strict.Kind == GridMatchKind.TwoRowEquipped)
+            return strict.Grid;
+        var relaxed = FindBlueDotGrid(data, bits.Stride, w, h, scale, relaxed: true);
+        if (relaxed.Kind == GridMatchKind.TwoRowEquipped)
+            return relaxed.Grid;
+        if (strict.Kind == GridMatchKind.SingleRowEquipped) return strict.Grid;
+        if (relaxed.Kind == GridMatchKind.SingleRowEquipped) return relaxed.Grid;
+        if (strict.Grid != null) return strict.Grid;
+        if (relaxed.Grid != null) return relaxed.Grid;
+
+        // Expanded community cards have long horizontal frames above both rows (excluding pure white page backgrounds).
+        bool FramePixel(int px, int py)
         {
-            int k=py*bits.Stride+px*4;
-            return data[k+2]>95 && data[k+1]>87 && data[k+2]>=data[k]*.80 && data[k+2]-data[k]<150;
+            int k = py * bits.Stride + px * 4;
+            byte b = data[k], g = data[k + 1], r = data[k + 2];
+            if (r > 232 && g > 232 && b > 232) return false;
+            return r > 95 && g > 87 && r >= b * .80 && r - b < 150;
+        }
+        bool DarkerInterior(int l, int r, int top)
+        {
+            int py = top + 6;
+            if (py >= h) return false;
+            int dark = 0, total = 0;
+            for (int px = l + 6; px <= r - 6; px += 4)
+            {
+                int k = py * bits.Stride + px * 4;
+                total++;
+                if (data[k + 2] < 210 || data[k + 1] < 210 || data[k] < 210) dark++;
+            }
+            return total > 0 && dark >= total * .6;
         }
         for(int top=1;top<h-65;top++)
         {
@@ -220,6 +306,7 @@ public sealed class BuildImageReader
                 var first=spans[i]; double pitch=spans[i+1].l-first.l, width=first.r-first.l;
                 if(width/pitch is <.80 or >.98 || !Enumerable.Range(1,3).All(n=>
                     Math.Abs(spans[i+n].l-first.l-pitch*n)<pitch*.035 && Math.Abs(spans[i+n].r-spans[i+n].l-width)<pitch*.06))continue;
+                if (!Enumerable.Range(0, 4).All(n => DarkerInterior(spans[i + n].l, spans[i + n].r, top))) continue;
                 double bestCoverage=.63; int second=0;
                 for(int py=top+(int)pitch;py<h && py<=top+pitch*1.14;py++)
                 {
@@ -233,27 +320,41 @@ public sealed class BuildImageReader
                     return new Grid((first.l+width/2)/scale,(top+.87*pitch)/scale,pitch/scale,(second-top)/scale,true);
             }
         }
+        return null;
+    }
+
+    private enum GridMatchKind { None, Tray, SingleRowEquipped, TwoRowEquipped }
+
+    private static (Grid? Grid, GridMatchKind Kind) FindBlueDotGrid(byte[] data, int stride, int w, int h, double scale, bool relaxed)
+    {
         var rows = new List<(int y, double[] centres)>();
+        int minB = relaxed ? 115 : 150, minG = relaxed ? 85 : 110, minDiff = relaxed ? 22 : 38;
+        int minSpan = relaxed ? 6 : 9, minCount = relaxed ? 4 : 6;
         for (int y = 0; y < h; y++)
         {
             var centres = new List<double>();
             int first = -1, last = -1, count = 0;
             for (int x = 0; x <= w; x++)
             {
-                int i = y * bits.Stride + x * 4;
-                if (x < w && data[i] > 150 && data[i+1] > 110 && data[i] - data[i+2] > 38 && data[i] >= data[i+1])
+                int i = y * stride + x * 4;
+                bool isBlue = x < w && data[i] > minB && data[i + 1] > minG &&
+                    data[i] - data[i + 2] > minDiff && (relaxed ? data[i] + 6 >= data[i + 1] : data[i] >= data[i + 1]);
+                if (isBlue)
                 {
                     if (first < 0) first = x;
                     last = x; count++; continue;
                 }
                 if (first < 0 || (x < w && x - last <= Math.Clamp(w / 100, 5, 12))) continue;
-                if (last - first >= 9 && count >= 6 && last - first < w / 3) centres.Add((last + first) / 2.0);
+                if (last - first >= minSpan && count >= minCount && last - first < w / 3) centres.Add((last + first) / 2.0);
                 first = -1; count = 0;
             }
-            if (centres.Count is >=3 and <=24) rows.Add((y, centres.ToArray()));
+            if (centres.Count is >= 3 and <= 24) rows.Add((y, centres.ToArray()));
         }
-        double best = double.NegativeInfinity;
-        Grid? result = null;
+
+        double bestEquipped = double.NegativeInfinity, bestAny = double.NegativeInfinity;
+        Grid? equippedResult = null, anyResult = null;
+        double trayRowY = double.PositiveInfinity, trayDx = 0;
+
         foreach (var (y, centres) in rows)
         for (int i = 0; i < centres.Length - 2; i++)
         for (int j = i + 1; j < centres.Length - 1; j++)
@@ -270,11 +371,64 @@ public sealed class BuildImageReader
                 if (ratio < .40 || ratio > .79) continue;
                 double error = Error(lower.centres);
                 if (error > .21) continue;
+
+                // 下方备选栏典型特征：单行 6+ 张满宽卡（跨越屏幕左 25% 以下），通常出现在整帧下半部。
+                bool looksLikeTray = (centres.Length >= 6 || lower.centres.Length >= 6) &&
+                    (centres[0] < w * .24 || lower.centres[0] < w * .24);
                 double score = -(upperError + error + Math.Abs(ratio - .55) * .45);
-                if (score <= best) continue;
-                best = score; result = new Grid(x / scale, y / scale, dx / scale, (lower.y - y) / scale);
+                if (looksLikeTray)
+                {
+                    if (y < trayRowY) { trayRowY = y; trayDx = dx; }
+                    score -= 0.35;
+                }
+                else
+                {
+                    // 同时存在上下两组时，优先选择画面上方的已装配槽位。
+                    score -= (y / (double)h) * 0.20;
+                    if (score > bestEquipped)
+                    {
+                        bestEquipped = score;
+                        equippedResult = new Grid(x / scale, y / scale, dx / scale, (lower.y - y) / scale);
+                    }
+                }
+                if (score > bestAny)
+                {
+                    bestAny = score;
+                    anyResult = new Grid(x / scale, y / scale, dx / scale, (lower.y - y) / scale);
+                }
             }
         }
-        return result;
+
+        if (equippedResult != null) return (equippedResult, GridMatchKind.TwoRowEquipped);
+
+        // 单排未满槽配装兜底（例如仅装 4 张卡的近战/工具人，或上方仅 1 排已装配卡 + 下方满排备选栏）。
+        double bestSingle = double.NegativeInfinity;
+        Grid? singleResult = null;
+        foreach (var (y, centres) in rows)
+        {
+            if (centres.Length is < 3 or > 5) continue;
+            if (trayRowY < double.PositiveInfinity && y >= trayRowY - 20) continue;
+            for (int i = 0; i < centres.Length - 2; i++)
+            for (int j = i + 1; j < centres.Length - 1; j++)
+            {
+                double x = centres[i], dx = centres[j] - x;
+                if (dx < 42 || x + dx * 3.35 > w) continue;
+                if (trayDx > 0 && Math.Abs(dx - trayDx) > trayDx * .22) continue;
+                double err = Enumerable.Range(0, 4).Sum(n =>
+                    Math.Min(.15, centres.Min(c => Math.Abs(c - x - dx * n)) / dx));
+                if (err > .10) continue;
+                double dy = dx * (181.0 / 327.0);
+                if (y + dy > h * 1.05) continue;
+                double score = -err - (y / (double)h) * 0.15;
+                if (score > bestSingle)
+                {
+                    bestSingle = score;
+                    singleResult = new Grid(x / scale, y / scale, dx / scale, dy / scale);
+                }
+            }
+        }
+
+        if (singleResult != null) return (singleResult, GridMatchKind.SingleRowEquipped);
+        return (anyResult, anyResult != null ? GridMatchKind.Tray : GridMatchKind.None);
     }
 }

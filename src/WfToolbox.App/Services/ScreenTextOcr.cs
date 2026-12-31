@@ -8,6 +8,7 @@ namespace WfToolbox.App.Services;
 internal static class ScreenTextOcr
 {
     private static readonly object DetectorLock = new();
+    private static readonly Lazy<LocalOcrService> FallbackOcr = new(() => new LocalOcrService());
     private static InferenceSession? _detector;
 
     private static InferenceSession? TryGetDetector()
@@ -28,17 +29,36 @@ internal static class ScreenTextOcr
 
     internal static IReadOnlyList<OcrLineItem> ReadWithBounds(Bitmap crop)
     {
+        if (TryGetDetector() != null && RivenCardOcr.IsModelReady)
+        {
+            try
+            {
+                var boxes = DetectLines(crop);
+                return RivenCardOcr.RecognizeLines(crop, boxes)
+                    .Select((text, i) => new OcrLineItem { Text = text, Bounds = boxes[i] })
+                    .Where(line => line.Text.Length > 0).ToArray();
+            }
+            catch (Exception ex) when (ex is OnnxRuntimeException or IOException or TypeInitializationException or
+                DllNotFoundException or BadImageFormatException or EntryPointNotFoundException)
+            {
+                Debug.WriteLine($"Screen text recognition fell back to Windows OCR: {ex.Message}");
+            }
+        }
+        return ReadWithWindowsOcr(crop);
+    }
+
+    private static IReadOnlyList<OcrLineItem> ReadWithWindowsOcr(Bitmap crop)
+    {
         try
         {
-            var boxes = DetectLines(crop);
-            return RivenCardOcr.RecognizeLines(crop, boxes)
-                .Select((text, i) => new OcrLineItem { Text = text, Bounds = boxes[i] })
-                .Where(line => line.Text.Length > 0).ToArray();
+            var ocr = FallbackOcr.Value;
+            if (!ocr.IsAvailable) return [];
+            using var clone = (Bitmap)crop.Clone();
+            return Task.Run(() => ocr.RecognizeBitmapAsync(clone)).GetAwaiter().GetResult();
         }
-        catch (Exception ex) when (ex is OnnxRuntimeException or IOException or TypeInitializationException or
-            DllNotFoundException or BadImageFormatException or EntryPointNotFoundException)
+        catch (Exception ex)
         {
-            Debug.WriteLine($"Screen text recognition fell back to Windows OCR: {ex.Message}");
+            Debug.WriteLine($"Windows OCR fallback failed: {ex.Message}");
             return [];
         }
     }

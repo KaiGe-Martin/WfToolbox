@@ -235,7 +235,7 @@ public sealed class WfmPriceSnapshotService
                 var item = _market.FindBySlug(slug);
                 if (item != null)
                 {
-                    var res = await _market.FetchTopPriceAsync(item, token: ct);
+                    var res = await _market.FetchTopPriceAsync(item, token: ct, priority: MarketRequestPriority.Background);
                     if (res is { LowestPlatinum: > 0 })
                     {
                         RecordPrice(slug, res.LowestPlatinum, saveImmediately: false);

@@ -15,11 +15,11 @@ public partial class EditOrderWindow : Window
     internal int TotalQuantity { get; private set; }
     internal int? PerTrade => _canBulk ? _size : null;
 
-    internal EditOrderWindow(PersonalOrder order, OrderItem? item, string name, ComponentSlotVm visual, string account)
+    internal EditOrderWindow(PersonalOrder order, OrderItem? item, string name, ComponentSlotVm visual, string account, MarketService? market = null)
     {
         InitializeComponent();
         DataContext = visual;
-        var spec = new MarketWatchItem(order.ItemId, item?.Slug ?? "", name, order.Rank,
+        var spec = new MarketWatchItem(order.ItemId, item?.Slug ?? "", market?.FindBySlug(item?.Slug ?? "")?.NameEn ?? name, order.Rank,
             order.Subtype, order.Charges, order.AmberStars, order.CyanStars);
         _buying = order.Type == "buy";
         _canBulk = item?.BulkTradable == true || order.PerTrade > 1;
@@ -41,10 +41,50 @@ public partial class EditOrderWindow : Window
         Price.TextChanged += (_, _) => Recalculate();
         Qty.TextChanged += (_, _) => Recalculate();
         ChangeSize();
-        Loaded += async (_, _) => await LoadReferencesAsync(spec, order.Id, account);
+        MaxHeight = SystemParameters.WorkArea.Height;
+        async Task Refresh()
+        {
+            if (!Reload.IsEnabled) return;
+            Reload.IsEnabled = false;
+            MyPosition.Text = order.Visible ? "同规格 · 在线玩家" : "我的挂单已隐藏";
+            Hint.Text = "正在刷新在线挂单…";
+            SellRows.ItemsSource = BuyRows.ItemsSource = null;
+            SellEmpty.Text = BuyEmpty.Text = "";
+            var pause = Task.Delay(3000);
+            try { await LoadReferencesAsync(spec, order, account); }
+            finally { await pause; Reload.IsEnabled = true; }
+        }
+        Reload.Click += async (_, _) => await Refresh();
+        Loaded += async (_, _) =>
+        {
+            if (Owner is MainWindow main && main.OrderWindowSettings is { OrderEditLeft: double x, OrderEditTop: double y })
+            {
+                var dpi = System.Windows.Media.VisualTreeHelper.GetDpi(this);
+                var point = new System.Drawing.Point((int)((x + 60) * dpi.DpiScaleX), (int)((y + 24) * dpi.DpiScaleY));
+                var screen = System.Windows.Forms.Screen.AllScreens.FirstOrDefault(s => s.WorkingArea.Contains(point));
+                if (screen != null)
+                {
+                    var area = screen.WorkingArea;
+                    MaxHeight = area.Height / dpi.DpiScaleY;
+                    Left = Math.Max(area.Left / dpi.DpiScaleX, Math.Min(x, area.Right / dpi.DpiScaleX - ActualWidth));
+                    Top = Math.Max(area.Top / dpi.DpiScaleY, Math.Min(y, area.Bottom / dpi.DpiScaleY - ActualHeight));
+                }
+            }
+            var refresh = Refresh();
+            if (market != null && spec.Slug.Length > 0)
+            {
+                var today = DateTime.UtcNow.Date;
+                var json = await market.FetchTradeHistoryAsync(spec.Slug);
+                if (!IsVisible) return;
+                var sample = new MarketSellOrder { Rank = spec.Rank, Subtype = spec.Subtype, Charges = spec.Charges,
+                    AmberStars = spec.Amber, CyanStars = spec.Cyan };
+                Trend.ShowHistory(json, today, sample, 0);
+            }
+            await refresh;
+        };
     }
 
-    private async Task LoadReferencesAsync(MarketWatchItem spec, string orderId, string account)
+    private async Task LoadReferencesAsync(MarketWatchItem spec, PersonalOrder order, string account)
     {
         using var stop = new CancellationTokenSource();
         void Cancel(object? sender, EventArgs args) => stop.Cancel();
@@ -57,15 +97,18 @@ public partial class EditOrderWindow : Window
                 return;
             }
             var url = $"https://api.warframe.market/v2/orders/item/{Uri.EscapeDataString(spec.Slug)}";
-            var json = await MarketHttp.Client.GetStringAsync(url, stop.Token);
-            var (sell, buy) = await Task.Run(() => OrderReference.Parse(json, spec, orderId, account), stop.Token);
+            var json = await MarketHttp.GetStringAsync(url, MarketRequestPriority.Interactive, stop.Token);
+            var (sell, buy) = await Task.Run(() => OrderReference.Parse(json, spec, order.Id, account), stop.Token);
             if (stop.IsCancellationRequested) return;
+            var ownIndex = Array.FindIndex(_buying ? buy : sell, row => row.Own);
+            MyPosition.Text = ownIndex >= 0 ? $"★ 我的{(_buying ? "求购" : "出售")} · 在线第 {ownIndex + 1}" :
+                order.Visible ? "我的挂单未列入在线前五" : "我的挂单已隐藏";
             SellRows.ItemsSource = sell;
             BuyRows.ItemsSource = buy;
             SellEmpty.Text = sell.Length == 0 ? "暂无同规格出售订单" : "";
             BuyEmpty.Text = buy.Length == 0 ? "暂无同规格求购订单" : "";
             Hint.Text = sell.Length + buy.Length == 0 ? "暂无同规格在线挂单，可手动定价" :
-                "点击参考订单带入单价，批量价格自动换算";
+                $"{DateTime.Now:HH:mm:ss} 更新  ·  同规格在线挂单  ·  单击填价 · 双击复制私聊";
         }
         catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or JsonException
             or InvalidOperationException or KeyNotFoundException or FormatException)
@@ -110,6 +153,14 @@ public partial class EditOrderWindow : Window
         Summary.Text = error ?? $"共 {count / _size} 笔    ·    预计{(_buying ? "支出" : "收入")}  {(long)price * (count / _size):N0} 白金";
     }
 
+    private async void Reference_Press(object sender, MouseButtonEventArgs e)
+    {
+        if (e.ClickCount != 2 || ((FrameworkElement)sender).DataContext is not OrderReference row) return;
+        e.Handled = true;
+        Hint.Text = row.Own ? "这是自己的挂单" :
+            await WhisperClipboard.CopyAsync(row.WhisperCommand) ? $"已复制给 {row.Player} 的私聊指令" : WhisperClipboard.Busy;
+    }
+
     private void Reference_Click(object sender, RoutedEventArgs e)
     {
         if (((FrameworkElement)sender).DataContext is not OrderReference row) return;
@@ -122,7 +173,16 @@ public partial class EditOrderWindow : Window
         Hint.Text = $"已带入参考价 · 每 {row.Size} 件 {row.Price} 白金";
     }
 
-    private void DragHeader(object sender, MouseButtonEventArgs e) => DragMove();
+    private void DragHeader(object sender, MouseButtonEventArgs e)
+    {
+        if (e.LeftButton != MouseButtonState.Pressed) return;
+        DragMove();
+        if (Owner is not MainWindow main) return;
+        var settings = main.OrderWindowSettings;
+        settings.OrderEditLeft = Left;
+        settings.OrderEditTop = Top;
+        Models.AppPaths.SaveSettings(settings);
+    }
     private void Cancel_Click(object sender, RoutedEventArgs e) => Close();
     private void Save_Click(object sender, RoutedEventArgs e) => this.Accept();
 }

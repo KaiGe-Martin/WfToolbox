@@ -99,7 +99,7 @@ public class LocalInventoryAndWhisperTests
         Assert.False(def.AutoInventorySyncEnabled);
         Assert.Equal(30, def.AutoInventorySyncMinutes);
         Assert.True(def.EnableWhisperAlert);
-        Assert.True(def.WhisperAlertOnlyInBackground);
+        Assert.Null(def.WhisperChatRegion);
 
         Assert.True(HotkeyHelper.TryParse(def.WikiHotkey, out uint mods, out uint vk, out string norm));
         Assert.Equal(HotkeyHelper.MOD_CONTROL | HotkeyHelper.MOD_ALT, mods);
@@ -303,9 +303,12 @@ public class LocalInventoryAndWhisperTests
             // 验证 Braton Prime 已凑齐整套，Ash Prime 差 1 件且开核桃提示命中 Ash Prime Systems
             var bratonSet = Assert.Single(svc.PrimeSets, s => s.EquipmentEn == "Braton Prime");
             var rewards = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "Braton Prime Blueprint", "Atlas Prime Systems" };
-            Assert.Same(bratonSet, Assert.Single(svc.GetGuideSets(false, false, rewards)));
-            Assert.Empty(svc.GetGuideSets(true, false, rewards));
-            Assert.Equal("Atlas Prime", Assert.Single(svc.GetGuideSets(true, true, rewards)).EquipmentEn);
+            Assert.Same(bratonSet, Assert.Single(svc.GetGuideSets("武器", false, rewards)));
+            Assert.Empty(svc.GetGuideSets("战甲", false, rewards));
+            Assert.Equal("Atlas Prime", Assert.Single(svc.GetGuideSets("战甲", true, rewards)).EquipmentEn);
+            rewards.Add("Nautilus Prime Blueprint");
+            Assert.Equal("Nautilus Prime", Assert.Single(svc.GetGuideSets("其他", true, rewards)).EquipmentEn);
+            Assert.DoesNotContain(svc.GetGuideSets("武器", true, rewards), set => set.EquipmentEn == "Nautilus Prime");
             Assert.Equal(1, bratonSet.TradableSetCount);
             Assert.Equal(0, bratonSet.MissingForTradableSet);
 
@@ -454,6 +457,14 @@ public class LocalInventoryAndWhisperTests
         Assert.Equal("Braton.png", files["Braton"]);
         Assert.Equal("Lato.png", files["Lato"]);
         Assert.Equal(files["Forma"], files["Forma Blueprint"]);
+        Assert.Equal(files["Forma"], files["2X Forma Blueprint"]);
+        Assert.Equal(files["Forma"], ItemVisualService.ResolveLocalIconFile("Forma Blueprint"));
+        Assert.Equal(files["Forma"], ItemVisualService.ResolveLocalIconFile("2X Forma Blueprint"));
+        Assert.Equal(files["Forma"], ItemVisualService.ResolveLocalIconFile("3X Forma Blueprint"));
+        var market = new MarketService();
+        foreach (var reward in market.Relics.SelectMany(r => r.Rewards)
+                     .Where(w => w.PartEn.Contains("Forma", StringComparison.OrdinalIgnoreCase)))
+            Assert.Equal(files["Forma"], ItemVisualService.ResolveLocalIconFile(reward.PartEn));
         using var remoteStream = assembly.GetManifestResourceStream("WfToolbox.CodexIconUrls.json")!;
         var remoteUrls = new Dictionary<string, string>(
             JsonSerializer.Deserialize<Dictionary<string, string>>(remoteStream)!,
@@ -654,7 +665,7 @@ public class LocalInventoryAndWhisperTests
             {
                 Seller = "LowSim",
                 BuyoutPrice = 100,
-                ParsedAttrs = new() { ("reload_speed", "+50% 装填速度", true) }
+                ParsedAttrs = new() { new("reload_speed", "+50% 装填速度", true, "+50") }
             },
             new()
             {
@@ -662,9 +673,9 @@ public class LocalInventoryAndWhisperTests
                 BuyoutPrice = 800,
                 ParsedAttrs = new()
                 {
-                    ("critical_chance", "+160% 暴击几率", true),
-                    ("critical_damage", "+128% 暴击伤害", true),
-                    ("damage_vs_corpus", "-40% 对 Corpus 伤害", false)
+                    new("critical_chance", "+160% 暴击几率", true, "+160"),
+                    new("critical_damage", "+128% 暴击伤害", true, "+128"),
+                    new("damage_vs_corpus", "-40% 对 Corpus 伤害", false, "-40")
                 }
             }
         };

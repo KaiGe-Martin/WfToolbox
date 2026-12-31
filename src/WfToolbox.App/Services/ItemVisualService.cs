@@ -220,13 +220,32 @@ public sealed class ItemVisualService
         return image;
     }
 
+    internal static string? ResolveLocalIconFile(string? fallbackHint)
+    {
+        if (string.IsNullOrWhiteSpace(fallbackHint)) return null;
+        var iconKey = fallbackHint.Trim();
+        if (iconKey.EndsWith(" Relic", StringComparison.OrdinalIgnoreCase))
+            iconKey = iconKey.Split(' ', 2)[0] + " Relic";
+        if (LocalIconFiles.TryGetValue(iconKey, out var file))
+            return file;
+
+        // 兼容数量前缀（如 "2X Forma Blueprint"），未单独登记时回退到基础物品图标
+        if (iconKey.Length > 3 && char.IsDigit(iconKey[0]))
+        {
+            var space = iconKey.IndexOf(' ');
+            if (space > 1 && iconKey[space - 1] is 'X' or 'x' or '×' &&
+                iconKey[..(space - 1)].All(char.IsDigit) &&
+                LocalIconFiles.TryGetValue(iconKey[(space + 1)..].TrimStart(), out file))
+                return file;
+        }
+
+        return null;
+    }
+
     public ImageSource GetImmediateOrCachedImage(string? slug, string fallbackHint, Action<ImageSource>? onLoadedAsync = null)
     {
         // 市场经常为同套部件复用整件立绘，或直接提供问号图。优先按 DE PublicExport 映射表按需拉取并持久化缓存。
-        var iconKey = fallbackHint;
-        if (fallbackHint.EndsWith(" Relic", StringComparison.OrdinalIgnoreCase))
-            iconKey = fallbackHint.Split(' ', 2)[0] + " Relic";
-        if (LocalIconFiles.TryGetValue(iconKey, out var file))
+        if (ResolveLocalIconFile(fallbackHint) is { } file)
         {
             if (!RemoteCodexUrls.TryGetValue(file, out var dePath))
                 return _localImages.GetOrAdd(file, LoadLocalIcon);

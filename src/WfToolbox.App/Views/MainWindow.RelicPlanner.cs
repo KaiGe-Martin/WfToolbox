@@ -21,7 +21,7 @@ public partial class MainWindow
 
     private string _plannerEra="全部纪元", _plannerOwnership="已持有";
     private int _plannerPage;
-    private bool _plannerVaulted, _plannerUnvaulted;
+    private bool? _plannerVaulted;
     private static readonly string[] Refinements=["完整","优良","无暇","光辉"];
 
     internal void OpenRelicSellers(MarketItemEntry item)
@@ -36,8 +36,7 @@ public partial class MainWindow
         if (string.IsNullOrWhiteSpace(partQuery)) return;
         SwitchToTab(13);
         _plannerEra = "全部纪元";
-        _plannerVaulted = false;
-        _plannerUnvaulted = false;
+        _plannerVaulted = null;
         PlannerVaulted.Style = (Style)FindResource("SegPillBtn");
         PlannerUnvaulted.Style = (Style)FindResource("SegPillBtn");
 
@@ -76,11 +75,11 @@ public partial class MainWindow
 
     private void PlannerVault_Click(object sender, RoutedEventArgs e)
     {
-        if (sender == PlannerVaulted) _plannerVaulted = !_plannerVaulted;
-        else _plannerUnvaulted = !_plannerUnvaulted;
+        bool vaulted = sender == PlannerVaulted;
+        _plannerVaulted = _plannerVaulted == vaulted ? null : vaulted;
 
-        PlannerVaulted.Style = (Style)FindResource(_plannerVaulted ? "SegPillActiveBtn" : "SegPillBtn");
-        PlannerUnvaulted.Style = (Style)FindResource(_plannerUnvaulted ? "SegPillActiveBtn" : "SegPillBtn");
+        PlannerVaulted.Style = (Style)FindResource(_plannerVaulted == true ? "SegPillActiveBtn" : "SegPillBtn");
+        PlannerUnvaulted.Style = (Style)FindResource(_plannerVaulted == false ? "SegPillActiveBtn" : "SegPillBtn");
         _plannerPage = 0;
         RefreshPlanner();
         PlannerScroll.ScrollToTop();
@@ -130,7 +129,7 @@ public partial class MainWindow
         bool Owned(RelicInfoEntry r)=>stock.TryGetValue(r.FullNameEn,out var s) && s.Total>0;
         var found=catalog.Where(r=>(_plannerEra=="全部纪元" || r.EraZh==_plannerEra) &&
             (_plannerOwnership=="全部" || (_inventory.HasSnapshot && Owned(r)==(_plannerOwnership=="已持有"))) &&
-            (_plannerVaulted == _plannerUnvaulted || r.Vaulted == _plannerVaulted) &&
+            (_plannerVaulted == null || r.Vaulted == _plannerVaulted) &&
             (exact.Count > 0 ? exact.Contains(r.FullNameEn) :
                 Match(r.FullNameEn) || Match(r.FullNameZh) || r.Rewards.Any(w=>Match(w.PartZh)||Match(w.PartEn))));
         var sorted=PlannerSort.SelectedIndex switch {
@@ -162,7 +161,7 @@ public partial class MainWindow
                 var part=_market.ResolvePartItem(w.PartEn);
                 int? n=_inventory.HasSnapshot && part!=null ? _inventory.GetOverlayHint(part).TradableOwned : null;
                 int count=_guideIndex.RewardCounts.GetValueOrDefault($"{r.FullNameEn}|{w.Rarity[..1]}|{w.PartEn}",1);
-                var slot=new ComponentSlotVm { PartNameZh=w.PartZh+(count>1?$" ×{count}":""), SlotTooltip=w.Rarity[..1]+(n.HasValue?$"　持有 {n}":"") };
+                var slot=new ComponentSlotVm { PartNameZh=w.PartZh+(count>1?$" ×{count}":""), Grades=[w.Rarity[..1]], SlotTooltip=n.HasValue?$"持有 {n}":"" };
                 slot.IconSource=_visuals.GetImmediateOrCachedImage(part?.Slug,w.PartEn,img=>slot.IconSource=img);
                 return slot;
             }).ToList();
@@ -213,7 +212,7 @@ public partial class MainWindow
                 double weight=RewardChance(w.Rarity,selected)*amounts[i]/100;
                 ducats+=weight*w.Ducats;
                 if (prices[i] is int price) platinum+=weight*price;
-                else if(w.PartEn!="Forma Blueprint") complete=false;
+                else if(w.PartEn is not ("Forma Blueprint" or "2X Forma Blueprint")) complete=false;
             }
             estimate.Text=parts.Length==0 ? "" : $"单人单次期望　{(complete?$"{platinum:0.#} 白金":"白金报价未齐")}　·　{ducats:0.#} 杜卡德";
             rows.ItemsSource=relic.Rewards.Select((w,i)=>new { Slot=card.Rewards[i],Chance=$"{RewardChance(w.Rarity,selected):0.##}%",

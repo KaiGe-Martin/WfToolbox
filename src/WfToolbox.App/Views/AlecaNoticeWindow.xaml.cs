@@ -17,7 +17,7 @@ public partial class AlecaNoticeWindow : Window
         }
         catch (System.ComponentModel.Win32Exception)
         {
-            System.Windows.MessageBox.Show(this, $"无法打开浏览器，请手动访问 {website}", Title);
+            AppDialog.Show(this, $"无法打开浏览器，请手动访问 {website}", Title);
         }
     }
 }

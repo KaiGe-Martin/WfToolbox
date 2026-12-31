@@ -15,12 +15,25 @@ public sealed class PlannerFavoriteCardVm : INotifyPropertyChanged
     private Func<Action<ImageSource>, ImageSource?>? _imageLoader;
     internal Func<Action<ImageSource>, ImageSource?>? ImageLoader { init => _imageLoader = value; }
 
-    public MasteryCatalogItem Equipment { get; init; } = null!;
+    internal PlannerGoalSummary? Craft { get; init; }
+    internal FarmingGoal? Goal { get; init; }
+    internal long? Stock { get; init; }
+    internal bool Done => Craft?.IsOwnedBuilt ?? (Goal!.Collected || Stock >= Goal.Target);
+    internal string Key => Craft?.Equipment.UniqueName ?? Goal!.Key;
+    internal string English => Craft?.Equipment.NameEn ?? Goal!.English;
+    public Visibility StarVisibility => Craft != null ? Visibility.Visible : Visibility.Collapsed;
     public string NameZh { get; init; } = "";
     public string StatusText { get; init; } = "";
     public Brush StatusBrush { get; init; } = null!;
-    public Brush CardBg { get; init; } = null!;
-    public Brush CardBorder { get; init; } = null!;
+    public Brush CardBg { get; internal set; } = null!;
+    public Brush CardBorder { get; internal set; } = null!;
+
+    public ImageSource? VaultIcon { get; init; }
+    public string VaultTip { get; init; } = "";
+    public Visibility VaultBadgeVisibility => VaultIcon != null ? Visibility.Visible : Visibility.Collapsed;
+    public Brush VaultBadgeBg { get; init; } = System.Windows.Media.Brushes.Transparent;
+    public Brush VaultBadgeBorder { get; init; } = System.Windows.Media.Brushes.Transparent;
+    public Thickness TitleRightMargin => VaultIcon != null ? new Thickness(0, 0, 22, 0) : new Thickness(0);
 
     public ImageSource? EquipmentImage
     {
@@ -45,13 +58,43 @@ public sealed class PlannerFavoriteCardVm : INotifyPropertyChanged
     public event PropertyChangedEventHandler? PropertyChanged;
 }
 
+public sealed class PlannerSubMaterialVm
+{
+    public string NameZh { get; init; } = "";
+    public string NameEn { get; init; } = "";
+    public string CountText { get; init; } = "";
+    public string Tooltip { get; init; } = "";
+    public Brush ChipBg { get; init; } = null!;
+    public Brush ChipBorder { get; init; } = null!;
+    public Brush DotBrush { get; init; } = null!;
+    public Brush NameBrush { get; init; } = null!;
+    public Brush CountBrush { get; init; } = null!;
+}
+
+public sealed class PlannerRelicChipVm
+{
+    public string RelicNameZh { get; init; } = "";
+    public string StockText { get; init; } = "";
+    public string RelicQueryText { get; init; } = "";
+    public string Tooltip { get; init; } = "";
+    public Brush ChipBg { get; init; } = null!;
+    public Brush ChipBorder { get; init; } = null!;
+    public Brush NameBrush { get; init; } = null!;
+    public Brush StockBrush { get; init; } = null!;
+}
+
 public sealed class PlannerMaterialRowVm : INotifyPropertyChanged
 {
     private ImageSource? _materialImage;
     private Func<Action<ImageSource>, ImageSource?>? _imageLoader;
     internal Func<Action<ImageSource>, ImageSource?>? ImageLoader { init => _imageLoader = value; }
 
-    public AggregatedPlannerMaterial Data { get; init; } = null!;
+    private List<PlannerRelicChipVm> _visibleRelics = new();
+    private string _moreRelicsText = "";
+    private Visibility _hasMoreRelicsVisibility = Visibility.Collapsed;
+
+    public IReadOnlyList<string> Grades { get; init; } = [];
+    public AggregatedPlannerPart Data { get; init; } = null!;
     public string NameZh { get; init; } = "";
     public string GoalsSummaryText { get; init; } = "";
     public string GoalsTooltip { get; init; } = "";
@@ -67,10 +110,68 @@ public sealed class PlannerMaterialRowVm : INotifyPropertyChanged
     public string PriceText { get; init; } = "";
     public Brush PriceBrush { get; init; } = null!;
     public string PriceTooltip { get; init; } = "";
-    public string DetailsLabel => IsPrimeRelicPart ? "查遗物 ›" : "详情 ›";
-    public string DetailsTooltip => IsPrimeRelicPart
-        ? "前往「我的遗物」查看持有遗物（若未持有则显示全部可出该部件的遗物并可点击购买）"
-        : "前往离线 Wiki 查看材料/部件掉落来源";
+
+    public List<PlannerSubMaterialVm> SubMaterials { get; init; } = new();
+    public Visibility HasSubMaterialsVisibility => SubMaterials.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+
+    public List<PlannerRelicChipVm> AllRelics { get; init; } = new();
+    public Visibility HasRelicsVisibility => AllRelics.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+
+    public List<PlannerRelicChipVm> VisibleRelics
+    {
+        get => _visibleRelics;
+        private set
+        {
+            _visibleRelics = value;
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(VisibleRelics)));
+        }
+    }
+
+    public string MoreRelicsText
+    {
+        get => _moreRelicsText;
+        private set
+        {
+            _moreRelicsText = value;
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(MoreRelicsText)));
+        }
+    }
+
+    public Visibility HasMoreRelicsVisibility
+    {
+        get => _hasMoreRelicsVisibility;
+        private set
+        {
+            _hasMoreRelicsVisibility = value;
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(HasMoreRelicsVisibility)));
+        }
+    }
+
+    public void ApplyMaxVisibleRelics(int maxSlots)
+    {
+        if (AllRelics.Count == 0)
+        {
+            VisibleRelics = new List<PlannerRelicChipVm>();
+            MoreRelicsText = "";
+            HasMoreRelicsVisibility = Visibility.Collapsed;
+            return;
+        }
+
+        if (AllRelics.Count <= maxSlots)
+        {
+            VisibleRelics = AllRelics;
+            MoreRelicsText = "";
+            HasMoreRelicsVisibility = Visibility.Collapsed;
+        }
+        else
+        {
+            int take = Math.Max(1, maxSlots - 1);
+            int hidden = AllRelics.Count - take;
+            VisibleRelics = AllRelics.Take(take).ToList();
+            MoreRelicsText = $"+{hidden} 更多 ›";
+            HasMoreRelicsVisibility = Visibility.Visible;
+        }
+    }
 
     public ImageSource? MaterialImage
     {
@@ -95,25 +196,38 @@ public sealed class PlannerMaterialRowVm : INotifyPropertyChanged
     public event PropertyChangedEventHandler? PropertyChanged;
 }
 
-public sealed class PlannerAddCandidateVm
-{
-    public MasteryCatalogItem Equipment { get; init; } = null!;
-    public string NameZh { get; init; } = "";
-    public string Category { get; init; } = "";
-    public string ActionLabel { get; init; } = "";
-    public Brush ActionBrush { get; init; } = null!;
-}
-
 public partial class CraftingPlannerView : System.Windows.Controls.UserControl
 {
-    private static readonly Brush BrushGreen = CreateFrozen(108, 203, 95);
-    private static readonly Brush BrushGold = CreateFrozen(247, 201, 72);
-    private static readonly Brush BrushCyan = CreateFrozen(118, 214, 198);
-    private static readonly Brush BrushMuted = CreateFrozen(138, 150, 168);
-    private static readonly Brush BrushCardIdleBg = CreateFrozen(20, 27, 42);
-    private static readonly Brush BrushCardIdleBorder = CreateFrozen(36, 48, 70);
-    private static readonly Brush BrushCardSelectedBg = CreateFrozen(26, 44, 68);
-    private static readonly Brush BrushCardSelectedBorder = CreateFrozen(96, 205, 255);
+    private static Brush BrushGreen => ThemeManager.IsLightTheme ? CreateFrozen(5, 150, 105) : CreateFrozen(108, 203, 95);
+    private static Brush BrushEmeraldText => ThemeManager.IsLightTheme ? CreateFrozen(4, 120, 87) : CreateFrozen(110, 231, 183);
+    private static Brush BrushGold => ThemeManager.IsLightTheme ? CreateFrozen(180, 112, 9) : CreateFrozen(247, 201, 72);
+    private static Brush BrushAmber => ThemeManager.IsLightTheme ? CreateFrozen(180, 83, 9) : CreateFrozen(251, 191, 36);
+    private static Brush BrushCyan => ThemeManager.IsLightTheme ? CreateFrozen(2, 132, 199) : CreateFrozen(118, 214, 198);
+    private static Brush BrushSky => ThemeManager.IsLightTheme ? CreateFrozen(3, 105, 161) : CreateFrozen(125, 211, 252);
+    private static Brush BrushRose => ThemeManager.IsLightTheme ? CreateFrozen(185, 28, 28) : CreateFrozen(252, 165, 165);
+    private static Brush BrushMuted => ThemeManager.IsLightTheme ? CreateFrozen(100, 116, 139) : CreateFrozen(138, 150, 168);
+    private static Brush BrushCardIdleBg => ThemeManager.IsLightTheme ? CreateFrozen(255, 255, 255) : CreateFrozen(21, 24, 30);
+    private static Brush BrushCardIdleBorder => ThemeManager.IsLightTheme ? CreateFrozenAlpha(28, 15, 23, 42) : CreateFrozenAlpha(28, 255, 255, 255);
+    private static Brush BrushCardSelectedBg => ThemeManager.IsLightTheme ? CreateFrozenAlpha(26, 2, 132, 199) : CreateFrozen(26, 44, 68);
+    private static Brush BrushCardSelectedBorder => ThemeManager.IsLightTheme ? CreateFrozen(2, 132, 199) : CreateFrozen(96, 205, 255);
+
+    private static readonly Brush BrushVaultGreenBg = CreateFrozenAlpha(32, 16, 185, 129);
+    private static readonly Brush BrushVaultGreenBorder = CreateFrozenAlpha(75, 52, 211, 153);
+    private static readonly Brush BrushVaultRedBg = CreateFrozenAlpha(32, 239, 68, 68);
+    private static readonly Brush BrushVaultRedBorder = CreateFrozenAlpha(75, 248, 113, 113);
+
+    private static Brush BrushMatOkBg => ThemeManager.IsLightTheme ? CreateFrozenAlpha(26, 5, 150, 105) : CreateFrozenAlpha(128, 16, 42, 34);
+    private static Brush BrushMatOkBorder => ThemeManager.IsLightTheme ? CreateFrozenAlpha(72, 5, 150, 105) : CreateFrozenAlpha(78, 52, 211, 153);
+    private static Brush BrushMatOkName => ThemeManager.IsLightTheme ? CreateFrozen(15, 23, 42) : CreateFrozen(220, 233, 248);
+    private static Brush BrushMatMissBg => ThemeManager.IsLightTheme ? CreateFrozenAlpha(24, 220, 38, 38) : CreateFrozenAlpha(148, 64, 20, 26);
+    private static Brush BrushMatMissBorder => ThemeManager.IsLightTheme ? CreateFrozenAlpha(78, 220, 38, 38) : CreateFrozenAlpha(122, 248, 113, 113);
+    private static Brush BrushMatMissDot => ThemeManager.IsLightTheme ? CreateFrozen(220, 38, 38) : CreateFrozen(248, 113, 113);
+    private static Brush BrushMatMissName => ThemeManager.IsLightTheme ? CreateFrozen(153, 27, 27) : CreateFrozen(254, 205, 211);
+
+    private static Brush BrushRelicUnvaultBg => ThemeManager.IsLightTheme ? CreateFrozenAlpha(24, 5, 150, 105) : CreateFrozenAlpha(115, 16, 46, 38);
+    private static Brush BrushRelicUnvaultBorder => ThemeManager.IsLightTheme ? CreateFrozenAlpha(78, 5, 150, 105) : CreateFrozenAlpha(98, 52, 211, 153);
+    private static Brush BrushRelicVaultBg => ThemeManager.IsLightTheme ? CreateFrozenAlpha(22, 220, 38, 38) : CreateFrozenAlpha(105, 50, 22, 28);
+    private static Brush BrushRelicVaultBorder => ThemeManager.IsLightTheme ? CreateFrozenAlpha(72, 220, 38, 38) : CreateFrozenAlpha(82, 248, 113, 113);
 
     private AppSettings? _settings;
     private AccountMasteryService? _mastery;
@@ -127,9 +241,11 @@ public partial class CraftingPlannerView : System.Windows.Controls.UserControl
     private Action<MarketItemEntry, int>? _openMarketDrawer;
     private Action<string>? _toggleFavorite;
 
-    private string? _selectedGoalUniqueName;
+    private string? _selectedKey;
     private bool _onlyNeeded = true;
     private bool _initialized;
+    private int _lastMaxRelicSlots = 3;
+    private List<PlannerMaterialRowVm> _currentRows = new();
     private CancellationTokenSource? _autoPriceCts;
 
     public CraftingPlannerView()
@@ -146,6 +262,13 @@ public partial class CraftingPlannerView : System.Windows.Controls.UserControl
         return br;
     }
 
+    private static Brush CreateFrozenAlpha(byte a, byte r, byte g, byte b)
+    {
+        var br = new SolidColorBrush(System.Windows.Media.Color.FromArgb(a, r, g, b));
+        br.Freeze();
+        return br;
+    }
+
     public void Initialize(
         AppSettings settings,
         AccountMasteryService mastery,
@@ -157,7 +280,7 @@ public partial class CraftingPlannerView : System.Windows.Controls.UserControl
         Action<string> jumpToWiki,
         Action<string> jumpToMyRelics,
         Action<MarketItemEntry, int> openMarketDrawer,
-        Action<string> toggleFavorite)
+        Action<string> toggleFavorite, DropCodexService? codex = null)
     {
         _settings = settings;
         _mastery = mastery;
@@ -170,8 +293,45 @@ public partial class CraftingPlannerView : System.Windows.Controls.UserControl
         _jumpToMyRelics = jumpToMyRelics;
         _openMarketDrawer = openMarketDrawer;
         _toggleFavorite = toggleFavorite;
+        _codex = codex;
+        if (codex != null && !codex.IsLoaded)
+            _ = codex.IndexReady.ContinueWith(_ => Dispatcher.InvokeAsync(() => { if (IsVisible) RefreshPlanner(); }));
+        foreach (string name in new[] { "全部", "战甲", "武器", "MOD", "赋能", "材料", "遗物", "其他" })
+        {
+            var tab = new System.Windows.Controls.Button { Content = name, Padding = new Thickness(11, 5, 11, 5),
+                Margin = new Thickness(0, 2, 6, 2), Style = (Style)FindResource(name == _category ? "SegPillActiveBtn" : "SegPillBtn") };
+            tab.Click += (_, _) => SelectCategory(name);
+            GoalTabs.Children.Add(tab);
+        }
+        GoalFilter.ItemsSource = new[] { "全部", "未完成", "已完成" };
+        GoalFilter.SelectedIndex = 0;
         _initialized = true;
         RefreshPlanner();
+    }
+
+    private int ComputeMaxRelicSlots(double containerWidth)
+    {
+        // 右侧卡片宽 = containerWidth - 滚动条(14) - 卡片左右内边距(24) - 右侧白金列(96) - 间隔(12) - “所属遗物”标签(56)
+        double usable = (containerWidth > 100 ? containerWidth : 680) - 202;
+        if (usable <= 120) return 1;
+        // 每个遗物胶囊约 118px（含 6px 间距）
+        return Math.Clamp((int)(usable / 118.0), 1, 6);
+    }
+
+    private void PartsContainerGrid_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        int slots = ComputeMaxRelicSlots(e.NewSize.Width);
+        if (slots == _lastMaxRelicSlots) return;
+        _lastMaxRelicSlots = slots;
+        foreach (var row in _currentRows)
+            row.ApplyMaxVisibleRelics(slots);
+    }
+
+    private static string FormatCompactCount(int value)
+    {
+        if (value >= 1_000_000) return $"{value / 1_000_000.0:0.##}M";
+        if (value >= 10_000) return $"{value / 1_000.0:0.#}K";
+        return value.ToString("N0");
     }
 
     public void RefreshPlanner()
@@ -193,55 +353,52 @@ public partial class CraftingPlannerView : System.Windows.Controls.UserControl
             goals.Add(_planner.BuildGoalSummary(cat, _settings.ManualCraftCheckedKeys));
         }
 
-        if (_selectedGoalUniqueName != null &&
-            !goals.Any(g => g.Equipment.UniqueName.Equals(_selectedGoalUniqueName, StringComparison.OrdinalIgnoreCase)))
-        {
-            _selectedGoalUniqueName = null;
-        }
+        var cards = new List<PlannerFavoriteCardVm>();
+        if (_codex != null) WithStore(() => AddCollectionCards(cards));
+        var vaultedIcon = TryFindResource("IconVaultedBadge") as ImageSource;
+        var unvaultedIcon = TryFindResource("IconUnvaultedBadge") as ImageSource;
 
-        // 渲染左侧「我的收藏」卡片
-        EmptyFavoritesHint.Visibility = goals.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-        var favCards = goals.Select(g =>
+        cards.AddRange(goals.Select(g =>
         {
-            bool selected = _selectedGoalUniqueName != null &&
-                            g.Equipment.UniqueName.Equals(_selectedGoalUniqueName, StringComparison.OrdinalIgnoreCase);
+            int missingParts = g.Parts?.Count(p => p.OwnedCount < p.RequiredCount) ?? g.MissingMaterialTypes;
+            int missingMats = g.Parts?.SelectMany(p => p.SubMaterials).Where(s => s.OwnedCount < s.RequiredCount)
+                .Select(s => s.Key).Distinct(StringComparer.OrdinalIgnoreCase).Count() ?? 0;
+
             string statusText = g.IsOwnedBuilt
                 ? "✅ 已拥有成品"
-                : (g.MissingMaterialTypes == 0 ? "✅ 材料已齐，可制造" : $"还差 {g.MissingMaterialTypes} 种材料/部件");
-            var statusBrush = (g.IsOwnedBuilt || g.MissingMaterialTypes == 0) ? BrushGreen : BrushMuted;
+                : g.TotalMaterialTypes == 0 ? "查看获取途径"
+                : missingParts > 0
+                    ? $"还差 {missingParts} 个部件"
+                    : missingMats > 0
+                        ? $"还差 {missingMats} 项材料"
+                        : "✅ 材料已齐，可制造";
+            var statusBrush = (g.IsOwnedBuilt || (g.TotalMaterialTypes > 0 && missingParts == 0 && missingMats == 0)) ? BrushGreen : BrushMuted;
+
+            ImageSource? lockImg = g.IsPrimeOrVaultable ? (g.IsVaulted ? vaultedIcon : unvaultedIcon) : null;
 
             return new PlannerFavoriteCardVm
             {
-                Equipment = g.Equipment,
+                Craft = g,
                 NameZh = g.Equipment.NameZh,
                 StatusText = statusText,
                 StatusBrush = statusBrush,
-                CardBg = selected ? BrushCardSelectedBg : BrushCardIdleBg,
-                CardBorder = selected ? BrushCardSelectedBorder : BrushCardIdleBorder,
+                VaultIcon = lockImg,
+                VaultTip = g.IsVaulted ? "已入库 (Vaulted)" : "当前出库 (Unvaulted)",
+                VaultBadgeBg = g.IsVaulted ? BrushVaultRedBg : BrushVaultGreenBg,
+                VaultBadgeBorder = g.IsVaulted ? BrushVaultRedBorder : BrushVaultGreenBorder,
                 ImageLoader = onLoaded => _visuals.GetImmediateOrCachedImage(g.SetSlug, g.Equipment.NameEn, onLoaded)
             };
-        }).ToList();
-        FavoritesListControl.ItemsSource = favCards;
+        }));
 
-        var selectedGoal = _selectedGoalUniqueName != null
-            ? goals.FirstOrDefault(g => g.Equipment.UniqueName.Equals(_selectedGoalUniqueName, StringComparison.OrdinalIgnoreCase))
-            : null;
+        var scopeGoals = RenderTargets(cards, goals);
+        if (scopeGoals.Count == 0) return;
+        var aggregated = CraftingPlannerService.AggregatePartCards(scopeGoals);
+        InventorySourceHint.Text = _inventory.HasSnapshot ? "已同步库存" : "库存未同步";
+        InventorySourceHint.ToolTip = "点击材料查 Wiki，点击遗物直达我的遗物";
 
-        // 右侧聚合材料清单
-        var scopeGoals = selectedGoal != null ? new List<PlannerGoalSummary> { selectedGoal } : goals;
-        var aggregated = CraftingPlannerService.AggregateGoals(scopeGoals);
-
-        int totalNeededTypes = aggregated.Count(m => !m.IsComplete);
-        PlannerSummaryText.Text = goals.Count == 0
-            ? "点击左侧「＋ 添加收藏」或在「精通助手」点星标添加目标"
-            : $"已收藏 {goals.Count} 件装备 · 仍需获取 {totalNeededTypes} 种材料/部件";
-        InventorySourceHint.Text = _inventory.HasSnapshot
-            ? "进度已实时对接本地库存快照"
-            : "未导入库存快照（同步库存后自动显示实时数量）";
-
-        IEnumerable<AggregatedPlannerMaterial> filtered = aggregated;
+        IEnumerable<AggregatedPlannerPart> filtered = aggregated;
         if (_onlyNeeded)
-            filtered = filtered.Where(m => !m.IsComplete);
+            filtered = filtered.Where(p => !p.IsComplete);
 
         string q = (MaterialSearchBox.Text ?? "").Trim();
         if (!string.IsNullOrEmpty(q))
@@ -249,26 +406,28 @@ public partial class CraftingPlannerView : System.Windows.Controls.UserControl
             string qCompact = string.Concat(q.Where(c => !char.IsWhiteSpace(c)));
             bool Hit(string s) => s.Contains(q, StringComparison.OrdinalIgnoreCase) ||
                                   string.Concat(s.Where(c => !char.IsWhiteSpace(c))).Contains(qCompact, StringComparison.OrdinalIgnoreCase);
-            filtered = filtered.Where(m =>
-                Hit(m.NameZh) || Hit(m.NameEn) || m.GoalNamesZh.Any(Hit));
+            filtered = filtered.Where(p =>
+                Hit(p.NameZh) || Hit(p.NameEn) || p.GoalNamesZh.Any(Hit) ||
+                p.SubMaterials.Any(s => Hit(s.NameZh) || Hit(s.NameEn)));
         }
 
         string sortMode = MaterialSortCombo.SelectedItem as string ?? "按名称";
         filtered = sortMode switch
         {
-            "按缺口数量" => filtered.OrderByDescending(m => m.MissingCount).ThenBy(m => m.NameZh, StringComparer.Ordinal),
-            "按关联目标数" => filtered.OrderByDescending(m => m.GoalNamesZh.Count).ThenByDescending(m => m.MissingCount).ThenBy(m => m.NameZh, StringComparer.Ordinal),
-            _ => filtered.OrderBy(m => m.NameZh, StringComparer.Ordinal)
+            "按缺口数量" => filtered.OrderByDescending(p => p.MissingCount).ThenByDescending(p => p.HasMissingMaterials).ThenBy(p => p.NameZh, StringComparer.Ordinal),
+            "按关联目标数" => filtered.OrderByDescending(p => p.GoalNamesZh.Count).ThenByDescending(p => p.MissingCount).ThenBy(p => p.NameZh, StringComparer.Ordinal),
+            _ => filtered
         };
 
+        _lastMaxRelicSlots = ComputeMaxRelicSlots(PartsContainerGrid.ActualWidth);
         var unpricedSlugs = new List<string>();
-        var rows = filtered.Select(m =>
+        var rows = filtered.Select(p =>
         {
-            string goalsTip = $"关联目标（{m.GoalNamesZh.Count}）：\n" + string.Join("\n", m.GoalNamesZh.Select(x => "• " + x));
-            bool tradable = !string.IsNullOrWhiteSpace(m.MarketSlug);
-            int? unitPrice = tradable ? _priceSnapshot.GetLowestSell(m.MarketSlug) : null;
-            if (tradable && !unitPrice.HasValue && !string.IsNullOrWhiteSpace(m.MarketSlug))
-                unpricedSlugs.Add(m.MarketSlug!);
+            string goalsTip = $"关联目标（{p.GoalNamesZh.Count}）：\n" + string.Join("\n", p.GoalNamesZh.Select(x => "• " + x));
+            bool tradable = !string.IsNullOrWhiteSpace(p.MarketSlug);
+            int? unitPrice = tradable ? _priceSnapshot.GetLowestSell(p.MarketSlug) : null;
+            if (tradable && !unitPrice.HasValue && !string.IsNullOrWhiteSpace(p.MarketSlug))
+                unpricedSlugs.Add(p.MarketSlug!);
 
             string priceText;
             string priceTip;
@@ -276,94 +435,166 @@ public partial class CraftingPlannerView : System.Windows.Controls.UserControl
             if (!tradable)
             {
                 priceText = "不可交易";
-                priceTip = "该材料/蓝图不可在玩家间交易";
+                priceTip = "该部件/蓝图不可在玩家间交易";
                 priceBrush = BrushMuted;
             }
             else if (unitPrice is > 0)
             {
-                int needQty = Math.Max(1, m.MissingCount);
+                int needQty = Math.Max(1, p.MissingCount);
                 int totalP = unitPrice.Value * needQty;
-                priceText = m.MissingCount > 1 ? $"{totalP}p ({unitPrice.Value}/个)" : $"{unitPrice.Value}p";
-                priceTip = m.MissingCount > 1
-                    ? $"WFM 最低卖价：{unitPrice.Value} 白金/个（缺 {m.MissingCount} 个共 {totalP} 白金）\n点击打开右侧市场查价与购买"
+                priceText = p.MissingCount > 1 ? $"{totalP}" : $"{unitPrice.Value}";
+                priceTip = p.MissingCount > 1
+                    ? $"WFM 最低卖价：{unitPrice.Value} 白金/个（缺 {p.MissingCount} 个共 {totalP} 白金）\n点击打开右侧市场查价与购买"
                     : $"WFM 最低卖价：{unitPrice.Value} 白金\n点击打开右侧市场查价与购买";
                 priceBrush = BrushGold;
             }
             else
             {
-                priceText = "查价中…";
-                priceTip = "点击立即在右侧市场查询实时卖单";
+                priceText = "—";
+                priceTip = "正在获取或暂无报价，点击立即在右侧市场查询实时卖单";
                 priceBrush = BrushMuted;
             }
 
-            var (isPrimeRelic, relicQuery) = ResolvePrimeRelicInfo(m);
-
-            return new PlannerMaterialRowVm
+            // 内嵌所需材料药丸（卡片上仅显示所需数量，绿足红缺；完整拥有/需要在鼠标提示中展示）
+            var subVms = p.SubMaterials.Select(s =>
             {
-                Data = m,
-                NameZh = m.NameZh,
-                GoalsSummaryText = m.GoalNamesZh.Count == 1
-                    ? $"1 个目标 · {m.GoalNamesZh[0]}"
-                    : $"关联 {m.GoalNamesZh.Count} 个目标",
+                bool ok = s.OwnedCount >= s.RequiredCount;
+                return new PlannerSubMaterialVm
+                {
+                    NameZh = s.NameZh,
+                    NameEn = s.NameEn,
+                    CountText = FormatCompactCount(s.RequiredCount),
+                    Tooltip = $"{s.NameZh} ({s.NameEn})\n拥有：{s.OwnedCount:N0} / 需要：{s.RequiredCount:N0}（{(ok ? "已满足" : $"还差 {s.RequiredCount - s.OwnedCount:N0}")}）\n点击前往离线 Wiki 查看获取出处",
+                    ChipBg = ok ? BrushMatOkBg : BrushMatMissBg,
+                    ChipBorder = ok ? BrushMatOkBorder : BrushMatMissBorder,
+                    DotBrush = ok ? BrushGreen : BrushMatMissDot,
+                    NameBrush = ok ? BrushMatOkName : BrushMatMissName,
+                    CountBrush = ok ? BrushEmeraldText : BrushRose
+                };
+            }).ToList();
+
+            // Prime 所属遗物与库存
+            var (isPrimeRelic, relicQuery, relicChips) = ResolvePrimeRelics(p);
+
+            var row = new PlannerMaterialRowVm
+            {
+                Data = p,
+                Grades = _market.GradesFor(p.MarketSlug),
+                NameZh = p.NameZh,
+                GoalsSummaryText = p.GoalNamesZh.Count == 1
+                    ? $"1 个目标 · {p.GoalNamesZh[0]}"
+                    : $"关联 {p.GoalNamesZh.Count} 个目标",
                 GoalsTooltip = goalsTip,
-                ProgressText = $"{m.OwnedCount:N0} / {m.TotalRequired:N0}",
-                ProgressPercent = Math.Round(m.ProgressRatio * 100.0, 1),
-                ProgressBrush = m.IsComplete ? BrushGreen : BrushCyan,
+                ProgressText = $"{p.OwnedCount:N0} / {p.TotalRequired:N0}",
+                ProgressPercent = Math.Round(p.ProgressRatio * 100.0, 1),
+                ProgressBrush = p.IsPartComplete ? BrushGreen : BrushCyan,
                 IsTradable = tradable,
                 IsPrimeRelicPart = isPrimeRelic,
                 RelicQueryText = relicQuery,
                 PriceText = priceText,
                 PriceBrush = priceBrush,
                 PriceTooltip = priceTip,
-                ImageLoader = onLoaded => _visuals.GetImmediateOrCachedImage(m.MarketSlug, m.NameEn, onLoaded)
+                SubMaterials = subVms,
+                AllRelics = relicChips,
+                ImageLoader = onLoaded => _visuals.GetImmediateOrCachedImage(p.MarketSlug, p.NameEn, onLoaded)
             };
+            row.ApplyMaxVisibleRelics(_lastMaxRelicSlots);
+            return row;
         }).ToList();
 
+        _currentRows = rows;
         MaterialsListControl.ItemsSource = rows;
         EmptyMaterialsHint.Visibility = rows.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-        EmptyMaterialsHint.Text = goals.Count == 0
-            ? "尚未收藏任何装备，请先在左侧添加收藏。"
-            : (_onlyNeeded ? "当前收藏目标所需材料与部件已全部集齐！" : "未找到匹配的材料或部件。");
-
-        if (AddFavoritePanel.Visibility == Visibility.Visible)
-            RefreshAddCandidates();
+        EmptyMaterialsHint.Text = q.Length > 0 ? "未找到匹配的部件或材料。" :
+            aggregated.Count == 0 ? "暂无制作配方，可切换到刷取出处。" :
+            "所需部件与材料已集齐，点击「全部」查看清单。";
 
         if (unpricedSlugs.Count > 0 && IsVisible)
             _ = AutoFetchMissingPricesAsync(unpricedSlugs);
     }
 
-    private (bool IsPrimeRelic, string? RelicQuery) ResolvePrimeRelicInfo(AggregatedPlannerMaterial m)
+    private (bool IsPrimeRelic, string? RelicQuery, List<PlannerRelicChipVm> Relics) ResolvePrimeRelics(AggregatedPlannerPart p)
     {
-        if (_market == null) return (false, null);
-        if (!m.NameEn.Contains("Prime", StringComparison.OrdinalIgnoreCase) &&
-            !m.NameZh.Contains("Prime", StringComparison.OrdinalIgnoreCase))
+        if (_market == null || _inventory == null)
+            return (false, null, new List<PlannerRelicChipVm>());
+
+        if (!p.NameEn.Contains("Prime", StringComparison.OrdinalIgnoreCase) &&
+            !p.NameZh.Contains("Prime", StringComparison.OrdinalIgnoreCase))
         {
-            return (false, null);
+            return (false, null, new List<PlannerRelicChipVm>());
         }
 
-        string cleanZh = m.NameZh.Trim();
+        string cleanZh = p.NameZh.Trim();
         string cleanZhNoBp = cleanZh.EndsWith(" 蓝图", StringComparison.Ordinal) && !cleanZh.EndsWith("Prime 蓝图", StringComparison.OrdinalIgnoreCase)
             ? cleanZh[..^3].Trim()
             : cleanZh;
-        string cleanEn = m.NameEn.Trim();
+        string cleanEn = p.NameEn.Trim();
         string cleanEnNoBp = cleanEn.EndsWith(" Blueprint", StringComparison.OrdinalIgnoreCase) && !cleanEn.EndsWith("Prime Blueprint", StringComparison.OrdinalIgnoreCase)
             ? cleanEn[..^10].Trim()
             : cleanEn;
 
-        foreach (var r in _market.Relics)
+        string? matchedPartZh = null;
+        var matchedRelics = new List<(RelicInfoEntry Relic, long Stock, string Rarity)>();
+
+        if (!string.IsNullOrWhiteSpace(p.MarketSlug))
         {
-            foreach (var w in r.Rewards)
+            var bySlug = _market.RelicsForPart(p.MarketSlug!);
+            if (bySlug.Count > 0)
             {
-                if (w.PartZh.Equals(cleanZh, StringComparison.OrdinalIgnoreCase) ||
-                    w.PartZh.Equals(cleanZhNoBp, StringComparison.OrdinalIgnoreCase) ||
-                    w.PartEn.Equals(cleanEn, StringComparison.OrdinalIgnoreCase) ||
-                    w.PartEn.Equals(cleanEnNoBp, StringComparison.OrdinalIgnoreCase))
+                matchedPartZh = cleanZh;
+                foreach (var r in bySlug)
                 {
-                    return (true, w.PartZh);
+                    var rw = r.Rewards.FirstOrDefault(w => _market.ResolvePartItem(w.PartEn)?.Slug?.Equals(p.MarketSlug, StringComparison.OrdinalIgnoreCase) == true);
+                    if (!string.IsNullOrEmpty(rw.PartZh)) matchedPartZh = rw.PartZh;
+                    long stock = _inventory.HasSnapshot ? _inventory.GetOwnedRelicCount(r.EraEn, r.Code) : 0;
+                    matchedRelics.Add((r, stock, rw.Rarity ?? ""));
                 }
             }
         }
-        return (false, null);
+
+        if (matchedRelics.Count == 0)
+        {
+            foreach (var r in _market.Relics)
+            {
+                foreach (var w in r.Rewards)
+                {
+                    if (w.PartZh.Equals(cleanZh, StringComparison.OrdinalIgnoreCase) ||
+                        w.PartZh.Equals(cleanZhNoBp, StringComparison.OrdinalIgnoreCase) ||
+                        w.PartEn.Equals(cleanEn, StringComparison.OrdinalIgnoreCase) ||
+                        w.PartEn.Equals(cleanEnNoBp, StringComparison.OrdinalIgnoreCase))
+                    {
+                        matchedPartZh ??= w.PartZh;
+                        long stock = _inventory.HasSnapshot ? _inventory.GetOwnedRelicCount(r.EraEn, r.Code) : 0;
+                        matchedRelics.Add((r, stock, w.Rarity));
+                        break;
+                    }
+                }
+            }
+        }
+
+        if (matchedRelics.Count == 0)
+            return (false, null, new List<PlannerRelicChipVm>());
+
+        string query = matchedPartZh ?? cleanZh;
+        // 排序：出库优先、已持有库存多者优先，再按遗物名排序
+        var chips = matchedRelics
+            .OrderBy(x => x.Relic.Vaulted)
+            .ThenByDescending(x => x.Stock)
+            .ThenBy(x => x.Relic.FullNameZh, StringComparer.Ordinal)
+            .Select(x => new PlannerRelicChipVm
+            {
+                RelicNameZh = x.Relic.FullNameZh,
+                StockText = _inventory.HasSnapshot ? $"库存 {x.Stock}" : "未同步",
+                RelicQueryText = query,
+                Tooltip = $"{x.Relic.FullNameZh}（{(x.Relic.Vaulted ? "已入库" : "当前出库")}）· {x.Rarity}\n当前仓库持有：{x.Stock} 枚\n点击前往「我的遗物」查看详情或市场购买",
+                ChipBg = x.Relic.Vaulted ? BrushRelicVaultBg : BrushRelicUnvaultBg,
+                ChipBorder = x.Relic.Vaulted ? BrushRelicVaultBorder : BrushRelicUnvaultBorder,
+                NameBrush = x.Relic.Vaulted ? BrushRose : BrushEmeraldText,
+                StockBrush = x.Stock > 0 ? BrushSky : BrushMuted
+            })
+            .ToList();
+
+        return (true, query, chips);
     }
 
     private async Task AutoFetchMissingPricesAsync(List<string> slugs)
@@ -382,62 +613,6 @@ public partial class CraftingPlannerView : System.Windows.Controls.UserControl
         catch { }
     }
 
-    private void ToggleAddFavorite_Click(object sender, RoutedEventArgs e)
-    {
-        bool opening = AddFavoritePanel.Visibility != Visibility.Visible;
-        AddFavoritePanel.Visibility = opening ? Visibility.Visible : Visibility.Collapsed;
-        if (opening)
-        {
-            AddFavoriteSearchBox.Focus();
-            RefreshAddCandidates();
-        }
-    }
-
-    private void AddFavoriteSearch_Changed(object sender, TextChangedEventArgs e) => RefreshAddCandidates();
-
-    private void RefreshAddCandidates()
-    {
-        if (_mastery == null || _settings == null) return;
-        string q = (AddFavoriteSearchBox.Text ?? "").Trim();
-        var favSet = new HashSet<string>(_settings.MasteryFavorites, StringComparer.OrdinalIgnoreCase);
-
-        IEnumerable<MasteryCatalogItem> src = _mastery.Catalog;
-        if (!string.IsNullOrEmpty(q))
-        {
-            string qCompact = string.Concat(q.Where(c => !char.IsWhiteSpace(c)));
-            src = src.Where(c =>
-                c.NameZh.Contains(q, StringComparison.OrdinalIgnoreCase) ||
-                c.NameEn.Contains(q, StringComparison.OrdinalIgnoreCase) ||
-                string.Concat(c.NameZh.Where(ch => !char.IsWhiteSpace(ch))).Contains(qCompact, StringComparison.OrdinalIgnoreCase) ||
-                string.Concat(c.NameEn.Where(ch => !char.IsWhiteSpace(ch))).Contains(qCompact, StringComparison.OrdinalIgnoreCase));
-        }
-        else
-        {
-            src = _mastery.QueryProgress("全部", "", "未精通").Select(x => x.Item);
-        }
-
-        var list = src.Take(30).Select(c =>
-        {
-            bool fav = favSet.Contains(c.UniqueName);
-            return new PlannerAddCandidateVm
-            {
-                Equipment = c,
-                NameZh = c.NameZh,
-                Category = c.Category,
-                ActionLabel = fav ? "★ 已收藏" : "＋ 添加",
-                ActionBrush = fav ? BrushGold : BrushCyan
-            };
-        }).ToList();
-        AddFavoriteResultsList.ItemsSource = list;
-    }
-
-    private void AddFavoriteResult_Click(object sender, MouseButtonEventArgs e)
-    {
-        if (AddFavoriteResultsList.SelectedItem is not PlannerAddCandidateVm cand) return;
-        _toggleFavorite?.Invoke(cand.Equipment.UniqueName);
-        RefreshAddCandidates();
-    }
-
     private void FavoriteCard_Click(object sender, MouseButtonEventArgs e)
     {
         if (e.OriginalSource is DependencyObject src)
@@ -449,8 +624,9 @@ public partial class CraftingPlannerView : System.Windows.Controls.UserControl
             }
         }
         if (sender is not FrameworkElement fe || fe.Tag is not PlannerFavoriteCardVm vm) return;
-        string un = vm.Equipment.UniqueName;
-        _selectedGoalUniqueName = string.Equals(_selectedGoalUniqueName, un, StringComparison.OrdinalIgnoreCase) ? null : un;
+        if (vm.Key == _selectedKey && !_combined) return;
+        _selectedKey = vm.Key;
+        ResetDetail();
         RefreshPlanner();
     }
 
@@ -458,7 +634,7 @@ public partial class CraftingPlannerView : System.Windows.Controls.UserControl
     {
         e.Handled = true;
         if (sender is not FrameworkElement fe || fe.Tag is not PlannerFavoriteCardVm vm) return;
-        _toggleFavorite?.Invoke(vm.Equipment.UniqueName);
+        if (vm.Craft != null) _toggleFavorite?.Invoke(vm.Craft.Equipment.UniqueName);
     }
 
     private void MaterialModeBtn_Click(object sender, RoutedEventArgs e)
@@ -470,7 +646,10 @@ public partial class CraftingPlannerView : System.Windows.Controls.UserControl
         RefreshPlanner();
     }
 
-    private void MaterialFilter_Changed(object sender, EventArgs e) => RefreshPlanner();
+    private void MaterialFilter_Changed(object sender, EventArgs e)
+    {
+        if (!_resetting) RefreshPlanner();
+    }
 
     private void MaterialPriceBtn_Click(object sender, RoutedEventArgs e)
     {
@@ -484,12 +663,31 @@ public partial class CraftingPlannerView : System.Windows.Controls.UserControl
     private void MaterialDetailsBtn_Click(object sender, RoutedEventArgs e)
     {
         if (sender is not FrameworkElement fe || fe.Tag is not PlannerMaterialRowVm row) return;
-        if (row.IsPrimeRelicPart && !string.IsNullOrWhiteSpace(row.RelicQueryText))
-        {
-            _jumpToMyRelics?.Invoke(row.RelicQueryText);
-            return;
-        }
         string query = !string.IsNullOrWhiteSpace(row.Data.NameZh) ? row.Data.NameZh : row.Data.NameEn;
         _jumpToWiki?.Invoke(query);
+    }
+
+    private void SubMaterialPill_Click(object sender, RoutedEventArgs e)
+    {
+        e.Handled = true;
+        if (sender is not FrameworkElement fe || fe.Tag is not PlannerSubMaterialVm mat) return;
+        string query = !string.IsNullOrWhiteSpace(mat.NameZh) ? mat.NameZh : mat.NameEn;
+        _jumpToWiki?.Invoke(query);
+    }
+
+    private void RelicChip_Click(object sender, RoutedEventArgs e)
+    {
+        e.Handled = true;
+        if (sender is not FrameworkElement fe || fe.Tag is not PlannerRelicChipVm relic) return;
+        if (!string.IsNullOrWhiteSpace(relic.RelicQueryText))
+            _jumpToMyRelics?.Invoke(relic.RelicQueryText);
+    }
+
+    private void MoreRelicsBtn_Click(object sender, RoutedEventArgs e)
+    {
+        e.Handled = true;
+        if (sender is not FrameworkElement fe || fe.Tag is not PlannerMaterialRowVm row) return;
+        if (!string.IsNullOrWhiteSpace(row.RelicQueryText))
+            _jumpToMyRelics?.Invoke(row.RelicQueryText);
     }
 }

@@ -303,6 +303,7 @@ public sealed class MarketWatchService(AppSettings settings, Func<string> self) 
         if (wait > TimeSpan.Zero) await Task.Delay(wait,token);
         _nextHttp = DateTime.UtcNow.AddSeconds(10);
         using var request = new HttpRequestMessage(HttpMethod.Get,url);
+        request.Options.Set(MarketHttp.PriorityOption, MarketRequestPriority.Background);
         request.Headers.TryAddWithoutValidation("Crossplay","true");
         using var res = await MarketHttp.Client.SendAsync(request,token);
         if (res.StatusCode == HttpStatusCode.TooManyRequests)

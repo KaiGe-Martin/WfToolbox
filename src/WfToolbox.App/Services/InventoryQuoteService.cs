@@ -63,7 +63,7 @@ internal sealed class InventoryQuoteService(string cachePath)
             else if (first.Subtype is { } subtype) url += $"?subtype={Uri.EscapeDataString(subtype)}";
         }
 
-        using var reply = await MarketHttp.Client.GetAsync(url, token).ConfigureAwait(false);
+        using var reply = await MarketHttp.GetAsync(url, MarketRequestPriority.Background, token).ConfigureAwait(false);
         if (reply.StatusCode == HttpStatusCode.TooManyRequests || (int)reply.StatusCode == 509)
             return ([], MarketHttp.GetRetryDelay(reply));
         if (reply.StatusCode == HttpStatusCode.NotFound)

@@ -10,6 +10,9 @@ public class MarketItemEntry
     public string NameEn { get; set; } = "";
     public string NameZh { get; set; } = "";
     public int Ducats { get; set; }
+    // 同一件可能在不同遗物中占用不同稀有度槽，不能从杜卡德反推。
+    public List<string> RelicGrades { get; } = [];
+    internal string? FormerName { get; set; }
     public bool Vaulted { get; set; }
     public List<string> Tags { get; set; } = new();
     public int? MaxRank { get; set; }
@@ -79,8 +82,15 @@ public class MarketService
     private readonly Dictionary<string, MarketItemEntry> _byGameRef = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, MarketItemEntry> _bySlug = new(StringComparer.OrdinalIgnoreCase);
     private readonly System.Collections.Concurrent.ConcurrentDictionary<(string Slug,int? Rank),int> _prices = new();
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<(string Slug, int? Rank), (MarketPriceResult Result, DateTime CachedUtc)> _topPriceCache = new();
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<(string Slug, int? Rank), (Task<MarketPriceResult?> Task, MarketRequestPriority Priority)> _inFlightTop = new();
+    private static readonly TimeSpan TopPriceCacheTtl = TimeSpan.FromMinutes(3);
     public event Action<string,int?,int?>? PriceUpdated;
     private readonly List<RelicInfoEntry> _relics = new();
+    private readonly Dictionary<string, List<RelicInfoEntry>> _relicsByPart = new(StringComparer.OrdinalIgnoreCase);
+    internal IReadOnlyList<RelicInfoEntry> RelicsForPart(string slug) =>
+        _relicsByPart.TryGetValue(slug, out var relics) ? relics : [];
+
     private readonly Dictionary<string, bool> _partVaultedByRelics = new(StringComparer.OrdinalIgnoreCase);
 
     private static readonly Dictionary<string, string> EraZhMap = new(StringComparer.OrdinalIgnoreCase)
@@ -91,6 +101,9 @@ public class MarketService
     public IReadOnlyList<MarketItemEntry> Items => _items;
     public IReadOnlyList<RelicInfoEntry> Relics => _relics;
 
+    internal IReadOnlyList<string> GradesFor(string? slug) =>
+        !string.IsNullOrEmpty(slug) && _bySlug.TryGetValue(slug, out var item) ? item.RelicGrades : [];
+
     public MarketService()
     {
         LoadItems();
@@ -100,7 +113,17 @@ public class MarketService
             foreach (var reward in relic.Rewards)
             {
                 if (ResolvePartItem(reward.PartEn) is { Slug.Length: > 0 } part)
+                {
+                    var grade = reward.Rarity[..1];
+                    if (!part.RelicGrades.Contains(grade))
+                    {
+                        part.RelicGrades.Add(grade);
+                        part.RelicGrades.Sort((a, b) => "金银铜".IndexOf(a) - "金银铜".IndexOf(b));
+                    }
                     _partVaultedByRelics[part.Slug] = relic.Vaulted && _partVaultedByRelics.GetValueOrDefault(part.Slug, true);
+                    if (!_relicsByPart.TryGetValue(part.Slug, out var sources)) _relicsByPart[part.Slug] = sources = [];
+                    if (!sources.Contains(relic)) sources.Add(relic);
+                }
             }
         }
     }
@@ -119,6 +142,11 @@ public class MarketService
             if (loaded == null) return;
             foreach (var it in loaded)
             {
+                if (ArcaneNames.Resolve(it.NameEn) is { } names)
+                {
+                    it.NameZh = names.Current;
+                    it.FormerName = names.Former;
+                }
                 _items.Add(it);
                 if (!string.IsNullOrEmpty(it.NameEn))
                     _byEnLower[it.NameEn] = it;
@@ -253,7 +281,7 @@ public class MarketService
             var nzShort = nz.EndsWith("蓝图") && !nz.EndsWith("prime蓝图") ? nz[..^2] : nz;
 
             int score = 0;
-            if (norm == nz || norm == ne || (nzShort.Length >= 4 && norm == nzShort))
+            if (norm == nz || norm == ne || (it.FormerName != null && norm == NormalizeForCompare(it.FormerName)) || (nzShort.Length >= 4 && norm == nzShort))
                 score = 100 + nz.Length;
             else if (nz.Length >= 4 && norm.Contains(nz, StringComparison.OrdinalIgnoreCase))
                 score = 75 + nz.Length;
@@ -279,7 +307,7 @@ public class MarketService
 
     private static int ScoreMatch(MarketItemEntry it, string q, string[] tokens)
     {
-        if (it.NameZh.Equals(q, StringComparison.OrdinalIgnoreCase) ||
+        if (it.FormerName == q || it.NameZh.Equals(q, StringComparison.OrdinalIgnoreCase) ||
             it.NameEn.Equals(q, StringComparison.OrdinalIgnoreCase) ||
             it.Slug.Equals(q, StringComparison.OrdinalIgnoreCase))
             return 100;
@@ -338,26 +366,58 @@ public class MarketService
         catch (TaskCanceledException) { return null; }
     }
 
-    public async Task<MarketPriceResult?> FetchTopPriceAsync(MarketItemEntry item, int? rank = null, MarketWatchItem? spec = null, CancellationToken token = default)
+    public async Task<MarketPriceResult?> FetchTopPriceAsync(
+        MarketItemEntry item,
+        int? rank = null,
+        MarketWatchItem? spec = null,
+        CancellationToken token = default,
+        MarketRequestPriority priority = MarketRequestPriority.Normal,
+        bool forceRefresh = false)
     {
-        try
+        var cacheKey = (item.Slug, rank);
+        if (spec == null && !forceRefresh &&
+            _topPriceCache.TryGetValue(cacheKey, out var cached) &&
+            DateTime.UtcNow - cached.CachedUtc < TopPriceCacheTtl)
         {
-            var url = $"https://api.warframe.market/v2/orders/item/{item.Slug}/top";
-            if (spec != null) url = spec.TopUrl();
-            else if (rank.HasValue) url += $"?rank={rank.Value}";
-            var json = await Http.GetStringAsync(url, token);
-            var parsed = ParseTopOrdersJson(item, json);
-            if (spec == null)
+            return cached.Result;
+        }
+
+        if (spec == null && !forceRefresh && _inFlightTop.TryGetValue(cacheKey, out var shared) && shared.Priority <= priority)
+        {
+            try { return await shared.Task.WaitAsync(token); }
+            catch { return null; }
+        }
+
+        async Task<MarketPriceResult?> FetchCoreAsync(CancellationToken ct)
+        {
+            try
             {
-                _prices[(item.Slug,rank)] = parsed.LowestPlatinum;
-                PriceUpdated?.Invoke(item.Slug,rank,parsed.LowestPlatinum > 0 ? parsed.LowestPlatinum : null);
+                var url = $"https://api.warframe.market/v2/orders/item/{item.Slug}/top";
+                if (spec != null) url = spec.TopUrl();
+                else if (rank.HasValue) url += $"?rank={rank.Value}";
+                var json = await MarketHttp.GetStringAsync(url, priority, ct);
+                var parsed = ParseTopOrdersJson(item, json);
+                if (spec == null)
+                {
+                    _topPriceCache[cacheKey] = (parsed, DateTime.UtcNow);
+                    _prices[cacheKey] = parsed.LowestPlatinum;
+                    PriceUpdated?.Invoke(item.Slug, rank, parsed.LowestPlatinum > 0 ? parsed.LowestPlatinum : null);
+                }
+                return parsed;
             }
-            return parsed;
+            catch
+            {
+                return null;
+            }
         }
-        catch
-        {
-            return null;
-        }
+
+        if (spec != null) return await FetchCoreAsync(token);
+
+        var task = FetchCoreAsync(token);
+        var entry = (task, priority);
+        _inFlightTop[cacheKey] = entry;
+        try { return await task; }
+        finally { _inFlightTop.TryRemove(new KeyValuePair<(string, int?), (Task<MarketPriceResult?>, MarketRequestPriority)>(cacheKey, entry)); }
     }
 
     public static MarketPriceResult ParseTopOrdersJson(MarketItemEntry item, string json)

@@ -768,14 +768,6 @@
     "isSuitXpCurve": true
   },
   {
-    "uniqueName": "/Lotus/Powersuits/SiriusOrion/OrionSuit",
-    "nameEn": "Orion & Sirius",
-    "nameZh": "Orion & Sirius",
-    "category": "战甲",
-    "maxRank": 30,
-    "isSuitXpCurve": true
-  },
-  {
     "uniqueName": "/Lotus/Powersuits/Odalisk/Odalisk",
     "nameZh": "Protea",
     "nameEn": "Protea",

@@ -39,6 +39,10 @@ public partial class WorldStateService
     internal static bool BountyCanOccur(string region, string tier, string type) =>
         BountyRules.TryGetValue((region, tier), out var types) && types.Contains(type);
 
+    internal static bool CanSelectBountyRegion(string region, BountyWatchFilter filter) =>
+        BountyRules.Any(rule => rule.Key.Region == region &&
+            (filter.MissionTypes.Count == 0 || rule.Value.Any(filter.MissionTypes.Contains)));
+
     internal static bool CanSelectBountyTier(string tier, BountyWatchFilter filter) =>
         BountyRules.Any(rule => rule.Key.Tier == tier &&
             (filter.Regions.Count == 0 || filter.Regions.Contains(rule.Key.Region)) &&

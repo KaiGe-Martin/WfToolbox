@@ -63,3 +63,12 @@ jobs:
             update.json
           fail_on_unmatched_files: true
           body_path: release-notes.md
+
+  mirror-cnb:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build-and-release
+    permissions:
+      contents: read
+    uses: ./.github/workflows/mirror-cnb.yml
+    secrets:
+      CNB_TOKEN: ${{ secrets.CNB_TOKEN }}

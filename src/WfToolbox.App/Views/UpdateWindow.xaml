@@ -4,7 +4,7 @@
         Title="WfToolbox 更新" Width="484" SizeToContent="Height" WindowStartupLocation="CenterOwner"
         WindowStyle="None" ResizeMode="NoResize" AllowsTransparency="True" Background="Transparent"
         Foreground="{StaticResource TextPrimary}" ShowInTaskbar="False">
-    <Border Background="{StaticResource BgCard}" CornerRadius="12" BorderBrush="{StaticResource FluentCardStroke}" BorderThickness="1" Padding="22">
+    <Border Style="{StaticResource DialogFrame}" Padding="22">
         <StackPanel>
             <TextBlock x:Name="Heading" FontSize="19" FontWeight="SemiBold" Foreground="{StaticResource AccentCyan}"/>
             <TextBlock x:Name="Edition" Margin="0,6,0,16" Foreground="{StaticResource TextSecondary}"/>
@@ -12,7 +12,15 @@
                 <TextBlock x:Name="Notes" TextWrapping="Wrap" LineHeight="23"/>
             </ScrollViewer>
             <TextBlock Text="验证下载包后将自动重启，保留配置与缓存。新版启动失败会回滚。" TextWrapping="Wrap" Foreground="{StaticResource TextSecondary}" Margin="0,16,0,18"/>
-            <DockPanel>
+            <StackPanel x:Name="Transfer" Visibility="Collapsed">
+                <TextBlock x:Name="SourceLabel" FontWeight="SemiBold" />
+                <ProgressBar x:Name="DownloadBar" Height="5" Margin="0,10" BorderThickness="0" Background="{DynamicResource ProgressTrack}" Foreground="{DynamicResource AccentCyan}"/>
+                <DockPanel>
+                    <Button DockPanel.Dock="Right" x:Name="CancelDownload" Content="取消下载" Style="{StaticResource ActionBtn}" Click="CancelDownload_Click"/>
+                    <TextBlock x:Name="Rate" VerticalAlignment="Center" Foreground="{DynamicResource TextSecondary}"/>
+                </DockPanel>
+            </StackPanel>
+            <DockPanel x:Name="Actions">
                 <Button DockPanel.Dock="Left" Content="跳过此版本" Style="{StaticResource PillBtn}" Click="Skip_Click"/>
                 <StackPanel HorizontalAlignment="Right" Orientation="Horizontal">
                     <Button Content="稍后提醒" IsCancel="True" Style="{StaticResource ActionBtn}" Margin="0,0,8,0"/>

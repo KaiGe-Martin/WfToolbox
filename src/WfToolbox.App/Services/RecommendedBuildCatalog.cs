@@ -1,3 +1,10 @@
+using System.IO;
+using System.Net.Http;
+using System.Reflection;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using WfToolbox.App.Models;
+
 namespace WfToolbox.App.Services;
 
 public sealed record RecommendedBuildTemplate(
@@ -10,14 +17,96 @@ public sealed record RecommendedBuildTemplate(
     string[] MainMods,
     string[] Arcanes,
     string Reason,
-    string Acquisition);
+    string Acquisition,
+    string? Exilus = null,
+    string? Author = null,
+    string? PatchVersion = null,
+    string? Riven = null)
+{
+    public SavedBuild ToSavedBuild()
+    {
+        var layoutKind = Category switch
+        {
+            "战甲" => BuildLayoutKind.Warframe,
+            "近战" or "近战武器" => BuildLayoutKind.Melee,
+            "同伴" or "守护" => BuildLayoutKind.Companion,
+            "殁世机甲" => BuildLayoutKind.Necramech,
+            "空战" or "Archwing" => BuildLayoutKind.Archwing,
+            _ => BuildLayoutKind.Weapon
+        };
+
+        var slots = BuildSlot.Empty();
+        var layout = BuildLayout.Find(layoutKind)!;
+        var mainSpots = layout.MainSlots.ToArray();
+        for (int i = 0; i < Math.Min(MainMods.Length, mainSpots.Length); i++)
+        {
+            string modName = MainMods[i]?.Trim() ?? "";
+            if (modName.Length == 0) continue;
+            var matched = BuildModCatalog.Find(modName);
+            int pos = mainSpots[i].Position;
+            slots[pos] = slots[pos] with { Name = matched?.Name ?? modName, Review = false };
+        }
+
+        if (!string.IsNullOrWhiteSpace(AuraOrStance))
+        {
+            var matched = BuildModCatalog.Find(AuraOrStance.Trim());
+            slots[8] = slots[8] with { Name = matched?.Name ?? AuraOrStance.Trim(), Review = false };
+        }
+
+        if (!string.IsNullOrWhiteSpace(Exilus))
+        {
+            var matched = BuildModCatalog.Find(Exilus.Trim());
+            slots[9] = slots[9] with { Name = matched?.Name ?? Exilus.Trim(), Review = false };
+        }
+
+        var arcaneSpots = layout.Extras.Where(e => slots[e.Position].IsArcane).Select(e => e.Position).ToArray();
+        for (int i = 0; i < Math.Min(Arcanes.Length, arcaneSpots.Length); i++)
+        {
+            string arcName = Arcanes[i]?.Trim() ?? "";
+            if (arcName.Length == 0) continue;
+            int pos = arcaneSpots[i];
+            slots[pos] = slots[pos] with { Name = arcName, Review = false };
+        }
+
+        var notes = new List<string>();
+        if (!string.IsNullOrWhiteSpace(Reason)) notes.Add($"推荐理由：{Reason}");
+        if (!string.IsNullOrWhiteSpace(Acquisition)) notes.Add($"获取方式：{Acquisition}");
+        if (!string.IsNullOrWhiteSpace(Author)) notes.Add($"配装来源：{Author}");
+        if (!string.IsNullOrWhiteSpace(PatchVersion)) notes.Add($"适用版本：{PatchVersion}");
+
+        string normalizedRiven = BuildRivenSpec.NormalizeForStorage(Riven);
+        return new SavedBuild(Guid.NewGuid(), DateTimeOffset.Now, Title, string.Join("\n", notes), normalizedRiven)
+        {
+            Layout = layoutKind,
+            Slots = slots,
+            HasReadCardDetails = true,
+            NeedsLayout = false
+        };
+    }
+}
+
+public sealed record RecommendedBuildsFeed(
+    [property: JsonPropertyName("version")] string Version,
+    [property: JsonPropertyName("updatedAt")] string UpdatedAt,
+    [property: JsonPropertyName("builds")] RecommendedBuildTemplate[] Builds);
 
 /// <summary>
-/// 精选萌新开荒、主线剧情神兵与钢铁进阶配装模板库（严格按游戏内 上4下4 八槽位布局设计）。
+/// 精选萌新开荒、主线剧情神兵、钢铁进阶与社区热门配装模板库。
+/// 默认内置离线兜底库，并支持从 GitHub / CNB 静态 JSON 零成本热更新。
 /// </summary>
 public static class RecommendedBuildCatalog
 {
-    public static IReadOnlyList<RecommendedBuildTemplate> All { get; } =
+    private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(8), MaxResponseContentBufferSize = 512 * 1024 };
+    private static readonly JsonSerializerOptions JsonOptions = new() { PropertyNameCaseInsensitive = true };
+    private static readonly string CacheFile = Path.Combine(AppPaths.ConfigDir, "recommended-builds-cache.json");
+    private static readonly string CnbRepo = typeof(RecommendedBuildCatalog).Assembly
+        .GetCustomAttributes<AssemblyMetadataAttribute>().FirstOrDefault(a => a.Key == "CnbRepository")?.Value ?? "";
+
+    private static IReadOnlyList<RecommendedBuildTemplate>? _active;
+    public static string SourceLabel { get; private set; } = "内置精选";
+    public static string LastUpdatedText { get; private set; } = "";
+
+    public static IReadOnlyList<RecommendedBuildTemplate> BuiltIn { get; } =
     [
         // ==================== 1. 萌新开荒（零氪/低极化/无需 Prime 卡） ====================
         new(
@@ -87,7 +176,7 @@ public static class RecommendedBuildCatalog
             "主武器",
             "4 段即可打造 · 一枪秒怪",
             null,
-            ["抵近射击", "地狱弹膛", "分散正义", "烈焰风暴", "急冻控场", "传染蔓延", "过载弹匣", "霰弹枪弹幕"],
+            ["抵近射击", "地狱弹膛", "分散正义", "烈焰风暴", "急冻控场", "传染蔓延", "过载弹匣", "霰弹弹幕"],
             [],
             "萌新前期最强的平民霰弹枪！基础伤害扎实，装上钢铁防线集团卡「分散正义」（+200% 多重射击 + 正义回血爆发）后，普通星图一路一枪一个小朋友。",
             "段位达到 4 级后，直接在飞船商店花费 25,000 现金购买蓝图制造；「分散正义」可在钢铁防线集团兑换或市场十几白金购得。"),
@@ -166,4 +255,79 @@ public static class RecommendedBuildCatalog
             "驱魔之刃的终极上位形态：空中中键引爆触发必中大范围强制流血切割，无视高额护甲，单刷钢铁与高波中断神兵。",
             "虚空遗物产出（入库期间可通过 Prime 重生瓦奇娅兑换或在交易市场向其他玩家购买）。")
     ];
+
+    public static IReadOnlyList<RecommendedBuildTemplate> All
+    {
+        get
+        {
+            if (_active != null) return _active;
+            TryLoadCache();
+            return _active ?? BuiltIn;
+        }
+    }
+
+    private static IEnumerable<string> FeedUrls()
+    {
+        if (CnbRepo.Length > 0)
+            yield return $"https://cnb.cool/{CnbRepo}/-/git/raw/main/recommended-builds.json";
+        yield return "https://kaige-martin.github.io/WfToolbox/recommended-builds.json";
+        yield return "https://raw.githubusercontent.com/KaiGe-Martin/WfToolbox/main/docs/recommended-builds.json";
+    }
+
+    private static void TryLoadCache()
+    {
+        try
+        {
+            if (!File.Exists(CacheFile)) return;
+            var feed = JsonSerializer.Deserialize<RecommendedBuildsFeed>(File.ReadAllText(CacheFile), JsonOptions);
+            if (feed?.Builds is { Length: > 0 })
+            {
+                _active = MergeWithBuiltIn(feed.Builds);
+                SourceLabel = string.IsNullOrWhiteSpace(feed.Version) ? "云端缓存" : $"云端 {feed.Version}";
+                LastUpdatedText = feed.UpdatedAt ?? "";
+            }
+        }
+        catch { }
+    }
+
+    public static async Task<(bool Updated, string Message)> RefreshFromCloudAsync(CancellationToken ct = default)
+    {
+        foreach (var url in FeedUrls())
+        {
+            try
+            {
+                using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                timeout.CancelAfter(TimeSpan.FromSeconds(5));
+                string json = await Http.GetStringAsync(url, timeout.Token).ConfigureAwait(false);
+                var feed = JsonSerializer.Deserialize<RecommendedBuildsFeed>(json, JsonOptions);
+                if (feed?.Builds is not { Length: > 0 }) continue;
+
+                _active = MergeWithBuiltIn(feed.Builds);
+                SourceLabel = string.IsNullOrWhiteSpace(feed.Version) ? "云端同步" : $"云端 {feed.Version}";
+                LastUpdatedText = feed.UpdatedAt ?? "";
+                try
+                {
+                    Directory.CreateDirectory(Path.GetDirectoryName(CacheFile)!);
+                    File.WriteAllText(CacheFile, json);
+                }
+                catch { }
+                return (true, $"已同步推荐配装（共 {_active.Count} 套）");
+            }
+            catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or JsonException or IOException) { }
+        }
+        return (false, "当前使用内置精选库（云端清单暂未发布或网络不可达）");
+    }
+
+    private static IReadOnlyList<RecommendedBuildTemplate> MergeWithBuiltIn(RecommendedBuildTemplate[] remote)
+    {
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var list = new List<RecommendedBuildTemplate>();
+        foreach (var item in remote.Concat(BuiltIn))
+        {
+            if (string.IsNullOrWhiteSpace(item.Title) || item.MainMods == null) continue;
+            if (seen.Add(item.Title.Trim()))
+                list.Add(item);
+        }
+        return list;
+    }
 }

@@ -11,10 +11,11 @@
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
     <AssemblyName>WfToolbox</AssemblyName>
     <RootNamespace>WfToolbox.App</RootNamespace>
-    <Version>1.0.9</Version>
-    <InformationalVersion>1.0.9</InformationalVersion>
+    <Version>1.1.5</Version>
+    <InformationalVersion>1.1.5</InformationalVersion>
   </PropertyGroup>
   <ItemGroup>
+    <AssemblyMetadata Include="CnbRepository" Value="kaige-wftoolbox/wftoolbox" />
     <InternalsVisibleTo Include="WfToolbox.Tests" />
     <PackageReference Include="Microsoft.ML.OnnxRuntime" Version="1.32.0" GeneratePathProperty="true" />
     <Content Include="$(PkgMicrosoft_ML_OnnxRuntime)/LICENSE" Link="Assets/RivenOcr/ONNX-Runtime-LICENSE.txt" CopyToPublishDirectory="PreserveNewest" />
@@ -29,6 +30,8 @@
     <EmbeddedResource Include="Assets/profile-glyphs.json" LogicalName="WfToolbox.ProfileGlyphs.json"/>
     <Resource Include="Assets/Requiem/*.png" />
     <Resource Include="Assets/Polarities/*.png" />
+    <Resource Include="Assets/Elements/*.png" />
+    <Resource Include="Assets/NemesisWeapons/*.png" />
     <Resource Include="Assets/CodexIcons/*.png" />
     <EmbeddedResource Include="Assets/resurgence-relics.json" LogicalName="WfToolbox.RelicProjections.json" />
     <EmbeddedResource Include="Assets/CodexIcons/items.json" LogicalName="WfToolbox.ItemIcons.json" />

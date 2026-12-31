@@ -8,26 +8,6 @@ public sealed record ToastPosition(int X,int Y);
 public sealed record QuickDropPosition(int X, int Y);
 public sealed record RivenPanelPosition(double X, double Y);
 
-public enum MacroTriggerMode
-{
-    Toggle,
-    Hold
-}
-
-public class MacroProfileConfig
-{
-    public string Id { get; set; } = "";
-    public string Name { get; set; } = "";
-    public string Description { get; set; } = "";
-    public string HotkeyHint { get; set; } = "鼠标前进侧键 (XButton2)";
-    public string BuiltInKey { get; set; } = "";
-    public string CustomScriptPath { get; set; } = "";
-    public List<string> BoundWarframes { get; set; } = new();
-    public bool ManualOnly { get; set; }
-    public MacroTriggerMode TriggerMode { get; set; } = MacroTriggerMode.Toggle;
-    public bool Enabled { get; set; } = true;
-}
-
 public sealed class BountyWatchFilter
 {
     public List<string> MissionTypes { get; set; } = [];
@@ -41,7 +21,6 @@ public class FissureWatchFilter
     public List<string> WatchedTiers { get; set; } = new() { "古纪", "前纪", "中纪", "后纪", "全能" };
     public List<string> WatchedMissionTypes { get; set; } = new() { "歼灭", "捕获", "破坏", "虚空级联" };
     public string ExtraCustomTypes { get; set; } = "";
-    public bool HighlightExterminateBounties { get; set; } = true;
 }
 
 /// <summary>
@@ -64,11 +43,7 @@ public class AppSettings
     public bool NotifyArbEnd { get; set; } = true;
     public bool NotifyMarket { get; set; } = true;
     public bool NotifyMarketHigh { get; set; } = true;
-    public string AhkExecutablePath { get; set; } = "";
     public string EeLogPath { get; set; } = "";
-    public bool AutoSwitchByWarframe { get; set; } = true;
-    public bool AutoResetOnMissionEnd { get; set; } = true;
-    public bool ShowInGameMacroTooltip { get; set; } = true;
 
     // 核桃助手自动选奖浮窗开关（内置自 WFCD/WFInfo Apache-2.0）
     public bool EnableRelicAutoOverlay { get; set; } = true;
@@ -94,10 +69,12 @@ public class AppSettings
     public bool RivenScanMode { get; set; } = true;
 
     // 库存同步配置（并入主设置，自动同步默认关闭）
+    public bool SyncMarketTrades { get; set; } = false;
     public bool InventorySyncEnabled { get; set; } = true;
     public bool UseAlecaFrame { get; set; } = false;
     public bool InventorySourceChosen { get; set; } = false;
     public List<string> InvasionRewards { get; set; } = [];
+    public List<string> ArbitrationMissions { get; set; } = [];
     public List<string> CircuitRewards { get; set; } = [];
     public List<string> HiddenStandings { get; set; } = [];
     public List<string> MasteryFavorites { get; set; } = [];
@@ -110,9 +87,16 @@ public class AppSettings
 
     // 后台私聊交易提醒配置
     public bool EnableWhisperAlert { get; set; } = true;
-    public bool WhisperAlertOnlyInBackground { get; set; } = true;
+    public bool WhisperTradeOcr { get; set; } = false;
+    public double[]? WhisperChatRegion { get; set; }
 
     public int MainWindowScalePercent { get; set; } = 100;
+    public string ThemeId { get; set; } = "linear";
+    public bool NavExpanded { get; set; } = true;
+    public bool InventoryCompactView { get; set; }
+    public bool MasteryCompactView { get; set; }
+    public bool RelicCompactView { get; set; }
+    public string HomeTaskCategory { get; set; } = "focus";
     public double? MainWindowWidth { get; set; }
     public double? MainWindowHeight { get; set; }
     public bool MainWindowMaximized { get; set; }
@@ -133,10 +117,12 @@ public class AppSettings
     public double MiniBarLeft { get; set; } = -1;
     public double MiniBarTop { get; set; } = 14;
 
+    public double? OrderEditLeft { get; set; }
+    public double? OrderEditTop { get; set; }
     public string PlayerAccountGid { get; set; } = "";
     public DateTime ProfileRetryUtc { get; set; }
+    public bool StreamerMode { get; set; }
 
-    public List<MacroProfileConfig> MacroProfiles { get; set; } = new();
     public FissureWatchFilter FissureWatch { get; set; } = new();
     public BountyWatchFilter BountyWatch { get; set; } = new();
     public ReservedInventoryStore ReservedInventory { get; set; } = new();
@@ -145,40 +131,7 @@ public class AppSettings
     {
         return new AppSettings
         {
-            EeLogPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Warframe", "EE.log"),
-            MacroProfiles = new List<MacroProfileConfig>
-            {
-                new()
-                {
-                    Id = "garuda",
-                    Name = "血妈拍手",
-                    Description = "Garuda 专属：25ms 高频循环发送 {Blind}4，切出窗口自动停",
-                    BuiltInKey = "garuda",
-                    BoundWarframes = new() { "Garuda", "GarudaPrime" },
-                    ManualOnly = false,
-                    TriggerMode = MacroTriggerMode.Toggle
-                },
-                new()
-                {
-                    Id = "sevagoth",
-                    Name = "鬼甲循环",
-                    Description = "Sevagoth 专属：4-2-1 精确毫秒技能循环，自动释放按键保护",
-                    BuiltInKey = "sevagoth",
-                    BoundWarframes = new() { "Wraith", "Sevagoth", "SevagothPrime" },
-                    ManualOnly = false,
-                    TriggerMode = MacroTriggerMode.Toggle
-                },
-                new()
-                {
-                    Id = "skate",
-                    Name = "滑板宏",
-                    Description = "K-Drive 滑板动作序列 + 平滑转向（仅手动开启，退图回船自动解除）",
-                    BuiltInKey = "skate",
-                    BoundWarframes = new(),
-                    ManualOnly = true,
-                    TriggerMode = MacroTriggerMode.Toggle
-                }
-            }
+            EeLogPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Warframe", "EE.log")
         };
     }
 }
@@ -188,7 +141,6 @@ public static class AppPaths
     public static string WorkspaceRoot { get; } = ResolveRoot();
     public static string AssetsDir => Path.Combine(WorkspaceRoot, "assets");
     public static string DataDir => Path.Combine(AssetsDir, "data");
-    public static string AhkDir => Path.Combine(AssetsDir, "ahk");
     public static string HudTemplatesDir => Path.Combine(AssetsDir, "hud_templates");
     public static string ConfigDir => Path.Combine(WorkspaceRoot, "config");
     public static string SettingsFile => Path.Combine(ConfigDir, "settings.json");
@@ -213,8 +165,7 @@ public static class AppPaths
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
         while (dir != null)
         {
-            if (File.Exists(Path.Combine(dir.FullName, "WfToolbox.sln")) ||
-                Directory.Exists(Path.Combine(dir.FullName, "assets", "ahk")))
+            if (File.Exists(Path.Combine(dir.FullName, "WfToolbox.sln")))
             {
                 return dir.FullName;
             }
@@ -236,7 +187,7 @@ public static class AppPaths
         Directory.CreateDirectory(ConfigDir);
         Directory.CreateDirectory(HudTemplatesDir);
         var settings = LoadSettings(SettingsFile, out var notice);
-        if (notice != null) System.Windows.MessageBox.Show(notice, "WfToolbox · 配置恢复");
+        if (notice != null) WfToolbox.App.Views.AppDialog.Show(notice, "WfToolbox · 配置恢复");
         return settings;
     }
 
@@ -250,9 +201,18 @@ public static class AppPaths
             {
                 var loaded = JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(candidate), JsonOpts)
                     ?? throw new JsonException();
-                loaded.MacroProfiles ??= [];
                 loaded.WeeklyExchanges ??= [];
                 loaded.MasteryFavorites ??= [];
+                const string oldOrion = "/Lotus/Powersuits/SiriusOrion/OrionSuit";
+                const string sirius = "/Lotus/Powersuits/SiriusOrion/SiriusSuit";
+                var favorites = loaded.MasteryFavorites;
+                int slot = favorites.FindIndex(x => string.Equals(x, oldOrion, StringComparison.OrdinalIgnoreCase));
+                if (slot >= 0)
+                {
+                    favorites.RemoveAll(x => string.Equals(x, oldOrion, StringComparison.OrdinalIgnoreCase));
+                    if (!favorites.Contains(sirius, StringComparer.OrdinalIgnoreCase))
+                        favorites.Insert(slot, sirius);
+                }
                 loaded.ManualCraftCheckedKeys ??= new(StringComparer.OrdinalIgnoreCase);
                 loaded.FissureWatch ??= new();
                 loaded.FissureWatch.WatchedModes ??= ["钢铁"];

@@ -4,14 +4,14 @@
         Title="赞助 WfToolbox" Width="640" SizeToContent="Height"
         WindowStyle="None" ResizeMode="NoResize" AllowsTransparency="True" Background="Transparent"
         Foreground="{StaticResource TextPrimary}" WindowStartupLocation="CenterOwner" ShowInTaskbar="False">
-    <Border Background="{StaticResource BgCard}" CornerRadius="14" BorderBrush="{StaticResource FluentCardStroke}" BorderThickness="1" Margin="10">
+    <Border Style="{StaticResource DialogFrame}" Margin="10">
         <Border.Effect>
             <DropShadowEffect Color="#000000" BlurRadius="22" ShadowDepth="6" Opacity="0.6"/>
         </Border.Effect>
         <Grid>
             <StackPanel>
                 <!-- 自定义深色标题栏 -->
-                <Border Background="#121A26" CornerRadius="14,14,0,0" BorderBrush="#1E2C40" BorderThickness="0,0,0,1"
+                <Border Background="{DynamicResource DialogHeaderBg}" CornerRadius="14,14,0,0" BorderBrush="#1E2C40" BorderThickness="0,0,0,1"
                         Padding="20,12" MouseLeftButtonDown="Header_MouseLeftButtonDown">
                     <DockPanel>
                         <Button DockPanel.Dock="Right" Content="✕" Width="28" Height="28" Padding="0" FontSize="12"
@@ -28,7 +28,7 @@
                     <!-- 顶部介绍与徽标 -->
                     <DockPanel Margin="0,0,0,22">
                         <Border DockPanel.Dock="Right" Width="76" Height="76" CornerRadius="16"
-                                Background="#151F30" BorderBrush="#2D60CDFF" BorderThickness="1.2" VerticalAlignment="Center" Margin="16,0,0,0">
+                                Background="{DynamicResource BgSubtle}" BorderBrush="#2D60CDFF" BorderThickness="1.2" VerticalAlignment="Center" Margin="16,0,0,0">
                             <Image Source="/WfToolbox;component/Assets/WT.ico" Width="50" Height="50" RenderOptions.BitmapScalingMode="HighQuality"/>
                         </Border>
                         <StackPanel VerticalAlignment="Center">
@@ -41,7 +41,7 @@
                     <!-- 双收款码卡片 -->
                     <UniformGrid Columns="2" Margin="0,0,0,20">
                         <!-- 01 微信赞赏 -->
-                        <Border Background="#131C2B" BorderBrush="#25344E" BorderThickness="1" CornerRadius="12" Padding="18,16" Margin="0,0,8,0">
+                        <Border Background="{DynamicResource BgCard}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1" CornerRadius="12" Padding="18,16" Margin="0,0,8,0">
                             <StackPanel HorizontalAlignment="Center">
                                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Left" Margin="0,0,0,12">
                                     <TextBlock Text="01" FontSize="12" FontWeight="Bold" Foreground="{StaticResource AccentGold}" VerticalAlignment="Center" Margin="0,1,6,0"/>
@@ -57,7 +57,7 @@
                         </Border>
 
                         <!-- 02 支付宝 -->
-                        <Border Background="#131C2B" BorderBrush="#25344E" BorderThickness="1" CornerRadius="12" Padding="18,16" Margin="8,0,0,0">
+                        <Border Background="{DynamicResource BgCard}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1" CornerRadius="12" Padding="18,16" Margin="8,0,0,0">
                             <StackPanel HorizontalAlignment="Center">
                                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Left" Margin="0,0,0,12">
                                     <TextBlock Text="02" FontSize="12" FontWeight="Bold" Foreground="{StaticResource AccentCyan}" VerticalAlignment="Center" Margin="0,1,6,0"/>

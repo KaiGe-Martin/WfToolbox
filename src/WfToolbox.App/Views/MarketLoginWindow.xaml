@@ -3,43 +3,43 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     Title="登录 Warframe Market" Width="400" SizeToContent="Height"
     WindowStyle="None" ResizeMode="NoResize" AllowsTransparency="True" Background="Transparent"
-    Foreground="{StaticResource TextPrimary}" WindowStartupLocation="CenterOwner" ShowInTaskbar="False">
-    <Border Background="{StaticResource BgCard}" CornerRadius="12" BorderBrush="{StaticResource FluentCardStroke}" BorderThickness="1" Margin="8">
+    FontFamily="{StaticResource AppFontFamily}" Foreground="{DynamicResource TextPrimary}"
+    TextOptions.TextFormattingMode="Display" TextOptions.TextRenderingMode="Grayscale"
+    UseLayoutRounding="True" WindowStartupLocation="CenterOwner" ShowInTaskbar="False">
+    <Border Style="{StaticResource DialogFrame}" Margin="8">
         <Border.Effect>
-            <DropShadowEffect Color="#000000" BlurRadius="18" ShadowDepth="4" Opacity="0.55"/>
+            <DropShadowEffect Color="#000000" BlurRadius="18" ShadowDepth="4" Opacity="0.45"/>
         </Border.Effect>
         <StackPanel>
-            <!-- 自定义深色标题栏（与主窗口统一风格） -->
-            <Border Background="#121A26" CornerRadius="12,12,0,0" BorderBrush="#1E2C40" BorderThickness="0,0,0,1"
+            <Border Background="{DynamicResource DialogHeaderBg}" CornerRadius="12,12,0,0" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="0,0,0,1"
                     Padding="18,12" MouseLeftButtonDown="Header_MouseLeftButtonDown">
                 <DockPanel>
-                    <Button DockPanel.Dock="Right" Content="✕" Width="26" Height="26" Padding="0" FontSize="12"
-                            Style="{StaticResource PillBtn}" IsCancel="True" Click="Cancel_Click" ToolTip="关闭"/>
+                    <Button DockPanel.Dock="Right" Style="{StaticResource DialogCloseButton}" IsCancel="True" Click="Cancel_Click"/>
                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                        <Border Width="8" Height="8" CornerRadius="4" Background="{StaticResource AccentCyan}" Margin="0,0,9,0"/>
-                        <TextBlock Text="登录 Warframe Market" FontSize="14.5" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}"/>
+                        <Border Width="8" Height="8" CornerRadius="4" Background="{DynamicResource AccentPrimary}" Margin="0,0,9,0"/>
+                        <TextBlock Text="登录 Warframe Market" FontSize="{DynamicResource FontSizeCardTitle}" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"/>
                     </StackPanel>
                 </DockPanel>
             </Border>
 
             <StackPanel Margin="22,18,22,20">
-                <TextBlock Text="邮箱" FontSize="12.5" Foreground="{StaticResource TextSecondary}" Margin="0,0,0,5"/>
+                <TextBlock Text="邮箱" FontSize="{DynamicResource FontSizeMeta}" Foreground="{DynamicResource TextSecondary}" Margin="0,0,0,5"/>
                 <TextBox x:Name="Email" Style="{StaticResource DarkInput}" Height="36" Margin="0,0,0,12"/>
 
-                <TextBlock Text="密码" FontSize="12.5" Foreground="{StaticResource TextSecondary}" Margin="0,0,0,5"/>
+                <TextBlock Text="密码" FontSize="{DynamicResource FontSizeMeta}" Foreground="{DynamicResource TextSecondary}" Margin="0,0,0,5"/>
                 <PasswordBox x:Name="Secret" Style="{StaticResource ClearablePasswordInput}" Height="36" Margin="0,0,0,12"/>
 
                 <CheckBox x:Name="RememberLogin" IsChecked="True" Content="记住登录状态（仅本机 DPAPI 加密，启动自动登录）"
-                          Foreground="{StaticResource TextSecondary}" FontSize="12" Margin="0,0,0,6"/>
+                          Foreground="{DynamicResource TextSecondary}" FontSize="{DynamicResource FontSizeMeta}" Margin="0,0,0,6"/>
 
-                <TextBlock FontSize="11.5" Foreground="{StaticResource TextMuted}" Margin="2,0,0,10">
+                <TextBlock FontSize="{DynamicResource FontSizeMeta}" Foreground="{DynamicResource TextMuted}" Margin="2,0,0,10">
                     <Run Text="初次使用？请前往"/>
                     <Hyperlink NavigateUri="https://warframe.market/" RequestNavigate="RegisterLink_RequestNavigate"
-                               Foreground="{StaticResource AccentCyan}">官网</Hyperlink>
+                               Foreground="{DynamicResource AccentPrimary}">官网</Hyperlink>
                     <Run Text="注册账号"/>
                 </TextBlock>
 
-                <TextBlock x:Name="Feedback" TextWrapping="Wrap" Foreground="{StaticResource AccentGold}" FontSize="12" Margin="0,0,0,6"/>
+                <TextBlock x:Name="Feedback" TextWrapping="Wrap" Foreground="{DynamicResource AccentGold}" FontSize="{DynamicResource FontSizeMeta}" Margin="0,0,0,6"/>
 
                 <DockPanel Margin="0,6,0,0">
                     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">

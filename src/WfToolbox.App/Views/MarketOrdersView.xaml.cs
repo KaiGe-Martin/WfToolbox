@@ -52,12 +52,20 @@ public partial class MarketOrdersView : System.Windows.Controls.UserControl
     private void SelectTab(string tab)
     {
         _tab = tab;
+        ContentScroll?.ScrollToTop();
         bool personal = tab is "mySell" or "myBuy";
-        foreach (var button in new[] { Buying, Selling, MySelling, MyBuying, Watching })
+        foreach (var button in new[] { Buying, Selling, MySelling, MyBuying, Watching, LedgerTab })
             button.Style = (Style)FindResource((string)button.Tag == tab ? "SegPillActiveBtn" : "SegPillBtn");
         PersonalPanel.Visibility = personal ? Visibility.Visible : Visibility.Collapsed;
         QuotePanel.Visibility = History.Visibility = CreatePanel.Visibility = personal ? Visibility.Collapsed : Visibility.Visible;
         WatchPanel.Visibility = tab == "watch" ? Visibility.Visible : Visibility.Collapsed;
+        LedgerPanel.Visibility = tab == "ledger" ? Visibility.Visible : Visibility.Collapsed;
+        if (tab == "ledger")
+        {
+            QuotePanel.Visibility = History.Visibility = CreatePanel.Visibility = Visibility.Collapsed;
+            RenderLedger();
+            return;
+        }
         if (tab == "watch")
         {
             QuotePanel.Visibility = History.Visibility = CreatePanel.Visibility = Visibility.Collapsed;
@@ -88,18 +96,30 @@ public partial class MarketOrdersView : System.Windows.Controls.UserControl
         ShowOfferColumn(BuyerOffers, BuyerOffersEmpty, result?.TopBuyOrders);
     }
 
-    private static void ShowOfferColumn(System.Windows.Controls.ListBox list, TextBlock empty, List<MarketSellOrder>? orders)
+    private void ShowOfferColumn(System.Windows.Controls.ListBox list, TextBlock empty, List<MarketSellOrder>? orders)
     {
         var visible = orders?.Take(5).Select(o => new Offer(
             o,
             $"{o.Platinum}p",
             $"×{o.Quantity}",
-            o.SellerName,
+            StreamerModeState.MaskSellerName(o.SellerName, AccountName),
             o.Rank.HasValue ? $"等级 {o.Rank}" : "",
             o.Rank.HasValue ? Visibility.Visible : Visibility.Collapsed)).ToList();
         list.ItemsSource = visible;
         list.Visibility = visible?.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         empty.Visibility = list.Visibility == Visibility.Visible ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    private void Offers_Click(object sender, System.Windows.Input.MouseButtonEventArgs e)
+    {
+        if (sender is not System.Windows.Controls.ListBox list ||
+            e.OriginalSource is not DependencyObject source ||
+            ItemsControl.ContainerFromElement(list, source) is not ListBoxItem { DataContext: Offer offer })
+            return;
+        if (offer.Order.Platinum <= 0) return;
+        long amount = Math.Clamp((long)offer.Order.Platinum * _batchSize, 1, 900000);
+        Price.Text = amount.ToString();
+        Price.CaretIndex = Price.Text.Length;
     }
 
     private async void Offers_DoubleClick(object sender, System.Windows.Input.MouseButtonEventArgs e)
@@ -126,6 +146,8 @@ public partial class MarketOrdersView : System.Windows.Controls.UserControl
     }
 
     public bool Connected => account.Connected;
+    internal Task ListRivenAsync(RivenListing listing) => account.ListRivenAsync(listing);
+    internal Task ListLichAsync(LichListing listing) => account.ListLichAsync(listing);
     public string AccountName { get; private set; } = "";
     public string StatusMessage { get; private set; } = "登录后可以管理自己的挂单。";
     public event Action? SessionUpdated;
@@ -179,10 +201,20 @@ public partial class MarketOrdersView : System.Windows.Controls.UserControl
         _searchTimer.Start();
     }
 
+    private void Market_Wheel(object sender, System.Windows.Input.MouseWheelEventArgs e)
+    {
+        // 搜索结果独占滚轮，包括已经到顶或到底时，避免外层平滑滚动接管。
+        if (e.Delta == 0 || e.OriginalSource is not DependencyObject target ||
+            (target != MatchScroll && !MatchScroll.IsAncestorOf(target))) return;
+        e.Handled = true;
+        MatchScroll.ScrollToVerticalOffset(MatchScroll.VerticalOffset - e.Delta * 0.5);
+    }
+
     private void RefreshMatches()
     {
         _searchTimer.Stop();
         var hits = _market?.SearchItems(ItemSearch.Text, 24);
+        MatchScroll.ScrollToTop();
         Matches.ItemsSource = hits;
         Matches.Visibility = hits?.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         SearchFeedback.Visibility = hits?.Count == 0 && !string.IsNullOrWhiteSpace(ItemSearch.Text) ? Visibility.Visible : Visibility.Collapsed;
@@ -243,7 +275,12 @@ public partial class MarketOrdersView : System.Windows.Controls.UserControl
         UpdateControls();
         DisplayOffers(null);
         OfferTitle.Text = $"{item.NameZh} · 正在查询在线报价…";
-        await History.LoadQuoteAsync(_market, item, rank, DisplayOffers, spec, capturedQuote);
+        await History.LoadQuoteAsync(_market, item, rank, result =>
+        {
+            DisplayOffers(result);
+            OfferTitle.Text = $"{item.NameZh}  ·  " + (result == null ? "查价失败，请重新查询" :
+                capturedQuote != null ? "框选报价" : $"{DateTime.Now:HH:mm:ss} 更新");
+        }, spec, capturedQuote);
     }
 
     private OrderItem? Chosen => selectedItem == null ? null : bySlug.GetValueOrDefault(selectedItem.Slug);
@@ -332,6 +369,9 @@ public partial class MarketOrdersView : System.Windows.Controls.UserControl
         }
         var itemsById = bySlug.Values.ToDictionary(i => i.Id);
         var orders = await account.OrdersAsync();
+        if (_tradeStock != null)
+            foreach (var row in _ownRows)
+                if (!orders.Contains(row.Order)) _changedOrders.Add(row.Order.Id);
         _ownRows = orders.Select(o =>
         {
             var item = itemsById.GetValueOrDefault(o.ItemId);
@@ -345,6 +385,7 @@ public partial class MarketOrdersView : System.Windows.Controls.UserControl
             visual.IconSource = _visuals?.GetImmediateOrCachedImage(item?.Slug, english, icon => visual.IconSource = icon);
             return new Row(o, local?.NameZh ?? english, english, $"×{o.Quantity}", specText, visual);
         }).ToList();
+        _ordersReadUtc = DateTime.UtcNow;
         synchronized = true;
         ShowOwnOrders();
         StatusMessage = $"已刷新，共 {orders.Count} 笔挂单。";
@@ -358,11 +399,13 @@ public partial class MarketOrdersView : System.Windows.Controls.UserControl
         if (!account.Connected)
         {
             synchronized = false;
+            ResetTradeSync();
             AccountName = "";
             ResetPresence();
             _ownRows.Clear();
             ShowOwnOrders();
         }
+        if (_tab == "ledger") RenderLedger();
         RefreshPresenceLabel();
         SessionUpdated?.Invoke();
     }
@@ -383,6 +426,7 @@ public partial class MarketOrdersView : System.Windows.Controls.UserControl
 
     public Task SignInAsync(string email, string password, bool rememberCredentials = true) => RunAsync(async () =>
     {
+        ResetTradeSync();
         AccountName = await account.SignInAsync(email, password);
         account.PersistSession(email, password, rememberCredentials);
         _ = ConnectPresenceAsync();
@@ -435,7 +479,7 @@ public partial class MarketOrdersView : System.Windows.Controls.UserControl
             var details = string.Join(" · ", Fields.Children.OfType<StackPanel>().Select(field =>
                 ((TextBlock)field.Children[0]).Text + " " + (field.Children[1] is TextBox box ? box.Text : subtype)));
             var prompt = $"{(type == "sell" ? "出售" : "求购")} {selectedItem!.NameZh}，每笔 {_batchSize} 件， 每笔 {price} 白金，总数量 {quantity}。\n{details}\n{CreateSummary.Text}";
-            if (System.Windows.MessageBox.Show(Window.GetWindow(this), prompt, "确认公开挂单",
+            if (AppDialog.Show(Window.GetWindow(this), prompt, "确认公开挂单",
                 MessageBoxButton.OKCancel) != MessageBoxResult.OK) { StatusMessage = "已取消。"; return; }
             await WriteAsync(() => account.CreateAsync(item, type, price, quantity, subtype, Optional("rank"),
                 Optional("charges"), Optional("amber"), Optional("cyan"), item.BulkTradable ? _batchSize : 0));

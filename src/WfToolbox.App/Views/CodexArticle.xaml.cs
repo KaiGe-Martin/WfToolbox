@@ -12,17 +12,29 @@ public partial class CodexArticle : System.Windows.Controls.UserControl
 {
     private const int BatchSize = 25;
 
-    private static readonly Brush CardBg = FreezeA(135, 25, 33, 47);
-    private static readonly Brush CardBorder = FreezeA(36, 255, 255, 255);
-    private static readonly Brush DetailBg = FreezeA(36, 96, 205, 255);
-    private static readonly Brush DetailFg = Freeze(186, 230, 253);
+    private static Brush CardBg => ThemeManager.IsLightTheme ? Freeze(250, 252, 254) : FreezeA(135, 25, 33, 47);
+    private static Brush CardBorder => ThemeManager.IsLightTheme ? FreezeA(28, 15, 23, 42) : FreezeA(36, 255, 255, 255);
+    private static Brush DetailBg => ThemeManager.IsLightTheme ? FreezeA(24, 2, 132, 199) : FreezeA(36, 96, 205, 255);
+    private static Brush DetailFg => ThemeManager.IsLightTheme ? Freeze(3, 105, 161) : Freeze(186, 230, 253);
 
-    private static readonly (Brush Bg, Brush Border, Brush Fg) BadgeRelic = (FreezeA(45, 245, 158, 11), FreezeA(115, 251, 191, 36), Freeze(253, 224, 71));
-    private static readonly (Brush Bg, Brush Border, Brush Fg) BadgeEnemy = (FreezeA(45, 239, 68, 68), FreezeA(110, 248, 113, 113), Freeze(252, 165, 165));
-    private static readonly (Brush Bg, Brush Border, Brush Fg) BadgeMission = (FreezeA(42, 56, 189, 248), FreezeA(105, 96, 205, 255), Freeze(125, 211, 252));
-    private static readonly (Brush Bg, Brush Border, Brush Fg) BadgeBounty = (FreezeA(45, 16, 185, 129), FreezeA(110, 52, 211, 153), Freeze(110, 231, 183));
-    private static readonly (Brush Bg, Brush Border, Brush Fg) BadgeBoss = (FreezeA(48, 168, 85, 247), FreezeA(115, 192, 132, 252), Freeze(216, 180, 254));
-    private static readonly (Brush Bg, Brush Border, Brush Fg) BadgeCraft = (FreezeA(42, 148, 163, 184), FreezeA(95, 203, 213, 225), Freeze(226, 232, 240));
+    private static (Brush Bg, Brush Border, Brush Fg) BadgeRelic => ThemeManager.IsLightTheme
+        ? (FreezeA(32, 217, 119, 6), FreezeA(90, 217, 119, 6), Freeze(161, 98, 7))
+        : (FreezeA(45, 245, 158, 11), FreezeA(115, 251, 191, 36), Freeze(253, 224, 71));
+    private static (Brush Bg, Brush Border, Brush Fg) BadgeEnemy => ThemeManager.IsLightTheme
+        ? (FreezeA(26, 220, 38, 38), FreezeA(85, 220, 38, 38), Freeze(185, 28, 28))
+        : (FreezeA(45, 239, 68, 68), FreezeA(110, 248, 113, 113), Freeze(252, 165, 165));
+    private static (Brush Bg, Brush Border, Brush Fg) BadgeMission => ThemeManager.IsLightTheme
+        ? (FreezeA(26, 2, 132, 199), FreezeA(85, 2, 132, 199), Freeze(3, 105, 161))
+        : (FreezeA(42, 56, 189, 248), FreezeA(105, 96, 205, 255), Freeze(125, 211, 252));
+    private static (Brush Bg, Brush Border, Brush Fg) BadgeBounty => ThemeManager.IsLightTheme
+        ? (FreezeA(26, 5, 150, 105), FreezeA(85, 5, 150, 105), Freeze(4, 120, 87))
+        : (FreezeA(45, 16, 185, 129), FreezeA(110, 52, 211, 153), Freeze(110, 231, 183));
+    private static (Brush Bg, Brush Border, Brush Fg) BadgeBoss => ThemeManager.IsLightTheme
+        ? (FreezeA(26, 124, 58, 237), FreezeA(85, 124, 58, 237), Freeze(109, 40, 217))
+        : (FreezeA(48, 168, 85, 247), FreezeA(115, 192, 132, 252), Freeze(216, 180, 254));
+    private static (Brush Bg, Brush Border, Brush Fg) BadgeCraft => ThemeManager.IsLightTheme
+        ? (FreezeA(24, 71, 85, 105), FreezeA(75, 100, 116, 139), Freeze(51, 65, 85))
+        : (FreezeA(42, 148, 163, 184), FreezeA(95, 203, 213, 225), Freeze(226, 232, 240));
 
     private readonly Stack<(DropCodexEntry Entry, int Rows, double Offset)> _history = new();
     private DropCodexService? _codex;
@@ -166,36 +178,8 @@ public partial class CodexArticle : System.Windows.Controls.UserControl
         }
     }
 
-    private long? TryResolveOwnedCount(DropCodexEntry entry, MarketItemEntry? mkt)
-    {
-        if (_inventory == null || !_inventory.HasSnapshot) return null;
-
-        if (entry.NameEn.Equals("Orokin Cell", StringComparison.OrdinalIgnoreCase))
-            return _inventory.OrokinCells;
-
-        if (mkt != null)
-        {
-            if (mkt.IsRelic)
-            {
-                return _inventory.Relics
-                    .Where(r => mkt.NameEn.Equals(r.Name + " Relic", StringComparison.OrdinalIgnoreCase))
-                    .Sum(r => r.Total);
-            }
-
-            if (mkt.Tags.Contains("mod", StringComparer.OrdinalIgnoreCase) ||
-                mkt.Tags.Contains("arcane_enhancement", StringComparer.OrdinalIgnoreCase))
-            {
-                return _inventory.ModsAndArcanes
-                    .Where(u => u.Slug.Equals(mkt.Slug, StringComparison.OrdinalIgnoreCase))
-                    .Sum(u => (long)u.Count);
-            }
-
-            var hint = _inventory.GetOverlayHint(mkt);
-            return hint.TradableOwned + hint.CraftedOrFoundry;
-        }
-
-        return null;
-    }
+    private long? TryResolveOwnedCount(DropCodexEntry entry, MarketItemEntry? mkt) =>
+        mkt != null ? _inventory?.ScreenOwned(mkt) : _inventory?.CodexOwned(entry);
 
     private void AppendRows(int count)
     {
@@ -232,14 +216,15 @@ public partial class CodexArticle : System.Windows.Controls.UserControl
                 VerticalAlignment = VerticalAlignment.Center,
                 MinWidth = 76
             };
-            kindBadge.Child = new TextBlock
+            var kindText = new TextBlock
             {
                 Text = source.Kind,
-                FontSize = 11,
                 FontWeight = FontWeights.SemiBold,
                 Foreground = badgeColors.Fg,
                 TextAlignment = TextAlignment.Center
             };
+            kindText.SetResourceReference(TextBlock.FontSizeProperty, UiScaleManager.FontSizeBadgeKey);
+            kindBadge.Child = kindText;
             DockPanel.SetDock(kindBadge, Dock.Left);
             rowPanel.Children.Add(kindBadge);
 
@@ -258,13 +243,14 @@ public partial class CodexArticle : System.Windows.Controls.UserControl
                     Margin = new Thickness(10, 0, 0, 0),
                     VerticalAlignment = VerticalAlignment.Center
                 };
-                detailBadge.Child = new TextBlock
+                var detailText = new TextBlock
                 {
                     Text = source.Detail,
-                    FontSize = 11.5,
                     FontWeight = FontWeights.SemiBold,
                     Foreground = isGoldenHighlight ? BadgeRelic.Fg : DetailFg
                 };
+                detailText.SetResourceReference(TextBlock.FontSizeProperty, UiScaleManager.FontSizeMetaKey);
+                detailBadge.Child = detailText;
                 DockPanel.SetDock(detailBadge, Dock.Right);
                 rowPanel.Children.Add(detailBadge);
             }
@@ -273,10 +259,10 @@ public partial class CodexArticle : System.Windows.Controls.UserControl
             var whereText = new TextBlock
             {
                 TextWrapping = TextWrapping.Wrap,
-                FontSize = 12.5,
                 Foreground = textPrimary,
                 VerticalAlignment = VerticalAlignment.Center
             };
+            whereText.SetResourceReference(TextBlock.FontSizeProperty, UiScaleManager.FontSizeBodyKey);
 
             var target = _codex?.FindExact(source.Target);
             var label = source.LinkText ?? source.Where;

@@ -77,8 +77,22 @@ public class BountyWatchTests
 
         world.ParseOfficialWorldState("{}", HubBounties(first));
         Assert.Empty(notices);
+        Assert.All(world.Bounties, job => Assert.False(job.IsWatchedHighlight));
         Assert.DoesNotContain(MainWindow.BuildWorldSidebar(world, settings, now).Groups, group => group.Title == "关注的赏金");
 
+        settings.BountyWatch.Tiers = ["5"];
+        world.ReapplyFilterLocally();
+        Assert.Equal("5", Assert.Single(world.Bounties, job => job.IsWatchedHighlight).TierKey);
+        Assert.Equal("5", MainWindow.FilterBounties(world.Bounties, "全部")[0].TierKey);
+        Assert.Equal("5", MainWindow.FilterBounties(world.Bounties, "扎里曼号")[0].TierKey);
+        Assert.Equal("5", Assert.Single(MainWindow.FilterBounties(world.Bounties, "全部", watchedOnly: true)).TierKey);
+        Assert.Empty(MainWindow.FilterBounties(world.Bounties, "解剖圣所", watchedOnly: true));
+        Assert.Empty(notices);
+        settings.BountyWatch.Tiers.Clear();
+        world.ReapplyFilterLocally();
+        Assert.All(world.Bounties, job => Assert.False(job.IsWatchedHighlight));
+        Assert.Equal("1", MainWindow.FilterBounties(world.Bounties, "扎里曼号")[0].TierKey);
+        Assert.Empty(MainWindow.FilterBounties(world.Bounties, "全部", watchedOnly: true));
         settings.BountyWatch.Tiers = ["5"];
         var active = MainWindow.BuildWorldSidebar(world, settings, now);
         var group = Assert.Single(active.Groups, g => g.Title == "关注的赏金");
@@ -93,6 +107,7 @@ public class BountyWatchTests
         world.ParseOfficialWorldState("{}", "{");
         world.ParseOfficialWorldState("{}", HubBounties(second));
         var matching = Assert.Single(notices);
+        Assert.True(matching.IsWatchedHighlight);
         Assert.Equal(("ZarimanSyndicate", "歼灭", "5"), (matching.RegionKey, matching.MissionTypeZh, matching.TierKey));
         Assert.DoesNotContain(MainWindow.BuildWorldSidebar(world, settings, second.AddSeconds(1)).Groups, item => item.Title == "关注的赏金");
     }
@@ -122,6 +137,43 @@ public class BountyWatchTests
         Assert.Equal(supported, WorldStateService.CanSelectBountyTier(tier, watch));
         var candidate = new BountyJobItem { RegionKey = map, TierKey = tier, MissionTypeZh = type };
         Assert.Equal(supported, WorldStateService.MatchesBountyWatch(candidate, watch));
+    }
+
+    [Fact]
+    public void ExcavationAndMayhemUnlockOnlyTheirOwnMapsAndTiers()
+    {
+        var filter = new BountyWatchFilter { MissionTypes = ["挖掘"], Regions = ["SolarisSyndicate"], Tiers = ["narmer"] };
+        string[] Maps() => WorldStateService.BountyRegions.Keys.Where(map => WorldStateService.CanSelectBountyRegion(map, filter)).ToArray();
+        Assert.Equal(new[] { "SolarisSyndicate", "EntratiSyndicate" }, Maps());
+        filter.MissionTypes.Add("作乱");
+        Assert.Equal(new[] { "SolarisSyndicate", "EntratiSyndicate", "TauFornaxSyndicate" }, Maps());
+        filter.Regions.Add("TauFornaxSyndicate");
+        Assert.True(WorldStateService.CanSelectBountyTier("narmer", filter));
+        Assert.False(WorldStateService.CanSelectBountyTier("6", filter));
+        filter.MissionTypes.Remove("挖掘");
+        Assert.Equal("TauFornaxSyndicate", Assert.Single(Maps()));
+        Assert.False(WorldStateService.CanSelectBountyTier("narmer", filter));
+        Assert.True(WorldStateService.CanSelectBountyTier("5", filter));
+        filter.MissionTypes.Clear();
+        Assert.Equal(WorldStateService.BountyRegions.Count, Maps().Length);
+    }
+
+    [Fact]
+    public void HexSixthAndAntivirusAreDistinctAndOnlyHexHasTheseSlots()
+    {
+        foreach (string tier in new[] { "6", "7" })
+            Assert.Equal("HexSyndicate", Assert.Single(WorldStateService.BountyRegions.Keys,
+                map => WorldStateService.BountyCanOccur(map, tier, "生存")));
+        Assert.Equal("杀毒MOD赏金", WorldStateService.BountyTiers["7"]);
+        using var world = new WorldStateService(AppSettings.CreateDefault());
+        world.ParseOfficialWorldState("{}", JsonSerializer.Serialize(new
+        {
+            expiry = DateTimeOffset.UtcNow.AddMinutes(30).ToUnixTimeMilliseconds(),
+            bounties = new { HexSyndicate = new[] { "856", "854", "858", "850", "852", "851", "854" }
+                .Select(id => new { node = "SolNode" + id }) }
+        }));
+        Assert.Equal("生存", Assert.Single(world.Bounties, b => b.TierKey == "6").MissionTypeZh);
+        Assert.Equal("霍瓦尼亚 · 杀毒MOD赏金", Assert.Single(world.Bounties, b => b.TierKey == "7").WatchDetail);
     }
 
     [Fact]
