@@ -189,6 +189,57 @@ public class LocalInventoryAndWhisperTests
     }
 
     [Fact]
+    public void ManualSnapshotImportWorksWhenRealtimeSyncIsDisabledWithoutAleca()
+    {
+        var dir = Directory.CreateTempSubdirectory("wf-offline-import-");
+        try
+        {
+            var settings = AppSettings.CreateDefault();
+            settings.InventorySyncEnabled = false;
+            settings.AlecaLastDataPath = Path.Combine(dir.FullName, "lastData.dat");
+            var market = new MarketService();
+            var mastery = new AccountMasteryService(settings);
+            var bratonBarrel = market.ResolvePartItem("Braton Prime Barrel")!;
+
+            var snapshotPath = Path.Combine(dir.FullName, "inventory.json");
+            File.WriteAllText(snapshotPath, JsonSerializer.Serialize(new
+            {
+                PremiumCredits = 456,
+                MiscItems = new[] { new { ItemType = bratonBarrel.GameRef, ItemCount = 2 } }
+            }));
+
+            int launches = 0;
+            using var service = new LocalInventoryService(settings, market, mastery,
+                Path.Combine(dir.FullName, "cache.dat"),
+                _ => { launches++; return true; }, () => false);
+
+            // 关闭实时同步时，手动触发 AlecaFrame 同步与后台轮询保持禁用
+            Assert.False(service.RequestManualSync().Started);
+            File.WriteAllText(settings.AlecaLastDataPath, "{\"PremiumCredits\":999}" + new string(' ', 300));
+            service.OnPollTick();
+            Assert.False(service.HasSnapshot);
+            Assert.Equal(0, launches);
+
+            // 后台 live 写入在关闭时仍被拦截
+            service.ApplyInventoryJson("{\"PremiumCredits\":888}", DateTime.UtcNow, "live-test", live: true);
+            Assert.False(service.HasSnapshot);
+
+            // 手动导入标准 inventory.json 无需开启实时同步或安装 AlecaFrame
+            Assert.True(service.ImportFromFile(snapshotPath, out var importMsg), importMsg);
+            Assert.True(service.HasSnapshot);
+            Assert.Equal(456, service.Platinum);
+            Assert.Equal(2, Assert.Single(service.PrimeParts, p => p.Slug == bratonBarrel.Slug).TradableCount);
+            Assert.Equal(importMsg, service.SyncStateText);
+
+            // 手动重读本机现有缓存同样可用
+            Assert.True(service.ReloadLocalCacheNow(out var reloadMsg), reloadMsg);
+            Assert.Equal(999, service.Platinum);
+            Assert.Equal(0, launches);
+        }
+        finally { dir.Delete(recursive: true); }
+    }
+
+    [Fact]
     public void InventoryPartsUseRelicAvailabilityEvenWhenMarketFlagDisagrees()
     {
         var directory = Directory.CreateTempSubdirectory("wf-part-availability-");

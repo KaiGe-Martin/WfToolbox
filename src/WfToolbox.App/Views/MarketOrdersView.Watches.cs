@@ -151,14 +151,15 @@ public partial class MarketOrdersView
     private void UpdateWatchList()
     {
         if (_watch == null || _settings == null) return;
+        WatchButton.IsEnabled = selectedItem != null;
+        WatchButton.Content = _settings.MarketWatches.Any(w => w.Slug == selectedItem?.Slug && w.Selling == (_tab == "sell"))
+            ? "★ 已关注" : "☆ 关注";
+        if (WatchPanel.Visibility != Visibility.Visible) return;
         RefreshWatchStatusText();
         ReconnectWatch.Visibility = _watch.Status.Contains("已暂停") ? Visibility.Visible : Visibility.Collapsed;
         RefreshWatchButton.IsEnabled = _settings.MarketWatches.Count > 0;
         WantBuy.ItemsSource = _settings.MarketWatches.Where(w => !w.Selling).Select(BuildWatchRowVm).ToArray();
         WantSell.ItemsSource = _settings.MarketWatches.Where(w => w.Selling).Select(BuildWatchRowVm).ToArray();
-        WatchButton.IsEnabled = selectedItem != null;
-        WatchButton.Content = _settings.MarketWatches.Any(w => w.Slug == selectedItem?.Slug && w.Selling == (_tab == "sell"))
-            ? "★ 已关注" : "☆ 关注";
     }
 
     private void SaveWatches()

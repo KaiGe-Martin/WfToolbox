@@ -157,7 +157,7 @@ public partial class App : System.Windows.Application
             QueueNotice(() => _settings.NotifyBounty && WorldStateService.MatchesBountyWatch(bounty, _settings.BountyWatch),
                 bounty.ExpiryUtc, () => _toast.ShowBounty(bounty)));
 
-        _logWatcher.Start(replayExistingTail: true);
+        _ = Task.Run(() => _logWatcher.Start(replayExistingTail: true));
         _inventory.StartBackgroundMonitor();
         _worldState.Start();
         _ = OcrModelDownloader.EnsureModelsAsync();
@@ -223,8 +223,7 @@ public partial class App : System.Windows.Application
             if (_miniBar.IsVisible) _miniBar.Hide();
             return;
         }
-        bool wfRunning = false;
-        try { wfRunning = Process.GetProcessesByName("Warframe.x64").Length > 0; } catch { }
+        bool wfRunning = WhisperAlertService.IsWarframeRunning();
 
         _miniBar.UpdateDisplay(
             wfRunning || _logWatcher.CurrentScene != GameScene.Offline,
@@ -438,7 +437,7 @@ public partial class App : System.Windows.Application
                 DropCodexEntry? firstWikiEntry = null;
                 foreach (var it in matchedItems.Take(4))
                 {
-                    var price = await _market.FetchTopPriceAsync(it, priority: MarketRequestPriority.High);
+                    var price = await _market.FetchTopPriceAsync(it, priority: MarketRequestPriority.High, forceRefresh: true);
                     string details = _inventory.GetScreenQuoteDetails(it);
                     var stockAndMastery = details.Length == 0 ? "" : $" [{details}]";
                     if (price is { LowestPlatinum: > 0 })
@@ -452,11 +451,25 @@ public partial class App : System.Windows.Application
                         : null;
                     quotes.Add(($"{hot}{it.NameZh}{stockAndMastery}", it, price, srcSummary, relics));
                 }
-                _toast.ShowScreenQuotes(quotes, rect, firstWhisper, () =>
+                var primary = quotes[0];
+                int floorPrice = primary.Price is { LowestPlatinum: > 0 } ? primary.Price.LowestPlatinum : 0;
+                bool canQuickSell = !string.IsNullOrWhiteSpace(primary.Item.Slug) && floorPrice is >= 1 and <= 900000;
+                string? quickSellTip = null;
+                if (canQuickSell)
                 {
-                    _mainWindow.OpenScreenWiki(quotes[0].Item.NameZh, firstWikiEntry);
-                });
-                _mainWindow.RememberScreenQuote(quotes[0].Item, quotes[0].Price);
+                    string specNote = primary.Item.MaxRank.HasValue ? "（0级）"
+                        : primary.Item.IsRelic ? "（完整）" : "";
+                    quickSellTip = $"以实时底价 {floorPrice}p 一键上架出售「{primary.Item.NameZh}」{specNote} ×1";
+                }
+                _toast.ShowScreenQuotes(
+                    quotes,
+                    rect,
+                    firstWhisper,
+                    () => _mainWindow.OpenScreenWiki(primary.Item.NameZh, firstWikiEntry),
+                    canQuickSell ? "立即底价出售" : null,
+                    quickSellTip,
+                    canQuickSell ? () => _mainWindow.QuickSellAtFloorFromScreenAsync(primary.Item, floorPrice) : null);
+                _mainWindow.RememberScreenQuote(primary.Item, primary.Price);
             }
         }
         finally

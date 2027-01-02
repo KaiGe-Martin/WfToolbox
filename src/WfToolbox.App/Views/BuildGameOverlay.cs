@@ -26,11 +26,13 @@ internal sealed class BuildGameOverlay : IDisposable
     private static readonly SolidColorBrush DetailBrush = new(Color.FromRgb(142, 212, 232));
     private readonly Window _cards, _close;
     private readonly DispatcherTimer _timer;
+    private readonly int _closeX, _closeY;
     private System.Drawing.Rectangle _lastClient;
     internal bool IsDisposed { get; private set; }
 
     internal BuildGameOverlay(IEnumerable<BuildSlot> slots, BuildLayout layout)
     {
+        (_closeX, _closeY) = layout.CloseButtonOrigin;
         // The canvas uses reference pixels; WPF scales it to the physical client rectangle.
         var canvas = new Canvas { Width = ReferenceWidth, Height = ReferenceHeight };
         var cards = BuildSlot.Complete(slots);
@@ -144,7 +146,7 @@ internal sealed class BuildGameOverlay : IDisposable
         int ScaleX(int x) => (int)Math.Round(x * (bounds.Width / (double)ReferenceWidth));
         int ScaleY(int y) => (int)Math.Round(y * (bounds.Height / (double)ReferenceHeight));
         Place(_cards, bounds.X, bounds.Y, bounds.Width, bounds.Height);
-        Place(_close, bounds.X + ScaleX(1968), bounds.Y + ScaleY(288), ScaleX(CloseWidth), ScaleY(CloseHeight));
+        Place(_close, bounds.X + ScaleX(_closeX), bounds.Y + ScaleY(_closeY), ScaleX(CloseWidth), ScaleY(CloseHeight));
     }
 
     private static void Place(Window window, int x, int y, int width, int height)

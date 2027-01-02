@@ -81,8 +81,13 @@ public partial class MainWindow
             if (Page2.IsVisible && DropArticle.Current is { } cur)
                 DropArticle.ShowEntry(cur, _dropCodex);
             Page9.RefreshStock();
-            (NemesisShopPage.Content as NemesisShopView)?.RefreshBoard();
-            if (Page15.IsVisible) Page15.RefreshPlanner();
+            if (NemesisShopPage.Content is NemesisShopView shopView)
+            {
+                shopView.MarkDirty();
+                if (NemesisShopPage.IsVisible) shopView.RefreshBoardIfNeeded();
+            }
+            Page15.MarkDirty();
+            if (Page15.IsVisible) Page15.RefreshIfDirty();
         });
     }
 
@@ -196,9 +201,9 @@ public partial class MainWindow
 
         BtnSponsor.HorizontalContentAlignment = expanded ? System.Windows.HorizontalAlignment.Left : System.Windows.HorizontalAlignment.Center;
         if (BtnSidebarQuickSync != null)
-            BtnSidebarQuickSync.Visibility = expanded ? Visibility.Visible : Visibility.Collapsed;
+            BtnSidebarQuickSync.Visibility = expanded && _settings.InventorySyncEnabled ? Visibility.Visible : Visibility.Collapsed;
         if (BtnRailSyncCompact != null)
-            BtnRailSyncCompact.Visibility = expanded ? Visibility.Collapsed : Visibility.Visible;
+            BtnRailSyncCompact.Visibility = !expanded && _settings.InventorySyncEnabled ? Visibility.Visible : Visibility.Collapsed;
 
         foreach (var btn in AllRailButtons())
         {

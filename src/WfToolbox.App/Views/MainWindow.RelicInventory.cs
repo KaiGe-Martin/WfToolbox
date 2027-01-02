@@ -365,18 +365,37 @@ public partial class MainWindow
         SideAccountNameText.Text = displayName;
         var rank = _mastery.PlayerMasteryRank;
         bool enabled = _settings.InventorySyncEnabled;
-        var identity = (rank, streamer ? "" : (_inventory.ActiveGlyph ?? ""), enabled, streamer);
+        bool hasSnapshot = _inventory.HasSnapshot;
+        var identity = (rank, streamer ? "" : (_inventory.ActiveGlyph ?? ""), enabled || hasSnapshot, streamer);
         if (!Equals(SideRankIcon.Tag, identity) || (!streamer && DateTime.UtcNow >= _retryGlyph))
             ShowAccountIcon(identity);
-        var visibility = enabled ? Visibility.Visible : Visibility.Collapsed;
-        SideLastSyncText.Visibility = InvConnectionInfo.Visibility = BtnSidebarQuickSync.Visibility = visibility;
-        InvInlineSyncHint.Visibility = InvSettingsStatus.Visibility = visibility;
-        SyncActions.IsEnabled = SyncSchedule.IsEnabled = enabled;
-        if (!enabled) return;
+        bool navExpanded = _settings.NavExpanded;
+        if (BtnSidebarQuickSync != null)
+            BtnSidebarQuickSync.Visibility = enabled && navExpanded ? Visibility.Visible : Visibility.Collapsed;
+        if (BtnRailSyncCompact != null)
+            BtnRailSyncCompact.Visibility = enabled && !navExpanded ? Visibility.Visible : Visibility.Collapsed;
+        InvInlineSyncHint.Visibility = enabled ? Visibility.Visible : Visibility.Collapsed;
+        InvSettingsStatus.Visibility = Visibility.Visible;
+        BtnSettingsSyncAction.IsEnabled = enabled;
+        SyncSchedule.IsEnabled = enabled;
+
+        bool showSnapshotInfo = enabled || hasSnapshot;
+        SideLastSyncText.Visibility = InvConnectionInfo.Visibility = showSnapshotInfo ? Visibility.Visible : Visibility.Collapsed;
+        if (!showSnapshotInfo) return;
+
         var synced = _inventory.SyncedAt;
         DateTime played = _logWatcher.TaskJournal?.LastPlayedUtc ?? DateTime.MinValue;
         bool stale = !synced.HasValue || played - synced.Value.UtcDateTime > TimeSpan.FromHours(1);
         string stamp = synced.HasValue ? $"{synced.Value.ToLocalTime():yyyy-MM-dd HH:mm:ss}" : "暂无记录";
+        if (!enabled)
+        {
+            SideLastSyncText.Text = "快照已导入";
+            InvConnectionInfo.Text = $"最近快照：{stamp}（{_inventory.SourceLabel}）";
+            SideLastSyncText.ToolTip = InvConnectionInfo.ToolTip = $"{InvConnectionInfo.Text}\n当前未开启 AlecaFrame 实时同步，可随时重新导入快照";
+            SideLastSyncText.SetResourceReference(TextBlock.ForegroundProperty, "AccentGreen");
+            InvConnectionInfo.Foreground = BrushGreen;
+            return;
+        }
         SideLastSyncText.Text = stale ? "尚未同步" : "最新同步";
         InvConnectionInfo.Text = (stale ? "需要校准　·　" : "") + $"最近校准：{stamp}";
         SideLastSyncText.ToolTip = InvConnectionInfo.ToolTip = $"{InvConnectionInfo.Text}\n最近游戏日志活动：{(played == DateTime.MinValue ? "未知" : played.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss"))}";
@@ -384,6 +403,7 @@ public partial class MainWindow
         InvConnectionInfo.Foreground = stale ? System.Windows.Media.Brushes.Salmon : BrushGreen;
     }
 
+    private static readonly Dictionary<int, ImageSource> RankBadgeCache = new();
     private DateTime _retryGlyph;
     private async void ShowAccountIcon((int Rank, string Glyph, bool Enabled, bool Streamer) identity)
     {
@@ -396,8 +416,22 @@ public partial class MainWindow
             SideMrBadgeText.Visibility = Visibility.Visible;
             return;
         }
-        SideRankIcon.Source = identity.Rank is >= 0 and <= 36 ? new System.Windows.Media.Imaging.BitmapImage(
-            new Uri($"pack://application:,,,/WfToolbox;component/Assets/MasteryRanks/{identity.Rank}.png")) : null;
+        ImageSource? rankImg = null;
+        if (identity.Rank is >= 0 and <= 36)
+        {
+            if (!RankBadgeCache.TryGetValue(identity.Rank, out rankImg))
+            {
+                var bmp = new System.Windows.Media.Imaging.BitmapImage();
+                bmp.BeginInit();
+                bmp.CacheOption = BitmapCacheOption.OnLoad;
+                bmp.DecodePixelWidth = 64;
+                bmp.UriSource = new Uri($"pack://application:,,,/WfToolbox;component/Assets/MasteryRanks/{identity.Rank}.png");
+                bmp.EndInit();
+                bmp.Freeze();
+                RankBadgeCache[identity.Rank] = rankImg = bmp;
+            }
+        }
+        SideRankIcon.Source = rankImg;
         SideMrBadgeText.Text = identity.Rank > 0 ? $"MR{identity.Rank}" : "—";
         SideMrBadgeText.Visibility = SideRankIcon.Source == null ? Visibility.Visible : Visibility.Collapsed;
         if (identity.Glyph == "") return;
@@ -919,9 +953,12 @@ public partial class MainWindow
         MasteryXpHoverFill.Visibility = Visibility.Collapsed;
     }
 
+    private long? _cachedFavMasteryXp;
+
     private long ComputeFavoritedRemainingMasteryXp()
     {
         if (_mastery == null || _settings.MasteryFavorites.Count == 0) return 0;
+        if (_cachedFavMasteryXp is long cached) return cached;
         var favSet = new HashSet<string>(_settings.MasteryFavorites, StringComparer.OrdinalIgnoreCase);
         long total = 0;
         foreach (var prog in _mastery.QueryProgress("全部", "", "未精通"))
@@ -929,6 +966,7 @@ public partial class MainWindow
             if (favSet.Contains(prog.Item.UniqueName))
                 total += prog.RemainingMasteryXp;
         }
+        _cachedFavMasteryXp = total;
         return total;
     }
 
@@ -939,13 +977,15 @@ public partial class MainWindow
     internal void ToggleMasteryFavorite(string? uniqueName)
     {
         if (string.IsNullOrWhiteSpace(uniqueName)) return;
+        _cachedFavMasteryXp = null;
         int idx = _settings.MasteryFavorites.FindIndex(x => x.Equals(uniqueName, StringComparison.OrdinalIgnoreCase));
         if (idx >= 0)
             _settings.MasteryFavorites.RemoveAt(idx);
         else
             _settings.MasteryFavorites.Add(uniqueName);
         AppPaths.SaveSettings(_settings);
-        Page15?.RefreshPlanner();
+        Page15?.MarkDirty();
+        if (Page15?.IsVisible == true) Page15.RefreshIfDirty();
         if (!Page0.IsVisible) _masteryPageDirty = true;
         InvalidateInventoryPage();
         UpdateMasteryXpBarSegments();

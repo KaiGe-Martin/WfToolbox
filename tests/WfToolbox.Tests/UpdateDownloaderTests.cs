@@ -125,6 +125,13 @@ public sealed class UpdateDownloaderTests : IDisposable
     }
 
     [Fact]
+    public void DefaultDownloaderUsesInfiniteHttpTimeoutAndRelaxedStallTimeout()
+    {
+        Assert.Equal(Timeout.InfiniteTimeSpan, UpdateDownloader.Default.HttpTimeout);
+        Assert.True(UpdateDownloader.Default.StallTimeout >= TimeSpan.FromSeconds(20));
+    }
+
+    [Fact]
     public async Task NoCorruptDownloadLeftIfAllSourcesFail()
     {
         using var client = new HttpClient(new Handler((_, _) =>

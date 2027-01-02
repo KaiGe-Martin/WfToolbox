@@ -15,11 +15,33 @@ public partial class NemesisShopView : System.Windows.Controls.UserControl
 {
     private const double SideBySideMinWidth = 760;
 
+    private static readonly Brush DarkThumbHighBg = CreateFrozenRadial(Color.FromRgb(0x4F, 0x3B, 0x17), Color.FromRgb(0x10, 0x19, 0x24));
+    private static readonly Brush DarkThumbNormalBg = CreateFrozenRadial(Color.FromRgb(0x26, 0x3A, 0x4F), Color.FromRgb(0x10, 0x19, 0x24));
+    private static readonly Brush DarkThumbHighBorder = CreateFrozenSolid(Color.FromRgb(0x7A, 0x5D, 0x24));
+    private static readonly Brush DarkThumbNormalBorder = CreateFrozenSolid(Color.FromRgb(0x2D, 0x42, 0x59));
+
+    private static Brush CreateFrozenRadial(Color inner, Color outer)
+    {
+        var br = new RadialGradientBrush(inner, outer) { RadiusX = 0.78, RadiusY = 0.78 };
+        br.Freeze();
+        return br;
+    }
+
+    private static Brush CreateFrozenSolid(Color color)
+    {
+        var br = new SolidColorBrush(color);
+        br.Freeze();
+        return br;
+    }
+
     private IReadOnlyList<MasteryCatalogItem> _catalog = [];
+    private Dictionary<string, MasteryCatalogItem> _catalogByEn = new(StringComparer.OrdinalIgnoreCase);
     private LocalInventoryService? _inventory;
     private bool _previewOtherCodaGroup;
     private bool _uiSyncing;
     private bool _isStackedLayout;
+    private bool _boardDirty = true;
+    private (long StateVersion, DateTimeOffset? SyncedAt, string ThemeId, bool PreviewOther, string CodaCycle, string TenetCycle) _lastBoardKey;
 
     public NemesisShopView()
     {
@@ -30,7 +52,27 @@ public partial class NemesisShopView : System.Windows.Controls.UserControl
     internal void BindInventory(IReadOnlyList<MasteryCatalogItem> catalog, LocalInventoryService inventory)
     {
         _catalog = catalog;
+        _catalogByEn = _catalog
+            .GroupBy(c => c.NameEn, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
         _inventory = inventory;
+        _boardDirty = true;
+        RefreshBoard();
+    }
+
+    internal void MarkDirty() => _boardDirty = true;
+
+    internal void RefreshBoardIfNeeded()
+    {
+        var utcNow = DateTime.UtcNow;
+        var key = (
+            NemesisShopService.StateVersion,
+            _inventory?.SyncedAt,
+            ThemeManager.CurrentThemeId,
+            _previewOtherCodaGroup,
+            NemesisShopService.GetCycleInfo(NemesisShopKind.CodaEleanor, utcNow).CycleId,
+            NemesisShopService.GetCycleInfo(NemesisShopKind.TenetGlast, utcNow).CycleId);
+        if (!_boardDirty && key == _lastBoardKey) return;
         RefreshBoard();
     }
 
@@ -39,6 +81,14 @@ public partial class NemesisShopView : System.Windows.Controls.UserControl
         if (CodaWeaponsList == null || TenetWeaponsList == null) return;
         var utcNow = DateTime.UtcNow;
         var state = NemesisShopService.LoadState();
+        _boardDirty = false;
+        _lastBoardKey = (
+            NemesisShopService.StateVersion,
+            _inventory?.SyncedAt,
+            ThemeManager.CurrentThemeId,
+            _previewOtherCodaGroup,
+            NemesisShopService.GetCycleInfo(NemesisShopKind.CodaEleanor, utcNow).CycleId,
+            NemesisShopService.GetCycleInfo(NemesisShopKind.TenetGlast, utcNow).CycleId);
 
         _uiSyncing = true;
         try
@@ -55,9 +105,7 @@ public partial class NemesisShopView : System.Windows.Controls.UserControl
         finally { _uiSyncing = false; }
 
         var snapshot = _inventory?.SyncedAt;
-        var catalogByEn = _catalog
-            .GroupBy(c => c.NameEn, StringComparer.OrdinalIgnoreCase)
-            .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
+        var catalogByEn = _catalogByEn;
 
         var highSummaries = new List<string>();
         RenderCodaSection(utcNow, state, snapshot, catalogByEn, highSummaries);
@@ -219,15 +267,8 @@ public partial class NemesisShopView : System.Windows.Controls.UserControl
         };
         if (isDarkTheme)
         {
-            thumbBox.Background = new RadialGradientBrush(
-                isHigh ? Color.FromRgb(0x4F, 0x3B, 0x17) : Color.FromRgb(0x26, 0x3A, 0x4F),
-                Color.FromRgb(0x10, 0x19, 0x24))
-            {
-                RadiusX = 0.78,
-                RadiusY = 0.78
-            };
-            thumbBox.BorderBrush = new SolidColorBrush(
-                isHigh ? Color.FromRgb(0x7A, 0x5D, 0x24) : Color.FromRgb(0x2D, 0x42, 0x59));
+            thumbBox.Background = isHigh ? DarkThumbHighBg : DarkThumbNormalBg;
+            thumbBox.BorderBrush = isHigh ? DarkThumbHighBorder : DarkThumbNormalBorder;
         }
         else
         {

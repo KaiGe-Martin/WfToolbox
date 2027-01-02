@@ -45,8 +45,9 @@ internal static class BuildLayoutReader
         var layout = BuildLayout.Find(kind);
         if (layout == null || !isGameFrame && area == null && (layout.Columns == 4 && layout.Rows == 2 || layout.Kind is BuildLayoutKind.Companion or BuildLayoutKind.Necramech))
         {
-            // 完整游戏帧未能靠标题命中目录（如改名组合枪/锯刃/新版本装备）时，自动回退到卡槽定位并按已读卡组反推精确布局。
-            var slots = await BuildImageReader.ReadAsync(path, area);
+            // 完整游戏帧未能靠标题命中目录（如改名组合枪/锯刃/截断的赤毒信条武器/新版本装备）时，
+            // 自动回退到上半区卡槽定位（严禁抓到下方备选栏）并按已读卡组反推精确布局。
+            var slots = await BuildImageReader.ReadAsync(path, area, isGameFrame ? 0.56 : null);
             var inferred = kind ?? InferLayout(null, slots);
             if (isGameFrame && area == null && inferred != null && BuildLayout.Find(inferred) is { } inferredLayout)
             {
@@ -64,15 +65,15 @@ internal static class BuildLayoutReader
         if (area == null && !isGameFrame)
             return new(kind, null, "识别失败，请粘贴完整的游戏配装画面。");
 
-        if (isGameFrame && area == null && ReadAt(image, new Rectangle(1928, 276, 190, 70))
-            .Any(line => BuildModCatalog.Key(line).Contains("关闭配装", StringComparison.Ordinal)))
+        if (isGameFrame && area == null && HasOverlayCloseButton(image, layout))
             return new(kind, null, "截图里叠有配装浮层，已确定布局。请关闭浮层后再导入原图。");
 
         var read = ReadSlots(image, layout, area);
-        // 兼容游戏内「菜单缩放（旧版 / 自定义）」导致固定全屏坐标偏移：若固定坐标识别偏少，自动回退动态蓝点定位择优。
+        // 兼容游戏内「菜单缩放（旧版 / 自定义）」导致固定全屏坐标偏移：若固定坐标识别偏少，
+        // 仅在上半区（<= 56% 画面高度）回退动态定位择优，避免把下方备选栏（如魔典典籍栏）误当已装配卡。
         if (area == null && CountRecognized(read) < layout.MainSlots.Count())
         {
-            var dynamic = await BuildImageReader.ReadAsync(path, null);
+            var dynamic = await BuildImageReader.ReadAsync(path, null, isGameFrame ? 0.56 : null);
             if (CountRecognized(dynamic) > CountRecognized(read) + 1)
                 return new(kind, dynamic);
         }
@@ -81,6 +82,16 @@ internal static class BuildLayoutReader
 
     private static int CountRecognized(BuildSlot[]? slots) =>
         slots?.Count(s => !string.IsNullOrWhiteSpace(s.Name) && (!s.Review || BuildModCatalog.Find(s.Name) != null)) ?? 0;
+
+    private static bool HasOverlayCloseButton(Bitmap image, BuildLayout layout)
+    {
+        var (cx, cy) = layout.CloseButtonOrigin;
+        var regions = new List<Rectangle> { new(cx - 40, cy - 12, 196, 68) };
+        // 兼容旧版浮层或不同布局浮层停留在默认 (1968, 288) 位置的截图拦截。
+        if (cx != 1968 || cy != 288)
+            regions.Add(new(1928, 276, 196, 68));
+        return regions.Any(r => ReadAt(image, r).Any(line => BuildModCatalog.Key(line).Contains("关闭配装", StringComparison.Ordinal)));
+    }
 
     internal static BuildLayoutKind? DetectSavedLayout(string path)
     {
@@ -122,20 +133,33 @@ internal static class BuildLayoutReader
         if (title.StartsWith("无等级", StringComparison.Ordinal)) title = title["无等级".Length..];
         else if (title.StartsWith("UNRANKED", StringComparison.Ordinal)) title = title["UNRANKED".Length..];
 
-        if (new[] { "铁甲利爪", "库狛利爪", "库娃利爪", "薇娜丽利爪", "薇娜丽PRIME利爪", "PREDASITECLAWS", "VULPAPHYLACLAWS", "KUBROWCLAWS", "KAVATCLAWS", "VENARICLAWS", "VENARIPRIMECLAWS" }
-            .Any(name => Matches(name, allowCounter: true)))
-            return BuildLayoutKind.CompanionWeapon;
-        if (new[] { "钩铳", "ARQUEBEX", "铁钩", "IRONBRIDE" }.Any(name => Matches(name, allowCounter: true)))
-            return BuildLayoutKind.NecramechWeapon;
         if (ExaltedWarframeTitles.Any(name => Matches(name, allowCounter: true)))
             return BuildLayoutKind.Warframe;
         if (ExaltedMeleeTitles.Any(name => Matches(name, allowCounter: true)))
             return BuildLayoutKind.Melee;
         if (ExaltedWeaponTitles.Any(name => Matches(name, allowCounter: true)))
             return BuildLayoutKind.Weapon;
+        if (new[] { "铁甲利爪", "库狛利爪", "库娃利爪", "薇娜丽利爪", "薇娜丽PRIME利爪", "PREDASITECLAWS", "VULPAPHYLACLAWS", "KUBROWCLAWS", "KAVATCLAWS", "VENARICLAWS", "VENARIPRIMECLAWS" }
+            .Any(name => Matches(name, allowCounter: true)))
+            return BuildLayoutKind.CompanionWeapon;
+        // 所有野兽同伴利爪（如「笑面利爪」「阿达扎利爪」「瓦斯卡利爪」等，显赫近战爪已在上方优先命中）均属宠物武器。
+        string titleNoDigits = title.TrimEnd('0', '1', '2', '3', '4', '5', '6', '7', '8', '9');
+        if (titleNoDigits.Length >= 4 &&
+            (titleNoDigits.EndsWith("利爪", StringComparison.Ordinal) || titleNoDigits.EndsWith("CLAWS", StringComparison.Ordinal)))
+            return BuildLayoutKind.CompanionWeapon;
+        if (new[] { "钩铳", "ARQUEBEX", "铁钩", "IRONBRIDE" }.Any(name => Matches(name, allowCounter: true)))
+            return BuildLayoutKind.NecramechWeapon;
 
         var item = Equipment.Value.FirstOrDefault(e => Matches(e.NameZh) || Matches(e.NameEn)) ??
             Equipment.Value.FirstOrDefault(e => Matches(e.NameZh, allowCounter: true) || Matches(e.NameEn, allowCounter: true));
+        // 兼容形近字 OCR 误差（如「冰凇 Prime」被读成「冰淞 Prime」）：长度 >= 3 时允许 1 字符唯一模糊匹配。
+        if (item == null && titleNoDigits.Length >= 3)
+        {
+            var fuzzyHits = Equipment.Value.Where(e =>
+                (BuildModCatalog.Key(e.NameZh) is { Length: >= 3 } zh && BuildModCatalog.IsEditDistanceOne(titleNoDigits, zh)) ||
+                (BuildModCatalog.Key(e.NameEn) is { Length: >= 4 } en && BuildModCatalog.IsEditDistanceOne(titleNoDigits, en))).Take(2).ToArray();
+            if (fuzzyHits.Length == 1) item = fuzzyHits[0];
+        }
         if (item != null)
         {
             if (item.UniqueName.Contains("/EntratiMech/", StringComparison.OrdinalIgnoreCase)) return BuildLayoutKind.Necramech;
@@ -148,7 +172,7 @@ internal static class BuildLayoutReader
                 "战甲" => BuildLayoutKind.Warframe,
                 "近战武器" => BuildLayoutKind.Melee,
                 "主武器" or "副武器" => BuildLayoutKind.Weapon,
-                "同伴与守护" => item.UniqueName.Contains("/Weapons/", StringComparison.OrdinalIgnoreCase)
+                "同伴与守护" => item.UniqueName.Contains("Weapon", StringComparison.OrdinalIgnoreCase)
                     ? BuildLayoutKind.CompanionWeapon : BuildLayoutKind.Companion,
                 _ => null
             };
@@ -216,7 +240,7 @@ internal static class BuildLayoutReader
         if (names.Count == 0) return null;
 
         int weaponScore = 0, meleeScore = 0, frameScore = 0, companionScore = 0;
-        int archwingScore = 0, archgunScore = 0, archmeleeScore = 0, necramechScore = 0;
+        int archwingScore = 0, archgunScore = 0, archmeleeScore = 0, necramechScore = 0, railjackScore = 0;
         string[] weaponHints = ["主要·", "次要·", "和平·", "黄蜂蛰刺", "黄蜂螫刺", "膛线", "分裂膛室", "镀层膛室", "弹头扩散", "准确射手", "抵近射击", "地狱弹膛", "弱点专精", "痉挛", "致命洪流", "致命延迟", "弱点感应", "猎人切骨", "低温弹头", "致命动量"];
         string[] meleeHints = ["近战·", "压迫点", "斩铁", "狂战士之怒", "剑风", "异况超量", "急进猛突", "创口溃烂", "腐败打击", "一击必杀", "易爆快速返回", "星界微光", "赤红狂舞", "肢解"];
         string[] frameHints = ["赋能·", "熔火增幅", "钢铁充能", "腐蚀投射", "能量虹吸", "生命力", "盲怒", "瞬时坚毅", "持久力", "川流不息", "简化", "延伸", "过度延展", "翻滚防护", "聚精会神", "心智偏狭", "适应"];
@@ -227,6 +251,11 @@ internal static class BuildLayoutReader
             if (n.StartsWith("殁世机甲", StringComparison.Ordinal))
             {
                 necramechScore++;
+                continue;
+            }
+            if (n.EndsWith("矩阵", StringComparison.Ordinal))
+            {
+                railjackScore++;
                 continue;
             }
             bool counted = false;
@@ -242,6 +271,7 @@ internal static class BuildLayoutReader
                     case "ARCH-GUN" or "ARCHGUN": archgunScore++; counted = true; break;
                     case "ARCH-MELEE" or "ARCHMELEE": archmeleeScore++; counted = true; break;
                     case "NECRAMECH": necramechScore++; counted = true; break;
+                    case "RAILJACK": railjackScore++; counted = true; break;
                 }
             }
             if (counted) continue;
@@ -260,7 +290,8 @@ internal static class BuildLayoutReader
             (BuildLayoutKind.Archwing, archwingScore),
             (BuildLayoutKind.Archgun, archgunScore),
             (BuildLayoutKind.Archmelee, archmeleeScore),
-            (BuildLayoutKind.Necramech, necramechScore)
+            (BuildLayoutKind.Necramech, necramechScore),
+            (BuildLayoutKind.Railjack, railjackScore)
         };
         int best = scores.Max(x => x.Score);
         if (best == 0 || scores.Count(x => x.Score == best) > 1) return null;
@@ -306,9 +337,28 @@ internal static class BuildLayoutReader
             };
 
             var (mod, text, review, rejectedByType) = ReadSlotText(image, region, Allowed);
+            // 窄标题框未命中词典（如双行裂罅紫卡「信条·典客 Cali-critatox」或双行并合/Prime 卡）时，
+            // 扩大垂直裁切窗口再读一次，避免双行标题被截断。
+            if (!slot.IsArcane && (mod == null || review || BuildModCatalog.Find(mod.Name + " Prime") != null))
+            {
+                Rectangle tallRegion = Rectangle.FromLTRB((int)(x - dx * .465), (int)(y - 38 * scaleY), (int)(x + dx * .465), (int)(y + 42 * scaleY));
+                var taller = ReadSlotText(image, tallRegion, Allowed);
+                if (taller.Mod != null && (mod == null || (review && !taller.Review) ||
+                    (taller.Mod.Name.EndsWith(" Prime", StringComparison.Ordinal) && !mod.Name.EndsWith(" Prime", StringComparison.Ordinal))))
+                {
+                    (mod, text, review, rejectedByType) = taller;
+                }
+                else if (mod == null && taller.Mod == null && !taller.RejectedByType)
+                {
+                    string cleanTall = BuildImageReader.CleanRawCardText(taller.RawText);
+                    string cleanNarrow = BuildImageReader.CleanRawCardText(text);
+                    if (cleanTall.Length > cleanNarrow.Length)
+                        text = cleanTall;
+                }
+            }
             if (mod == null && rejectedByType) continue;
-            if (mod == null && (slot.IsArcane || string.IsNullOrEmpty(text) || text.Contains("连接器", StringComparison.Ordinal) ||
-                text.Count(char.IsLetter) < 2 || text.Length > 42))
+            text = BuildImageReader.CleanRawCardText(text);
+            if (mod == null && (slot.IsArcane || string.IsNullOrEmpty(text) || text.Contains("连接器", StringComparison.Ordinal)))
                 continue;
             if (mod != null && slot.IsArcane && slots.Skip(10).Take(2).Any(s => s.Name == mod.Name))
                 continue;

@@ -11,8 +11,8 @@
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
     <AssemblyName>WfToolbox</AssemblyName>
     <RootNamespace>WfToolbox.App</RootNamespace>
-    <Version>1.1.5</Version>
-    <InformationalVersion>1.1.5</InformationalVersion>
+    <Version>1.1.6</Version>
+    <InformationalVersion>1.1.6</InformationalVersion>
   </PropertyGroup>
   <ItemGroup>
     <AssemblyMetadata Include="CnbRepository" Value="kaige-wftoolbox/wftoolbox" />
@@ -30,6 +30,7 @@
     <EmbeddedResource Include="Assets/profile-glyphs.json" LogicalName="WfToolbox.ProfileGlyphs.json"/>
     <Resource Include="Assets/Requiem/*.png" />
     <Resource Include="Assets/Polarities/*.png" />
+    <Resource Include="Assets/Arcanes/*.png" />
     <Resource Include="Assets/Elements/*.png" />
     <Resource Include="Assets/NemesisWeapons/*.png" />
     <Resource Include="Assets/CodexIcons/*.png" />

@@ -150,6 +150,7 @@ public sealed class LocalInventoryService : IDisposable
         public List<RelicStock> Relics { get; set; } = new();
         public bool? HasUpgradeInventory { get; set; }
         public List<OwnedUpgradeRow> Upgrades { get; set; } = new();
+        public HashSet<string> OwnedUpgradeUniqueNames { get; set; } = new(StringComparer.OrdinalIgnoreCase);
         public Dictionary<string, int> LocalSlugDeltas { get; set; } = new(StringComparer.OrdinalIgnoreCase);
     }
 
@@ -160,12 +161,15 @@ public sealed class LocalInventoryService : IDisposable
     private readonly Func<string, bool> _launchSyncClient;
     private readonly Func<bool> _syncClientRunning;
     private readonly List<PrimeEquipSpec> _primeSpecs = new();
+    private readonly Dictionary<string, PrimeEquipSpec> _primeSpecByEn = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, EquipmentRecipeDef> _recipes = new(StringComparer.OrdinalIgnoreCase);
     private readonly object _syncLock = new();
 
     private CachedInventoryState? _state;
     private List<OwnedPrimePartRow> _primeParts = new();
     private List<PrimeSetProgressRow> _primeSets = new();
+    private Dictionary<string, PrimeSetProgressRow> _primeSetByEn = new(StringComparer.OrdinalIgnoreCase);
+    private Dictionary<string, long> _relicTotalByKey = new(StringComparer.OrdinalIgnoreCase);
     private Dictionary<string, string> _urgentSetHintBySlug = new(StringComparer.OrdinalIgnoreCase);
 
     private FileSystemWatcher? _watcher;
@@ -177,6 +181,22 @@ public sealed class LocalInventoryService : IDisposable
     public bool HasSnapshot => _state != null;
     internal bool HasUpgradeInventory => _state is { } snapshot &&
         (snapshot.HasUpgradeInventory ?? snapshot.Upgrades.Count > 0);
+    internal bool HasFullUpgradeUniqueNames => _state?.OwnedUpgradeUniqueNames is { Count: > 0 };
+
+    internal bool OwnsUpgradeByUniqueName(string? uniqueName)
+    {
+        if (string.IsNullOrWhiteSpace(uniqueName) || _state?.OwnedUpgradeUniqueNames is not { Count: > 0 } owned)
+            return false;
+        string trimmed = uniqueName.Trim();
+        if (owned.Contains(trimmed)) return true;
+        if (trimmed.Contains("/Beginner/", StringComparison.OrdinalIgnoreCase) &&
+            owned.Contains(trimmed.Replace("/Beginner/", "/", StringComparison.OrdinalIgnoreCase)))
+            return true;
+        if (trimmed.Contains("/Intermediate/", StringComparison.OrdinalIgnoreCase) &&
+            owned.Contains(trimmed.Replace("/Intermediate/", "/", StringComparison.OrdinalIgnoreCase)))
+            return true;
+        return false;
+    }
     public string? ActiveGlyph => _state?.ActiveGlyph;
     public DateTimeOffset? SyncedAt => _state is { } snapshot && snapshot.SourceFileWriteUtc != DateTime.MinValue ? snapshot.SyncedAt : null;
     public string SourceLabel => _state?.SourceLabel ?? "尚未导入库存";
@@ -247,7 +267,7 @@ public sealed class LocalInventoryService : IDisposable
                 _watcher?.Dispose(); _watcher = null;
                 ClearPendingSync();
                 _nextAutoSyncUtc = DateTime.MaxValue;
-                UpdateStatusText("库存同步已关闭");
+                UpdateStatusText("实时监听已关闭（仍可手动导入 .dat/.json 快照）");
             }
         }
     }
@@ -261,7 +281,9 @@ public sealed class LocalInventoryService : IDisposable
         {
             var writeUtc = File.GetLastWriteTimeUtc(lastDataPath);
             if (_state == null || writeUtc > _state.SourceFileWriteUtc.AddSeconds(1) ||
-                ((!_state.StandingParsed || _state.ActiveGlyph == null) && Math.Abs((writeUtc - _state.SourceFileWriteUtc).TotalSeconds) < 1))
+                ((!_state.StandingParsed || _state.ActiveGlyph == null ||
+                  (_state.HasUpgradeInventory == true && _state.OwnedUpgradeUniqueNames.Count == 0)) &&
+                 Math.Abs((writeUtc - _state.SourceFileWriteUtc).TotalSeconds) < 1))
             {
                 TryIngestLastDataFile(lastDataPath, "启动读取本地缓存");
             }
@@ -288,7 +310,7 @@ public sealed class LocalInventoryService : IDisposable
         _nextAutoSyncUtc = DateTime.MaxValue;
         if (!_settings.InventorySyncEnabled)
         {
-            UpdateStatusText("库存同步已关闭");
+            UpdateStatusText("实时监听已关闭（仍可手动导入 .dat/.json 快照）");
             return;
         }
         if (!IsWaitingForLanding)
@@ -405,7 +427,6 @@ public sealed class LocalInventoryService : IDisposable
 
     public bool ImportFromFile(string filePath, out string message)
     {
-        if (!_settings.InventorySyncEnabled) { message = "库存同步已关闭"; return false; }
         if (!File.Exists(filePath))
         {
             message = "所选库存文件不存在。";
@@ -419,10 +440,10 @@ public sealed class LocalInventoryService : IDisposable
             var writeUtc = File.GetLastWriteTimeUtc(filePath);
             lock (_monitorLock)
             {
-                if (!_settings.InventorySyncEnabled) { message = "库存同步已关闭"; return false; }
                 ApplyInventoryJson(json, writeUtc, $"手动导入 ({Path.GetFileName(filePath)})");
             }
             message = $"导入成功！共解析 Prime 部件 {_primeParts.Count} 种、可售整套 {_primeSets.Count(s => s.TradableSetCount > 0)} 套、遗物 {Relics.Count} 种（{Relics.Sum(r => r.Total)} 枚）。";
+            UpdateStatusText(message);
             return true;
         }
         catch (Exception ex)
@@ -441,6 +462,57 @@ public sealed class LocalInventoryService : IDisposable
             return false;
         }
         return ImportFromFile(path, out message);
+    }
+
+    /// <summary>
+    /// 按需只读解密本机最新的 AlecaFrame lastData.dat（不常驻原始 JSON 内存，不触发外部进程）。
+    /// </summary>
+    public bool TryReadRawInventoryJson(out string inventoryJson, out DateTime sourceWriteUtc, out string sourceLabel, out string error)
+    {
+        var path = ResolveLastDataPath();
+        if (!File.Exists(path))
+        {
+            inventoryJson = "";
+            sourceWriteUtc = DateTime.MinValue;
+            sourceLabel = "";
+            error = $"未找到本机库存缓存（{path}）。请先在「库存与遗物」完成一次同步，或点击下方导入本地 inventory.json。";
+            return false;
+        }
+        return TryReadRawInventoryJsonFromFile(path, "本机 AlecaFrame 缓存", out inventoryJson, out sourceWriteUtc, out sourceLabel, out error);
+    }
+
+    public static bool TryReadRawInventoryJsonFromFile(string filePath, string? customLabel,
+        out string inventoryJson, out DateTime sourceWriteUtc, out string sourceLabel, out string error)
+    {
+        inventoryJson = "";
+        sourceWriteUtc = DateTime.MinValue;
+        sourceLabel = customLabel ?? Path.GetFileName(filePath);
+        error = "";
+        try
+        {
+            using var fs = new FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+            if (fs.Length == 0)
+            {
+                error = "库存缓存文件为空。";
+                return false;
+            }
+            var rawBytes = new byte[fs.Length];
+            int read = 0;
+            while (read < rawBytes.Length)
+            {
+                int n = fs.Read(rawBytes, read, rawBytes.Length - read);
+                if (n == 0) break;
+                read += n;
+            }
+            inventoryJson = DecryptOrReadInventoryJson(rawBytes);
+            sourceWriteUtc = File.GetLastWriteTimeUtc(filePath);
+            return true;
+        }
+        catch (Exception ex)
+        {
+            error = $"读取库存缓存失败：{ex.Message}";
+            return false;
+        }
     }
 
     private bool TryIngestLastDataFile(string filePath, string sourceLabel)
@@ -554,7 +626,7 @@ public sealed class LocalInventoryService : IDisposable
 
     public void ApplyInventoryJson(string inventoryJson, DateTime sourceFileWriteUtc, string sourceLabel, bool live = false)
     {
-        if (!_settings.InventorySyncEnabled) return;
+        if (live && !_settings.InventorySyncEnabled) return;
         using var doc = JsonDocument.Parse(inventoryJson);
         var root = doc.RootElement;
         if (root.ValueKind != JsonValueKind.Object)
@@ -667,6 +739,8 @@ public sealed class LocalInventoryService : IDisposable
                 int count = (int)Math.Clamp(ReadInt64(el, "ItemCount"), 0, int.MaxValue);
                 if (string.IsNullOrEmpty(itemType) || count <= 0) continue;
 
+                next.OwnedUpgradeUniqueNames.Add(itemType);
+
                 var mkt = _market.FindByGameRef(itemType);
                 if (mkt == null || !IsModOrArcane(mkt)) continue;
 
@@ -681,6 +755,8 @@ public sealed class LocalInventoryService : IDisposable
             {
                 var itemType = ReadString(el, "ItemType");
                 if (string.IsNullOrEmpty(itemType)) continue;
+
+                next.OwnedUpgradeUniqueNames.Add(itemType);
 
                 var mkt = _market.FindByGameRef(itemType);
                 if (mkt == null || !IsModOrArcane(mkt)) continue;
@@ -863,9 +939,16 @@ public sealed class LocalInventoryService : IDisposable
         {
             _primeParts = new List<OwnedPrimePartRow>();
             _primeSets = new List<PrimeSetProgressRow>();
+            _primeSetByEn = new Dictionary<string, PrimeSetProgressRow>(StringComparer.OrdinalIgnoreCase);
+            _relicTotalByKey = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
             _urgentSetHintBySlug = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             return;
         }
+
+        var relicTotals = new Dictionary<string, long>(_state.Relics.Count, StringComparer.OrdinalIgnoreCase);
+        foreach (var r in _state.Relics)
+            relicTotals[r.Era + "|" + r.Code] = r.Total;
+        _relicTotalByKey = relicTotals;
 
         // 1. 构建 Prime 散件与蓝图明细
         var partList = new List<OwnedPrimePartRow>();
@@ -1048,6 +1131,9 @@ public sealed class LocalInventoryService : IDisposable
             .ThenByDescending(s => s.TradableSetCount)
             .ThenBy(s => s.EquipmentZh, StringComparer.Ordinal)
             .ToList();
+        var setByEn = new Dictionary<string, PrimeSetProgressRow>(_primeSets.Count, StringComparer.OrdinalIgnoreCase);
+        foreach (var s in _primeSets) setByEn.TryAdd(s.EquipmentEn, s);
+        _primeSetByEn = setByEn;
     }
 
     public IEnumerable<PrimeSetProgressRow> GetGuideSets(string category, bool resurgence, HashSet<string> rewards)
@@ -1061,8 +1147,7 @@ public sealed class LocalInventoryService : IDisposable
                 _ => "其他"
             };
             if (group != category || (!resurgence && spec.Vaulted) || !spec.Parts.Any(p => rewards.Contains(p.PartEn))) continue;
-            var owned = _primeSets.FirstOrDefault(s => s.EquipmentEn == spec.NameEn);
-            if (owned != null) { yield return owned; continue; }
+            if (_primeSetByEn.TryGetValue(spec.NameEn, out var owned)) { yield return owned; continue; }
 
             var equip = _mastery.FindCatalogByEnglishName(spec.NameEn) ?? new MasteryCatalogItem {
                 NameEn = spec.NameEn, NameZh = _mastery.ResolveEquipmentNameZh(spec.NameEn), Category = TranslateEquipType(spec.TypeRaw) };
@@ -1158,8 +1243,7 @@ public sealed class LocalInventoryService : IDisposable
             .OrderBy(r => r.Vaulted).ThenByDescending(r => r.Stock).Take(2).ToArray();
 
     public long GetOwnedRelicCount(string eraEn, string code) =>
-        Relics.FirstOrDefault(r => r.Era.Equals(eraEn, StringComparison.OrdinalIgnoreCase) &&
-                                   r.Code.Equals(code, StringComparison.OrdinalIgnoreCase))?.Total ?? 0;
+        _relicTotalByKey.TryGetValue(eraEn + "|" + code, out var total) ? total : 0;
 
     /// <summary>
     /// 为任意精通装备（Prime 或常规战甲/武器）生成完整铸造部件槽清单，即使当前拥有数为 0 也能完整展示缺件格
@@ -1167,13 +1251,11 @@ public sealed class LocalInventoryService : IDisposable
     public (bool IsPrimeOrVaultable, bool Vaulted, string? SetSlug, List<EquipmentPartSlotInfo> Slots) BuildFullComponentProfile(MasteryCatalogItem equip)
     {
         // 1. 若已有现成 Prime 套装行，直接复用
-        var existingSet = _primeSets.FirstOrDefault(s => s.EquipmentEn.Equals(equip.NameEn, StringComparison.OrdinalIgnoreCase));
-        if (existingSet != null && existingSet.PartSlots.Count > 0)
+        if (_primeSetByEn.TryGetValue(equip.NameEn, out var existingSet) && existingSet.PartSlots.Count > 0)
             return (true, existingSet.Vaulted, existingSet.SetSlug, existingSet.PartSlots);
 
         // 2. 若属于 eqmt_data.json 中的 Prime 装备但目前 0 部件持有，生成完整 0/N 槽位
-        var spec = _primeSpecs.FirstOrDefault(s => s.NameEn.Equals(equip.NameEn, StringComparison.OrdinalIgnoreCase));
-        if (spec != null)
+        if (_primeSpecByEn.TryGetValue(equip.NameEn, out var spec))
         {
             var setEntry = _market.FindByEnglishName(spec.NameEn + " Set");
             var slots = new List<EquipmentPartSlotInfo>();
@@ -1543,6 +1625,7 @@ public sealed class LocalInventoryService : IDisposable
                     }
                 }
                 _primeSpecs.Add(spec);
+                _primeSpecByEn.TryAdd(spec.NameEn, spec);
             }
         }
         catch { }
@@ -1558,6 +1641,8 @@ public sealed class LocalInventoryService : IDisposable
             var loaded = JsonSerializer.Deserialize<CachedInventoryState>(plain);
             if (loaded != null)
             {
+                loaded.OwnedUpgradeUniqueNames = new HashSet<string>(
+                    loaded.OwnedUpgradeUniqueNames ?? [], StringComparer.OrdinalIgnoreCase);
                 _state = loaded;
                 RebuildDerivedViews();
             }
@@ -1600,6 +1685,7 @@ public sealed class LocalInventoryService : IDisposable
 
     private void UpdateStatusText(string text)
     {
+        if (string.Equals(SyncStateText, text, StringComparison.Ordinal)) return;
         SyncStateText = text;
         StatusChanged?.Invoke(text);
     }

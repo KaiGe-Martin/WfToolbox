@@ -54,7 +54,9 @@ public partial class RelicRewardOverlayWindow : Window
     private const int GWL_EXSTYLE = -20;
     private const int WS_EX_NOACTIVATE = 0x08000000;
     private const int WS_EX_TRANSPARENT = 0x00000020;
+    private static readonly IntPtr HwndTopMost = new(-1);
     private const uint MoveWithoutActivation = 0x0001 | 0x0004 | 0x0010;
+    private const uint MoveTopMostWithoutActivation = 0x0001 | 0x0010;
 
     private readonly DispatcherTimer _autoHideTimer;
     private double _logicalSlotWidth;
@@ -90,11 +92,11 @@ public partial class RelicRewardOverlayWindow : Window
         var handle = new WindowInteropHelper(this).EnsureHandle();
         var left = (int)Math.Round(centerScreenX - cards.Count * physicalSlotWidth / 2.0);
         var top = (int)Math.Round(topScreenY);
-        SetWindowPos(handle, IntPtr.Zero, left, top, 0, 0, MoveWithoutActivation);
+        SetWindowPos(handle, HwndTopMost, left, top, 0, 0, MoveTopMostWithoutActivation);
         _logicalSlotWidth = physicalSlotWidth / System.Windows.Media.VisualTreeHelper.GetDpi(this).DpiScaleX;
         SetCards(cards);
         Show();
-        SetWindowPos(handle, IntPtr.Zero, left, top, 0, 0, MoveWithoutActivation);
+        SetWindowPos(handle, HwndTopMost, left, top, 0, 0, MoveTopMostWithoutActivation);
         _autoHideTimer.Stop();
         _autoHideTimer.Interval = TimeSpan.FromSeconds(autoHideSeconds);
         _autoHideTimer.Start();

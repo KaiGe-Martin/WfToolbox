@@ -4,11 +4,13 @@ using System.Text.Json;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using WfToolbox.App.Models;
 using WfToolbox.App.Services;
+using Brush = System.Windows.Media.Brush;
+using Button = System.Windows.Controls.Button;
 using Clipboard = System.Windows.Clipboard;
-using DataFormats = System.Windows.DataFormats;
 using IDataObject = System.Windows.IDataObject;
 
 namespace WfToolbox.App.Views;
@@ -25,227 +27,89 @@ public partial class BuildLibraryView : System.Windows.Controls.UserControl
     private bool _changing;
     private ListBoxItem? _active;
     private LocalInventoryService? _inventory;
+    private MarketService? _market;
+    private DropCodexService? _dropCodex;
     private ItemVisualService? _visuals;
-    private string _activeRecStage = "全部";
     private ILookup<(string Name, bool Arcane), MarketItemEntry>? _stockByName;
-    private Action<string>? _openWiki;
     private Action<MarketItemEntry>? _openMarket;
+    private Action<FarmingGoal, Window?>? _addToPlanner;
     private BuildGameOverlay? _overlay;
     private Guid? _overlayBuildId;
     private int _overlayRequestVersion;
+    private Guid? _pasteTarget;
+    private Guid? _selectedSheetId;
+    private bool _stackViewMode;
 
     internal void InitializeInventory(LocalInventoryService inventory, MarketService market,
-        Action<string> openWiki, Action<MarketItemEntry> openMarket, ItemVisualService? visuals = null)
+        DropCodexService dropCodex, Action<MarketItemEntry> openMarket,
+        Action<FarmingGoal, Window?> addToPlanner, ItemVisualService? visuals = null)
     {
         _inventory = inventory;
+        _market = market;
+        _dropCodex = dropCodex;
         _visuals = visuals;
         _stockByName = market.Items.Where(LocalInventoryService.IsModOrArcane)
             .SelectMany(item => new[] { BuildModCatalog.Key(item.NameZh), BuildModCatalog.Key(item.NameEn) }
                 .Where(key => key.Length > 0).Distinct()
                 .Select(key => (Key: (key, item.Tags.Contains("arcane_enhancement", StringComparer.OrdinalIgnoreCase)), Item: item)))
             .ToLookup(pair => pair.Key, pair => pair.Item);
-        _openWiki = openWiki;
         _openMarket = openMarket;
+        _addToPlanner = addToPlanner;
+    }
+
+    internal static (List<DropSourceRecord> Sources, FarmingGoal Goal) ResolveMissingCardInfo(
+        DropCodexService? codex, string cardName, bool isArcane, MarketItemEntry? stockItem)
+    {
+        DropCodexEntry? entry = null;
+        if (codex is { IsLoaded: true })
+        {
+            string?[] candidates =
+            [
+                stockItem?.NameEn,
+                stockItem?.NameZh,
+                cardName,
+                cardName.Replace(" ", "")
+            ];
+            foreach (var c in candidates)
+            {
+                if (string.IsNullOrWhiteSpace(c)) continue;
+                entry = codex.FindExact(c);
+                if (entry != null) break;
+            }
+            if (entry == null && !string.IsNullOrWhiteSpace(stockItem?.NameEn ?? cardName))
+            {
+                string key = BuildModCatalog.Key(cardName);
+                entry = codex.Search(stockItem?.NameEn ?? cardName, 6)
+                    .FirstOrDefault(e => (e.Category is "MOD" or "赋能") &&
+                        (BuildModCatalog.Key(e.NameZh) == key ||
+                         (!string.IsNullOrWhiteSpace(stockItem?.NameEn) &&
+                          string.Equals(e.NameEn, stockItem.NameEn, StringComparison.OrdinalIgnoreCase))));
+            }
+        }
+
+        var sources = entry?.Sources
+            .Where(s => !string.IsNullOrWhiteSpace(s.Where) || !string.IsNullOrWhiteSpace(s.Detail))
+            .DistinctBy(s => $"{s.Kind}|{s.Where}|{s.Detail}", StringComparer.OrdinalIgnoreCase)
+            .ToList() ?? [];
+
+        string nameZh = stockItem?.NameZh is { Length: > 0 } mZh ? mZh
+            : entry?.NameZh is { Length: > 0 } eZh ? eZh : cardName.Trim();
+        string nameEn = stockItem?.NameEn is { Length: > 0 } mEn ? mEn
+            : entry?.NameEn ?? "";
+        string category = isArcane ? "赋能"
+            : (entry?.Category is { Length: > 0 } cat && cat != "星图与敌人" ? cat : "MOD");
+
+        return (sources, new FarmingGoal(nameZh, nameEn, category));
     }
 
     internal void RefreshStock()
     {
-        if (IsVisible && _active?.Content is SavedBuild build) ShowSlots(build);
-        if (IsVisible && RecommendedBuildsPanel.Visibility == Visibility.Visible) RefreshRecommendedBuilds();
-    }
-
-    private sealed record RecModSlotVm(
-        string NameZh,
-        string Prefix,
-        string StatusBadge,
-        System.Windows.Media.Brush ChipBg,
-        System.Windows.Media.Brush ChipBorder,
-        System.Windows.Media.Brush TopAccent,
-        System.Windows.Media.Brush ChipFg,
-        System.Windows.Media.Brush StatusFg);
-
-    private sealed class RecBuildCardVm : System.ComponentModel.INotifyPropertyChanged
-    {
-        private System.Windows.Media.ImageSource? _equipmentImage;
-        public RecommendedBuildTemplate Template { get; init; } = null!;
-        public string Title { get; init; } = "";
-        public string Stage { get; init; } = "";
-        public string Category { get; init; } = "";
-        public string Tag { get; init; } = "";
-        public string Reason { get; init; } = "";
-        public string Acquisition { get; init; } = "";
-        public string RivenDisplay { get; init; } = "";
-        public Visibility RivenVisibility => string.IsNullOrWhiteSpace(RivenDisplay) ? Visibility.Collapsed : Visibility.Visible;
-        public System.Windows.Media.Brush StageBg { get; init; } = System.Windows.Media.Brushes.Transparent;
-        public System.Windows.Media.Brush StageBorder { get; init; } = System.Windows.Media.Brushes.Transparent;
-        public System.Windows.Media.Brush StageFg { get; init; } = System.Windows.Media.Brushes.White;
-        public List<RecModSlotVm> MainSlotChips { get; init; } = [];
-        public List<RecModSlotVm> ExtraChips { get; init; } = [];
-        public System.Windows.Media.ImageSource? EquipmentImage
+        if (IsVisible && _active?.Content is SavedBuild build)
         {
-            get => _equipmentImage;
-            set { _equipmentImage = value; PropertyChanged?.Invoke(this, new(nameof(EquipmentImage))); }
+            ShowSlots(build);
+            RefreshBuildChrome(build);
         }
-        public event System.ComponentModel.PropertyChangedEventHandler? PropertyChanged;
-    }
-
-    private void SwitchBuildTab_Click(object sender, RoutedEventArgs e)
-    {
-        if (sender is not System.Windows.Controls.Button btn || btn.Tag is not string tab) return;
-        bool showRec = tab == "recommended";
-        MyBuildsPanel.Visibility = showRec ? Visibility.Collapsed : Visibility.Visible;
-        RecommendedBuildsPanel.Visibility = showRec ? Visibility.Visible : Visibility.Collapsed;
-        MyBuildsHeaderActions.Visibility = showRec ? Visibility.Collapsed : Visibility.Visible;
-        BtnMyBuildsTab.Style = (Style)FindResource(showRec ? "SegPillBtn" : "SegPillActiveBtn");
-        BtnRecBuildsTab.Style = (Style)FindResource(showRec ? "SegPillActiveBtn" : "SegPillBtn");
-        if (showRec) RefreshRecommendedBuilds();
-    }
-
-    private void RecStageFilter_Click(object sender, RoutedEventArgs e)
-    {
-        if (sender is not System.Windows.Controls.Button btn || btn.Tag is not string stage) return;
-        _activeRecStage = stage;
-        var activeStyle = (Style)FindResource("SegPillActiveBtn");
-        var idleStyle = (Style)FindResource("SegPillBtn");
-        RecFilterAll.Style = stage == "全部" ? activeStyle : idleStyle;
-        RecFilterStarter.Style = stage == "萌新开荒" ? activeStyle : idleStyle;
-        RecFilterStory.Style = stage == "剧情神兵" ? activeStyle : idleStyle;
-        RecFilterSteel.Style = stage == "钢铁进阶" ? activeStyle : idleStyle;
-        RecFilterHot.Style = stage == "社区热门" ? activeStyle : idleStyle;
-        RefreshRecommendedBuilds();
-    }
-
-    private async void RecRefresh_Click(object sender, RoutedEventArgs e)
-    {
-        RecRefreshBtn.IsEnabled = false;
-        RecRefreshBtn.Content = "同步中…";
-        try
-        {
-            var (_, message) = await RecommendedBuildCatalog.RefreshFromCloudAsync();
-            Status.Text = message;
-            RefreshRecommendedBuilds();
-        }
-        finally
-        {
-            RecRefreshBtn.IsEnabled = true;
-            RecRefreshBtn.Content = "↻ 同步推荐库";
-        }
-    }
-
-    private void RecSaveToMine_Click(object sender, RoutedEventArgs e)
-    {
-        if (sender is not System.Windows.Controls.Button { Tag: RecommendedBuildTemplate template }) return;
-        try
-        {
-            var imported = _library.Import(template.ToSavedBuild());
-            if (_loaded)
-            {
-                var row = Row(imported);
-                InsertSorted(row);
-                BuildList.SelectedItem = row;
-                BuildList.ScrollIntoView(row);
-            }
-            Status.Text = $"已将「{template.Title}」收藏到「我的配装」，随时可切换查看或继续编辑。";
-        }
-        catch (Exception ex) when (IsStorageError(ex))
-        {
-            Status.Text = $"收藏失败：{ex.Message}";
-        }
-    }
-
-    private void RefreshRecommendedBuilds()
-    {
-        System.Windows.Media.Brush ThemeBrush(string key) => (System.Windows.Media.Brush)FindResource(key);
-        var ownedBg = ThemeBrush("AccentGreenSoft");
-        var ownedBd = ThemeBrush("AccentGreen");
-        var missBg = ThemeBrush("AccentRedSoft");
-        var missBd = ThemeBrush("AccentRed");
-        var slotBg = ThemeBrush("BgSubtle");
-        var slotBd = ThemeBrush("BorderStrong");
-        var slotTop = ThemeBrush("AccentGold");
-        var slotFg = ThemeBrush("TextPrimary");
-        var extraBg = ThemeBrush("AccentPurpleSoft");
-        var extraBd = ThemeBrush("AccentPurple");
-
-        bool hasStock = _inventory?.HasUpgradeInventory == true && _stockByName != null;
-        var ownedSlugs = hasStock
-            ? new HashSet<string>(_inventory!.ModsAndArcanes.Where(u => u.Count > 0).Select(u => u.Slug), StringComparer.OrdinalIgnoreCase)
-            : null;
-
-        RecModSlotVm MakeSlot(string modName, bool isArcane, string prefixOverride = "")
-        {
-            if (ownedSlugs == null)
-                return isArcane || prefixOverride.Length > 0
-                    ? new RecModSlotVm(modName, prefixOverride.Length > 0 ? prefixOverride : "◈", "", extraBg, extraBd, slotTop, slotFg, slotFg)
-                    : new RecModSlotVm(modName, "", "", slotBg, slotBd, slotTop, slotFg, slotFg);
-
-            var key = BuildModCatalog.Key(modName);
-            bool owned = _stockByName![(key, isArcane)].Any(item => ownedSlugs.Contains(item.Slug));
-            return owned
-                ? new RecModSlotVm(modName, prefixOverride.Length > 0 ? prefixOverride : "✓", "✓ 已拥有", ownedBg, ownedBd, ownedBd, slotFg, ownedBd)
-                : new RecModSlotVm(modName, prefixOverride.Length > 0 ? prefixOverride : "✕", "✕ 缺失", missBg, missBd, missBd, slotFg, missBd);
-        }
-
-        var allRec = RecommendedBuildCatalog.All;
-        RecFilterAll.Content = $"全部 ({allRec.Count})";
-        bool hasHot = allRec.Any(b => b.Stage == "社区热门");
-        RecFilterHot.Visibility = hasHot ? Visibility.Visible : Visibility.Collapsed;
-        if (!hasHot && _activeRecStage == "社区热门") _activeRecStage = "全部";
-        RecSourceLabel.Text = string.IsNullOrWhiteSpace(RecommendedBuildCatalog.LastUpdatedText)
-            ? RecommendedBuildCatalog.SourceLabel
-            : $"{RecommendedBuildCatalog.SourceLabel} · {RecommendedBuildCatalog.LastUpdatedText}";
-
-        var filtered = _activeRecStage == "全部"
-            ? allRec
-            : allRec.Where(b => b.Stage == _activeRecStage);
-
-        var cards = new List<RecBuildCardVm>();
-        foreach (var t in filtered)
-        {
-            var (stBg, stBd, stFg) = t.Stage switch
-            {
-                "萌新开荒" => (ownedBg, ownedBd, ownedBd),
-                "剧情神兵" => (ThemeBrush("AccentGoldSoft"), slotTop, slotTop),
-                "社区热门" => (ThemeBrush("AccentRedSoft"), ThemeBrush("AccentRed"), ThemeBrush("AccentRed")),
-                _ => (extraBg, extraBd, extraBd)
-            };
-
-            var extras = new List<RecModSlotVm>();
-            if (!string.IsNullOrWhiteSpace(t.AuraOrStance))
-                extras.Add(MakeSlot(t.AuraOrStance, false, t.Category == "战甲" ? "光环" : "架势"));
-            if (!string.IsNullOrWhiteSpace(t.Exilus))
-                extras.Add(MakeSlot(t.Exilus, false, "特殊槽"));
-            foreach (var arc in t.Arcanes)
-                extras.Add(MakeSlot(arc, true, "赋能"));
-
-            var card = new RecBuildCardVm
-            {
-                Template = t,
-                Title = t.Title,
-                Stage = t.Stage,
-                Category = t.Category,
-                Tag = t.Tag,
-                Reason = t.Reason,
-                Acquisition = t.Acquisition,
-                RivenDisplay = BuildRivenSpec.NormalizeForStorage(t.Riven),
-                StageBg = stBg,
-                StageBorder = stBd,
-                StageFg = stFg,
-                MainSlotChips = t.MainMods.Select(m => MakeSlot(m, false)).ToList(),
-                ExtraChips = extras
-            };
-            if (_visuals != null)
-                card.EquipmentImage = _visuals.GetImmediateOrCachedImage(null, t.EquipmentEn, img => card.EquipmentImage = img);
-            cards.Add(card);
-        }
-
-        RecommendedBuildsList.ItemsSource = cards;
-    }
-
-    private void RecModChip_Click(object sender, RoutedEventArgs e)
-    {
-        if (sender is System.Windows.Controls.Button { Tag: string modName } && !string.IsNullOrWhiteSpace(modName))
-            _openWiki?.Invoke(modName);
+        if (IsVisible && BuildPlazaPanel.Visibility == Visibility.Visible) RefreshPlazaList();
     }
 
     internal void CloseOverlay()
@@ -256,124 +120,10 @@ public partial class BuildLibraryView : System.Windows.Controls.UserControl
         _overlay = null;
     }
 
-    private Guid? _pasteTarget;
-    private string _legacyRivenText = "";
-
     public BuildLibraryView()
     {
         InitializeComponent();
-        InitializeRivenSelectors();
-    }
-
-    private void InitializeRivenSelectors()
-    {
-        var posItems = new[] { "（未选）" }.Concat(BuildRivenSpec.PositiveOptions).ToList();
-        var negItems = new[] { "（无负面）" }.Concat(BuildRivenSpec.NegativeOptions).ToList();
-        RivenPos1Box.ItemsSource = posItems;
-        RivenPos2Box.ItemsSource = posItems;
-        RivenPos3Box.ItemsSource = posItems;
-        RivenNegBox.ItemsSource = negItems;
-        RivenPos1Box.SelectedIndex = 0;
-        RivenPos2Box.SelectedIndex = 0;
-        RivenPos3Box.SelectedIndex = 0;
-        RivenNegBox.SelectedIndex = 0;
-    }
-
-    private System.Windows.Controls.ComboBox[] RivenBoxes => [RivenPos1Box, RivenPos2Box, RivenPos3Box, RivenNegBox];
-
-    private static string SelectedRivenStat(System.Windows.Controls.ComboBox box) =>
-        box.SelectedIndex > 0 && box.SelectedItem is string s ? s : "";
-
-    private static void SelectRivenStat(System.Windows.Controls.ComboBox box, string stat)
-    {
-        if (string.IsNullOrWhiteSpace(stat) || box.ItemsSource is not IList<string> list)
-        {
-            box.SelectedIndex = 0;
-            return;
-        }
-        int idx = list.IndexOf(stat);
-        box.SelectedIndex = idx > 0 ? idx : 0;
-    }
-
-    private BuildRivenSpec ReadRivenSpecFromUi() => new(
-        SelectedRivenStat(RivenPos1Box),
-        SelectedRivenStat(RivenPos2Box),
-        SelectedRivenStat(RivenPos3Box),
-        SelectedRivenStat(RivenNegBox));
-
-    private string ComposeRivenForStorage()
-    {
-        string formatted = ReadRivenSpecFromUi().FormatCanonical();
-        if (formatted.Length > 0 && _legacyRivenText.Length > 0)
-            return $"{formatted} / {_legacyRivenText}";
-        return formatted.Length > 0 ? formatted : _legacyRivenText;
-    }
-
-    private void LoadRivenSelectors(string raw)
-    {
-        BuildRivenSpec.TryParse(raw, out var spec, out var remainder);
-        _legacyRivenText = remainder;
-        SelectRivenStat(RivenPos1Box, spec.Pos1);
-        SelectRivenStat(RivenPos2Box, spec.Pos2);
-        SelectRivenStat(RivenPos3Box, spec.Pos3);
-        SelectRivenStat(RivenNegBox, spec.Neg);
-        UpdateRivenChrome(spec);
-    }
-
-    private void UpdateRivenChrome(BuildRivenSpec spec)
-    {
-        string combo = spec.ComboLabel;
-        RivenComboBadge.Visibility = combo.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
-        RivenComboText.Text = combo;
-        RivenComboBadge.BorderBrush = (System.Windows.Media.Brush)FindResource(spec.IsStandardCombo ? "AccentPurple" : "AccentGold");
-        RivenComboText.Foreground = (System.Windows.Media.Brush)FindResource(spec.IsStandardCombo ? "AccentPurple" : "AccentGold");
-        ClearRivenBtn.Visibility = spec.HasAny || _legacyRivenText.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
-        LegacyRivenBanner.Visibility = _legacyRivenText.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
-        LegacyRivenText.Text = _legacyRivenText.Length > 0 ? $"保留旧版紫卡文本：{_legacyRivenText}" : "";
-    }
-
-    private void RivenSelector_Changed(object sender, SelectionChangedEventArgs e)
-    {
-        if (_changing || sender is not System.Windows.Controls.ComboBox changed) return;
-        string picked = SelectedRivenStat(changed);
-        if (picked.Length > 0)
-        {
-            _changing = true;
-            try
-            {
-                foreach (var other in RivenBoxes)
-                {
-                    if (!ReferenceEquals(other, changed) && SelectedRivenStat(other) == picked)
-                    {
-                        other.SelectedIndex = 0;
-                        Status.Text = $"「{picked}」不能在正负词条中重复选择，已自动移至当前槽位。";
-                    }
-                }
-            }
-            finally { _changing = false; }
-        }
-        UpdateRivenChrome(ReadRivenSpecFromUi());
-        SaveEdits();
-    }
-
-    private void ClearRiven_Click(object sender, RoutedEventArgs e)
-    {
-        _changing = true;
-        try
-        {
-            foreach (var box in RivenBoxes) box.SelectedIndex = 0;
-            _legacyRivenText = "";
-        }
-        finally { _changing = false; }
-        UpdateRivenChrome(BuildRivenSpec.Empty);
-        SaveEdits();
-    }
-
-    private void ClearLegacyRiven_Click(object sender, RoutedEventArgs e)
-    {
-        _legacyRivenText = "";
-        UpdateRivenChrome(ReadRivenSpecFromUi());
-        SaveEdits();
+        InitializePlazaControls();
     }
 
     private BuildSheetView? ViewFor(Guid id) =>
@@ -385,8 +135,13 @@ public partial class BuildLibraryView : System.Windows.Controls.UserControl
     private bool SaveSheet(ListBoxItem row, BuildSheet sheet)
     {
         if (!BuildList.Items.Contains(row) || GetSheet(row, sheet.Id) == null) return false;
-        if (!UpdateRow(row, ((SavedBuild)row.Content).WithSheet(sheet))) return false;
-        if (_active == row && ViewFor(sheet.Id) is { } view) ShowSheet(view, sheet);
+        var updated = ((SavedBuild)row.Content).WithSheet(sheet);
+        if (!UpdateRow(row, updated)) return false;
+        if (_active == row)
+        {
+            if (ViewFor(sheet.Id) is { } view) ShowSheet(view, sheet);
+            RefreshBuildChrome(updated);
+        }
         return true;
     }
 
@@ -407,15 +162,39 @@ public partial class BuildLibraryView : System.Windows.Controls.UserControl
         NameBox.SelectAll();
     }
 
-    private void AppendSheet()
+    private void AddRoleSheet_Click(object sender, RoutedEventArgs e)
+    {
+        if (_active is not { Content: SavedBuild } || sender is not FrameworkElement anchor) return;
+        var menu = new ContextMenu
+        {
+            Style = (Style)FindResource("BuildMenu"),
+            PlacementTarget = anchor,
+            Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom
+        };
+        var style = (Style)FindResource("BuildMenuEntry");
+        foreach (string role in BuildSheet.PresetRoles)
+        {
+            var mi = new MenuItem { Header = role, Style = style };
+            mi.Click += (_, _) => AppendSheet(role, BuildSheet.DefaultLayoutForRole(role));
+            menu.Items.Add(mi);
+        }
+        var custom = new MenuItem { Header = "空白配卡（自由布局）", Style = style };
+        custom.Click += (_, _) => AppendSheet("", null);
+        menu.Items.Add(custom);
+        menu.IsOpen = true;
+    }
+
+    private void AppendSheet(string role = "", BuildLayoutKind? layout = null)
     {
         if (_active is not { Content: SavedBuild build } row || !SaveEdits()) return;
         build = (SavedBuild)row.Content;
-        var sheet = new BuildSheet(Guid.NewGuid());
+        var sheet = new BuildSheet(Guid.NewGuid(), Role: role, Layout: layout);
         var updated = build with { AdditionalSheets = [.. build.AdditionalSheets ?? [], sheet] };
         if (!UpdateRow(row, updated)) return;
         var view = CreateSheet(row, sheet);
+        _selectedSheetId = sheet.Id;
         ShowSlots(updated);
+        RefreshBuildChrome(updated);
         Target(sheet.Id);
         view.SheetName.Focus();
         Dispatcher.InvokeAsync(() => view.BringIntoView(), System.Windows.Threading.DispatcherPriority.Loaded);
@@ -433,25 +212,93 @@ public partial class BuildLibraryView : System.Windows.Controls.UserControl
 
     private async Task RemoveSheetAsync(ListBoxItem row, Guid id)
     {
-        if (row.Content is not SavedBuild build || id == build.Id || _reading.Contains(id)) return;
+        if (row.Content is not SavedBuild build || _reading.Contains(id)) return;
+        var allSheets = build.Sheets.ToList();
+        if (allSheets.Count <= 1) return;
         if (ViewFor(id) is not { } removing) return;
-        var dialog = new DeleteBuildWindow($"配卡 {SheetsPanel.Children.IndexOf(removing) + 1}", true) { Owner = Window.GetWindow(this) };
+        var targetSheet = allSheets.FirstOrDefault(s => s.Id == id);
+        string label = targetSheet != null ? $"{targetSheet.EffectiveRole} · {targetSheet.EffectiveTitle}" : $"装备 {SheetsPanel.Children.IndexOf(removing) + 1}";
+        var dialog = new DeleteBuildWindow(label, true) { Owner = Window.GetWindow(this) };
         if (!await dialog.ShowSecondary() || _active != row || _reading.Contains(id)) return;
+
         build = (SavedBuild)row.Content;
-        var updated = build with { AdditionalSheets = build.AdditionalSheets?.Where(s => s.Id != id).ToArray() };
+        allSheets = build.Sheets.ToList();
+        if (allSheets.Count <= 1) return;
+
+        SavedBuild updated;
+        string? imageToDelete = null;
+        string? imageMoveFrom = null;
+        string? imageMoveTo = null;
+
+        if (id == build.Id)
+        {
+            var next = allSheets[1];
+            updated = build with
+            {
+                SheetTitle = next.Title,
+                SheetRole = next.Role,
+                SheetConfigLabel = next.ConfigLabel,
+                SheetHelminth = next.Helminth,
+                SheetArchonShards = next.ArchonShards,
+                SheetIncarnonTree = next.IncarnonTree,
+                Riven = next.Riven,
+                Layout = next.Layout,
+                Slots = next.Slots,
+                HasReadCardDetails = next.HasReadCardDetails,
+                NeedsLayout = next.NeedsLayout,
+                AdditionalSheets = allSheets.Skip(2).ToArray() is { Length: > 0 } rest ? rest : null
+            };
+            imageToDelete = _library.ImagePath(build.Id, build.Id);
+            string nextImg = _library.ImagePath(build.Id, next.Id);
+            if (File.Exists(nextImg))
+            {
+                imageMoveFrom = nextImg;
+                imageMoveTo = imageToDelete;
+            }
+        }
+        else
+        {
+            updated = build with
+            {
+                AdditionalSheets = build.AdditionalSheets?.Where(s => s.Id != id).ToArray() is { Length: > 0 } rest ? rest : null
+            };
+            imageToDelete = _library.ImagePath(build.Id, id);
+        }
+
         if (!UpdateRow(row, updated)) return;
         if (_overlayBuildId == id) CloseOverlay();
-        if (ViewFor(id) is { } removed) SheetsPanel.Children.Remove(removed);
+
+        try
+        {
+            if (imageMoveFrom != null && imageMoveTo != null)
+            {
+                if (File.Exists(imageMoveTo)) File.Delete(imageMoveTo);
+                File.Move(imageMoveFrom, imageMoveTo);
+            }
+            else if (imageToDelete != null && File.Exists(imageToDelete))
+            {
+                File.Delete(imageToDelete);
+            }
+        }
+        catch (Exception ex) when (IsStorageError(ex))
+        {
+            Status.Text = $"装备已移除，原图清理失败：{ex.Message}";
+        }
+
+        // 重建右侧装备面板（确保提升首组后的 SheetId 与视图完全一致）
+        SheetsPanel.Children.Clear();
+        foreach (var s in updated.Sheets) CreateSheet(row, s);
+        if (_selectedSheetId == id || updated.Sheets.All(s => s.Id != _selectedSheetId))
+            _selectedSheetId = updated.Id;
         ShowSlots(updated);
+        RefreshBuildChrome(updated);
         if (_pasteTarget == id)
         {
             _pasteTarget = null;
             var empty = SheetsPanel.Children.OfType<BuildSheetView>().LastOrDefault(v => v.Paste.Visibility == Visibility.Visible);
             if (empty != null) Target(empty.SheetId);
         }
-        Status.Text = "已移除此组配卡。";
-        try { File.Delete(_library.ImagePath(build.Id, id)); }
-        catch (Exception ex) when (IsStorageError(ex)) { Status.Text = $"配卡已移除，原图清理失败：{ex.Message}"; }
+        Status.Text = $"已移除「{label}」。";
     }
 
     private BuildSheetView CreateSheet(ListBoxItem row, BuildSheet sheet)
@@ -463,11 +310,23 @@ public partial class BuildLibraryView : System.Windows.Controls.UserControl
         view.SheetName.Text = sheet.Title;
         view.SheetName.TextChanged += (_, _) =>
         {
-            if (_active == row && GetSheet(row, id) is { } current)
-                SaveSheet(row, current with { Title = view.SheetName.Text });
+            if (_active == row && GetSheet(row, id) is { } current && current.Title != view.SheetName.Text)
+                ScheduleSheetTitleSave(row, id, view.SheetName.Text);
+        };
+        view.RoleSelected += role =>
+        {
+            if (_active != row || GetSheet(row, id) is not { } current) return;
+            var nextLayout = current.Layout;
+            if (!HasCards(current) && BuildSheet.DefaultLayoutForRole(role) is { } defaultLayout)
+                nextLayout = defaultLayout;
+            SaveSheet(row, current with { Role = role, Layout = nextLayout });
+        };
+        view.ContextEdited += (helminth, shards, incarnon, riven) =>
+        {
+            if (_active == row && GetSheet(row, id) is not null)
+                ScheduleSheetContextSave(row, id, helminth, shards, incarnon, riven);
         };
         view.PreviewMouseDown += (_, _) => { if (view.Paste.Visibility == Visibility.Visible) Target(id); };
-        view.Append.Click += (_, _) => AppendSheet();
         view.Paste.Click += (_, _) => { Target(id); ReadClipboard(false); };
         view.Remove.Click += async (_, _) => await RemoveSheetAsync(row, id);
         view.Overlay.Click += async (_, _) => await ShowBuildOverlayAsync(row, id);
@@ -485,13 +344,13 @@ public partial class BuildLibraryView : System.Windows.Controls.UserControl
         };
         if (File.Exists(_library.ImagePath(build.Id, id)))
         {
-            try { view.Preview.Source = _library.ReadImage(build.Id, id); }
+            try { view.Preview.Source = _library.ReadImage(build.Id, id, maxDecodeWidth: 1600); }
             catch (Exception ex) when (IsStorageError(ex)) { Status.Text = $"原图无法读取：{ex.Message}"; }
         }
         view.ChooseLayoutButton.Click += (_, _) =>
         {
             if (view.Candidate is not { } image) return;
-            var menu = new System.Windows.Controls.ContextMenu
+            var menu = new ContextMenu
             {
                 Style = (Style)FindResource("BuildMenu"), PlacementTarget = view.ChooseLayoutButton,
                 Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom
@@ -513,9 +372,249 @@ public partial class BuildLibraryView : System.Windows.Controls.UserControl
         return view;
     }
 
+    private void ToggleViewMode_Click(object sender, RoutedEventArgs e)
+    {
+        _stackViewMode = !_stackViewMode;
+        if (_active?.Content is SavedBuild build)
+            RefreshBuildChrome(build);
+    }
+
+    private void RefreshBuildChrome(SavedBuild build)
+    {
+        var sheets = build.Sheets.ToList();
+        if (sheets.Count == 0) return;
+        if (_selectedSheetId == null || sheets.All(s => s.Id != _selectedSheetId))
+            _selectedSheetId = sheets[0].Id;
+
+        if (sheets.Count <= 1) _stackViewMode = false;
+
+        SourceTagBadge.Visibility = !string.IsNullOrWhiteSpace(build.SourceTag) ? Visibility.Visible : Visibility.Collapsed;
+        SourceTagText.Text = build.SourceTag;
+
+        ViewModeBtn.Visibility = sheets.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
+        ViewModeBtn.Content = _stackViewMode ? "角色标签页" : "平铺一览";
+
+        BuildMetaSummary.Text = "包含部位：" + string.Join("  ·  ", sheets.Select(s => $"{s.EffectiveRole}（{s.EffectiveTitle}）"));
+
+        // 统计每组与整套的缺卡数
+        var ownedSlugs = _inventory?.HasUpgradeInventory == true
+            ? _inventory.ModsAndArcanes.Where(r => r.Count > 0).Select(r => r.Slug).ToHashSet(StringComparer.OrdinalIgnoreCase)
+            : null;
+        int totalMissing = 0;
+        var missingBySheet = new Dictionary<Guid, int>();
+        foreach (var s in sheets)
+        {
+            int m = CountMissingInSheet(s, ownedSlugs);
+            missingBySheet[s.Id] = m;
+            totalMissing += m;
+        }
+
+        MissingSummaryBadge.Visibility = totalMissing > 0 ? Visibility.Visible : Visibility.Collapsed;
+        MissingSummaryText.Text = totalMissing > 0 ? $"库存缺 {totalMissing} 张" : "";
+
+        // 角色胶囊 Tab 栏
+        RoleTabsSection.Visibility = _stackViewMode ? Visibility.Collapsed : Visibility.Visible;
+        StackAddRoleBtn.Visibility = _stackViewMode ? Visibility.Visible : Visibility.Collapsed;
+
+        if (!_stackViewMode)
+        {
+            RoleTabsPanel.Children.Clear();
+            foreach (var sheet in sheets)
+                RoleTabsPanel.Children.Add(BuildRoleTabButton(sheet, sheet.Id == _selectedSheetId, missingBySheet.GetValueOrDefault(sheet.Id)));
+
+            var addBtn = new Button
+            {
+                Content = "＋ 添加装备部位",
+                Style = (Style)FindResource("ActionBtn"),
+                Padding = new Thickness(10, 5, 10, 5),
+                Margin = new Thickness(0, 0, 6, 6),
+                ToolTip = "向当前配装追加一个装备部位（战甲 / 显赫 / 武器 / 宠物等）"
+            };
+            addBtn.SetResourceReference(ForegroundProperty, "AccentPrimary");
+            addBtn.Click += AddRoleSheet_Click;
+            RoleTabsPanel.Children.Add(addBtn);
+        }
+
+        // 按视图模式控制各装备卡片可见性与间距
+        int visibleIdx = 0;
+        foreach (BuildSheetView view in SheetsPanel.Children)
+        {
+            bool show = _stackViewMode || view.SheetId == _selectedSheetId;
+            view.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+            view.Margin = new Thickness(0, (_stackViewMode && visibleIdx > 0) ? 10 : 0, 0, 0);
+            if (show) visibleIdx++;
+        }
+    }
+
+    private Button BuildRoleTabButton(BuildSheet sheet, bool selected, int missingCount)
+    {
+        var panel = new StackPanel { Orientation = System.Windows.Controls.Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+
+        var (bgKey, borderKey, fgKey) = BuildSheetView.RoleBrushKeys(sheet.EffectiveRole);
+        var roleBadge = new Border
+        {
+            CornerRadius = new CornerRadius(4),
+            Padding = new Thickness(5, 1, 5, 1),
+            Margin = new Thickness(0, 0, 6, 0),
+            BorderThickness = new Thickness(1),
+            Child = new TextBlock
+            {
+                Text = sheet.EffectiveRole,
+                FontWeight = FontWeights.Bold
+            }
+        };
+        roleBadge.SetResourceReference(Border.BackgroundProperty, bgKey);
+        roleBadge.SetResourceReference(Border.BorderBrushProperty, borderKey);
+        ((TextBlock)roleBadge.Child).SetResourceReference(TextBlock.ForegroundProperty, fgKey);
+        ((TextBlock)roleBadge.Child).SetResourceReference(TextBlock.FontSizeProperty, UiScaleManager.FontSizeMicroKey);
+        panel.Children.Add(roleBadge);
+
+        var titleTxt = new TextBlock
+        {
+            Text = sheet.EffectiveTitle,
+            FontWeight = selected ? FontWeights.Bold : FontWeights.SemiBold,
+            MaxWidth = 148,
+            TextTrimming = TextTrimming.CharacterEllipsis,
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        titleTxt.SetResourceReference(TextBlock.ForegroundProperty, selected ? "TextPrimary" : "TextSecondary");
+        titleTxt.SetResourceReference(TextBlock.FontSizeProperty, UiScaleManager.FontSizeMetaKey);
+        panel.Children.Add(titleTxt);
+
+        void AddMicroTag(string text, string bg, string fg)
+        {
+            var tag = new Border
+            {
+                CornerRadius = new CornerRadius(4),
+                Padding = new Thickness(4, 0, 4, 0),
+                Margin = new Thickness(5, 0, 0, 0),
+                VerticalAlignment = VerticalAlignment.Center,
+                Child = new TextBlock { Text = text, FontWeight = FontWeights.SemiBold }
+            };
+            tag.SetResourceReference(Border.BackgroundProperty, bg);
+            ((TextBlock)tag.Child).SetResourceReference(TextBlock.ForegroundProperty, fg);
+            ((TextBlock)tag.Child).SetResourceReference(TextBlock.FontSizeProperty, UiScaleManager.FontSizeMicroKey);
+            panel.Children.Add(tag);
+        }
+
+        if (!string.IsNullOrWhiteSpace(sheet.Riven))
+            AddMicroTag("紫", "AccentPurpleSoft", "AccentPurple");
+        if (sheet.ArchonShards is { Length: > 0 } shards)
+            AddMicroTag($"石×{shards.Length}", "AccentGoldSoft", "AccentGold");
+        if (!string.IsNullOrWhiteSpace(sheet.IncarnonTree))
+            AddMicroTag("灵", "AccentSoft", "AccentCyan");
+        if (missingCount > 0)
+            AddMicroTag($"缺{missingCount}", "AccentRedSoft", "AccentRed");
+
+        var btn = new Button
+        {
+            Content = panel,
+            Cursor = System.Windows.Input.Cursors.Hand,
+            Margin = new Thickness(0, 0, 6, 6),
+            Padding = new Thickness(8, 5, 9, 5)
+        };
+
+        var borderFactory = new FrameworkElementFactory(typeof(Border));
+        borderFactory.Name = "TabBg";
+        borderFactory.SetValue(Border.CornerRadiusProperty, new CornerRadius(8));
+        borderFactory.SetValue(Border.BorderThicknessProperty, new Thickness(1));
+        borderFactory.SetValue(Border.PaddingProperty, new TemplateBindingExtension(Button.PaddingProperty));
+        borderFactory.SetResourceReference(Border.BackgroundProperty, selected ? "AccentSoft" : "BgSubtle");
+        borderFactory.SetResourceReference(Border.BorderBrushProperty, selected ? "AccentPrimary" : "BorderSubtle");
+        var cpFactory = new FrameworkElementFactory(typeof(ContentPresenter));
+        cpFactory.SetValue(ContentPresenter.VerticalAlignmentProperty, VerticalAlignment.Center);
+        borderFactory.AppendChild(cpFactory);
+        var template = new ControlTemplate(typeof(Button)) { VisualTree = borderFactory };
+        var hoverTrigger = new Trigger { Property = UIElement.IsMouseOverProperty, Value = true };
+        hoverTrigger.Setters.Add(new Setter(Border.BorderBrushProperty, new DynamicResourceExtension("AccentPrimary"), "TabBg"));
+        template.Triggers.Add(hoverTrigger);
+        btn.Template = template;
+
+        Guid targetId = sheet.Id;
+        btn.Click += (_, _) =>
+        {
+            if (_selectedSheetId == targetId) return;
+            _selectedSheetId = targetId;
+            if (_active?.Content is SavedBuild current)
+                RefreshBuildChrome(current);
+            if (ViewFor(targetId) is { Paste.Visibility: Visibility.Visible })
+                Target(targetId);
+        };
+        return btn;
+    }
+
+    private int CountMissingInSheet(BuildSheet sheet, HashSet<string>? ownedSlugs)
+    {
+        if (_inventory?.HasUpgradeInventory != true || sheet.Slots == null) return 0;
+        int missing = 0;
+        foreach (var slot in sheet.Slots)
+        {
+            if (IsSlotMissingFromInventory(slot, ownedSlugs))
+                missing++;
+        }
+        return missing;
+    }
+
+    internal static bool CheckCardStock(
+        LocalInventoryService? inventory,
+        ILookup<(string Name, bool Arcane), MarketItemEntry>? stockByName,
+        HashSet<string>? ownedSlugs,
+        string modName,
+        bool isArcane,
+        bool isRiven,
+        bool review,
+        out MarketItemEntry? stockItem,
+        out bool owned)
+    {
+        stockItem = null;
+        owned = false;
+        if (inventory?.HasUpgradeInventory != true || isRiven || review || string.IsNullOrWhiteSpace(modName))
+            return false;
+
+        string key = BuildModCatalog.Key(modName);
+        List<MarketItemEntry>? marketMatches = null;
+        if (stockByName != null && key.Length > 0)
+        {
+            var list = stockByName[(key, isArcane)].ToList();
+            if (list.Count > 0)
+            {
+                marketMatches = list;
+                stockItem = list.FirstOrDefault(item => !string.IsNullOrWhiteSpace(item.Slug)) ?? list[0];
+            }
+        }
+
+        // 优先用完整 UniqueName 集合识别（覆盖暗影套/牺牲套/登录 Prime 卡等不可交易 MOD）
+        var catalogMod = BuildModCatalog.Find(modName);
+        if (inventory.HasFullUpgradeUniqueNames && catalogMod is { UniqueName.Length: > 0 })
+        {
+            bool ownedByUnique = inventory.OwnsUpgradeByUniqueName(catalogMod.UniqueName);
+            bool ownedBySlug = marketMatches != null && ownedSlugs != null &&
+                marketMatches.Any(item => ownedSlugs.Contains(item.Slug));
+            owned = ownedByUnique || ownedBySlug;
+            return true;
+        }
+
+        // 兼容旧版尚未重读全量 UniqueName 时的市场词典兜底
+        if (marketMatches != null && ownedSlugs != null && marketMatches.Any(m => m.GameRef.Length > 0))
+        {
+            owned = marketMatches.Any(item => ownedSlugs.Contains(item.Slug));
+            return true;
+        }
+
+        return false;
+    }
+
+    private bool IsSlotMissingFromInventory(BuildSlot slot, HashSet<string>? ownedSlugs) =>
+        CheckCardStock(_inventory, _stockByName, ownedSlugs, slot.Name, slot.IsArcane, slot.IsRivenCard, slot.Review, out _, out bool owned)
+        && !owned;
+
     private void View_IsVisibleChanged(object sender, DependencyPropertyChangedEventArgs e)
     {
-        if (!IsVisible) return;
+        if (!IsVisible)
+        {
+            if (_loaded && !_changing) SaveEdits();
+            return;
+        }
         if (_loaded) { RefreshStock(); return; }
         try
         {
@@ -531,17 +630,17 @@ public partial class BuildLibraryView : System.Windows.Controls.UserControl
     private ListBoxItem Row(SavedBuild build)
     {
         var row = new ListBoxItem { Content = build, ContentTemplate = (DataTemplate)FindResource("BuildRow") };
-        var menu = new System.Windows.Controls.ContextMenu { Style = (Style)FindResource("BuildMenu") };
+        var menu = new ContextMenu { Style = (Style)FindResource("BuildMenu") };
         var style = (Style)FindResource("BuildMenuEntry");
-        var share = new MenuItem { Header = "分享配装", Style = style };
+        var publish = new MenuItem { Header = "投稿到配装广场", Style = style };
         var copy = new MenuItem { Header = "复制配卡", Style = style };
         var remove = new MenuItem { Header = "删除配卡", Style = style };
         remove.SetResourceReference(ForegroundProperty, "AccentRed");
         row.PreviewMouseRightButtonDown += (_, _) => BuildList.SelectedItem = row;
-        share.Click += (_, _) =>
+        publish.Click += async (_, _) =>
         {
             if (!SaveEdits() || row.Content is not SavedBuild current) return;
-            OpenShareExport(current);
+            await OpenPublishToPlazaAsync(current);
         };
         copy.Click += (_, _) =>
         {
@@ -551,49 +650,35 @@ public partial class BuildLibraryView : System.Windows.Controls.UserControl
             catch (Exception ex) when (IsStorageError(ex)) { Status.Text = $"复制失败：{ex.Message}"; }
         };
         remove.Click += (_, e) => { if (_active == row) Delete_Click(row, e); };
-        menu.Items.Add(share);
+        menu.Items.Add(publish);
         menu.Items.Add(copy);
         menu.Items.Add(remove);
         row.ContextMenu = menu;
         return row;
     }
 
-    private void ShareBuild_Click(object sender, RoutedEventArgs e)
+    private async void PublishBuild_Click(object sender, RoutedEventArgs e)
     {
         if (!SaveEdits() || _active is not { Content: SavedBuild current }) return;
-        OpenShareExport(current);
+        await OpenPublishToPlazaAsync(current);
     }
 
-    private void OpenShareExport(SavedBuild build)
-    {
-        if (build.Sheets.Any(s => _reading.Contains(s.Id)))
-        {
-            Status.Text = "请等当前配卡识别完成后再生成分享码。";
-            return;
-        }
-        var dialog = new BuildShareWindow(build) { Owner = Window.GetWindow(this) };
-        _ = dialog.ShowSecondary();
-    }
-
-    private async void ImportShare_Click(object sender, RoutedEventArgs e)
+    private async void SyncGameBuilds_Click(object sender, RoutedEventArgs e)
     {
         if (!SaveEdits()) return;
-        var dialog = new BuildShareWindow() { Owner = Window.GetWindow(this) };
-        if (await dialog.ShowSecondary() && dialog.ImportedBuild is { } parsed)
-            ImportDecodedBuild(parsed);
-    }
-
-    private void ImportDecodedBuild(SavedBuild parsed)
-    {
-        try
+        var dialog = new BuildArsenalSyncWindow(_inventory, _market) { Owner = Window.GetWindow(this) };
+        if (await dialog.ShowSecondary() && dialog.ImportedBuild is { } synced)
         {
-            var saved = _library.Import(parsed);
-            SelectNew(saved);
-            Status.Text = $"已通过分享码无损导入「{saved.DisplayName}」。";
-        }
-        catch (Exception ex) when (IsStorageError(ex))
-        {
-            Status.Text = $"分享码导入失败：{ex.Message}";
+            try
+            {
+                var saved = _library.Import(synced);
+                SelectNew(saved);
+                Status.Text = $"已从游戏军械库无损导入「{saved.DisplayName}」（共 {dialog.ImportedSheetCount} 件装备）。";
+            }
+            catch (Exception ex) when (IsStorageError(ex))
+            {
+                Status.Text = $"从游戏同步导入失败：{ex.Message}";
+            }
         }
     }
 
@@ -610,24 +695,12 @@ public partial class BuildLibraryView : System.Windows.Controls.UserControl
         {
             var data = Clipboard.GetDataObject();
             bool textEditor = fromKeyboard && Keyboard.FocusedElement is System.Windows.Controls.TextBox;
-            if (textEditor && _pasteTarget == null && data?.GetDataPresent(DataFormats.UnicodeText) == true) return false;
+            if (textEditor && _pasteTarget == null && data?.GetDataPresent(System.Windows.DataFormats.UnicodeText) == true) return false;
             if (data != null && PasteImage(data)) return true;
-            if (data?.GetDataPresent(DataFormats.UnicodeText) == true &&
-                data.GetData(DataFormats.UnicodeText) is string clipText &&
-                BuildShareCodec.ContainsShareCode(clipText))
-            {
-                if (BuildShareCodec.TryDecode(clipText, out var parsed, out var shareError) && parsed != null)
-                {
-                    if (!SaveEdits()) return true;
-                    ImportDecodedBuild(parsed);
-                }
-                else Status.Text = shareError;
-                return true;
-            }
             if (textEditor) return false;
             if (_pasteTarget is Guid id && ViewFor(id) is { } target && !_reading.Contains(id))
-                _ = target.ShowFailureAsync("剪贴板中没有图片或分享码，请复制后重试", () => _pasteTarget == id);
-            else Status.Text = "剪贴板里没有可保存的图片或 WFTB1 分享码。";
+                _ = target.ShowFailureAsync("剪贴板中没有图片，请截图后重试", () => _pasteTarget == id);
+            else Status.Text = "剪贴板里没有可保存的图片。";
         }
         catch (Exception ex) when (IsStorageError(ex)) { Status.Text = $"粘贴失败：{ex.Message}"; }
         return true;
@@ -661,18 +734,21 @@ public partial class BuildLibraryView : System.Windows.Controls.UserControl
             if (!SaveEdits()) { BuildList.SelectedItem = _active; return; }
             _active = row;
             _pasteTarget = null;
+            _selectedSheetId = build.Id;
+            _stackViewMode = false;
             Status.Text = "";
             SheetsPanel.Children.Clear();
             Editor.ScrollToTop();
             foreach (var sheet in build.Sheets) CreateSheet(row, sheet);
             NameBox.Text = build.Name;
             NotesBox.Text = build.Notes;
-            LoadRivenSelectors(build.Riven);
             EmptyView.Visibility = Visibility.Collapsed;
             Editor.Visibility = Visibility.Visible;
             NameBox.Tag = build.DisplayName;
             ShowSlots(build);
-            var empty = SheetsPanel.Children.OfType<BuildSheetView>().LastOrDefault(v => v.Paste.Visibility == Visibility.Visible);
+            RefreshBuildChrome(build);
+            var empty = SheetsPanel.Children.OfType<BuildSheetView>().FirstOrDefault(v => v.SheetId == _selectedSheetId && v.Paste.Visibility == Visibility.Visible)
+                ?? SheetsPanel.Children.OfType<BuildSheetView>().LastOrDefault(v => v.Paste.Visibility == Visibility.Visible);
             if (empty != null) Target(empty.SheetId);
         }
         catch (Exception ex) when (IsStorageError(ex))
@@ -704,7 +780,7 @@ public partial class BuildLibraryView : System.Windows.Controls.UserControl
 
     private void Title_OutsideClick(object sender, MouseButtonEventArgs e)
     {
-        if (e.OriginalSource is not System.Windows.Media.Visual source || (source != NameBox && !NameBox.IsAncestorOf(source)))
+        if (e.OriginalSource is not Visual source || (source != NameBox && !NameBox.IsAncestorOf(source)))
             Focus();
     }
 
@@ -730,47 +806,47 @@ public partial class BuildLibraryView : System.Windows.Controls.UserControl
 
     private void ShowSheet(BuildSheetView view, BuildSheet build)
     {
-        if (_active is not { } row) return;
-        bool first = ((SavedBuild)row.Content).Id == build.Id;
+        if (_active is not { Content: SavedBuild activeBuild }) return;
+        int totalSheets = 1 + (activeBuild.AdditionalSheets?.Length ?? 0);
         bool hasImage = view.Preview.Source != null;
         bool reading = _reading.Contains(build.Id);
-        view.Remove.Visibility = first ? Visibility.Collapsed : Visibility.Visible;
+
+        view.Remove.Visibility = totalSheets > 1 ? Visibility.Visible : Visibility.Collapsed;
         view.Remove.IsEnabled = !reading;
-        view.Append.Visibility = SheetsPanel.Children.IndexOf(view) == SheetsPanel.Children.Count - 1 ? Visibility.Visible : Visibility.Collapsed;
+
         bool filled = HasCards(build);
         view.Change.Visibility = filled ? Visibility.Visible : Visibility.Collapsed;
         view.Change.IsEnabled = !reading;
         view.Change.Content = view.Changing ? "取消变更" : "变更配卡";
         view.Paste.Visibility = !filled || view.Changing || reading ? Visibility.Visible : Visibility.Collapsed;
         view.RefreshPaste(_pasteTarget == build.Id, reading);
-        view.Original.IsEnabled = hasImage;
-        view.Margin = new Thickness(0, first ? 0 : 12, 0, 0);
-        var layout = BuildLayout.Find(build.Layout);
-        view.Caption.Text = $"配卡 {SheetsPanel.Children.IndexOf(view) + 1}" + (layout == null ? "" : $" · {layout.Title}");
         view.ChooseLayoutButton.Visibility = view.ChooseLayout && !reading ? Visibility.Visible : Visibility.Collapsed;
-        var owned = _inventory?.ModsAndArcanes.Where(row => row.Count > 0)
-            .Select(row => row.Slug).ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        var layout = BuildLayout.Find(build.Layout);
+        view.BindSheetHeaderAndContext(build, layout, hasImage);
+
+        var owned = _inventory?.ModsAndArcanes.Where(r => r.Count > 0)
+            .Select(r => r.Slug).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var slots = BuildSlot.Complete(build.Slots).Select(slot => slot with
         {
-            MissingFromInventory = !slot.IsRivenCard && _inventory?.HasUpgradeInventory == true &&
-                FindStockItem(slot) is { GameRef.Length: > 0 } item && !owned!.Contains(item.Slug)
+            MissingFromInventory = IsSlotMissingFromInventory(slot, owned)
         }).ToArray();
+
         view.SlotGrid.Tag = layout?.Columns ?? 4;
         view.SlotGrid.ItemsSource = layout == null ? slots.Take(8).ToArray() :
             layout.MainSlots.Select(spot => slots[spot.Position]).ToArray();
+
         var extraItems = layout == null ? slots.Skip(8).Take(4).ToList() :
             layout.Extras.Select(spot => slots[spot.Position] with { LayoutLabel = spot.Label }).ToList();
         if (layout != null && slots[11].Name.Length > 0 && extraItems.All(s => s.Position != 11))
             extraItems.Add(slots[11] with { LayoutLabel = "赋能 2" });
         view.ExtraSlots.ItemsSource = extraItems;
-        view.ExtraSlots.Visibility = extraItems.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
-
+        view.ExtraSlotsBorder.Visibility = extraItems.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
     }
 
     private MarketItemEntry? FindStockItem(BuildSlot slot)
     {
         if (_stockByName == null || slot.Review || string.IsNullOrWhiteSpace(slot.Name)) return null;
-        // OCR guesses and ambiguous names stay unmarked.
         var items = _stockByName[(BuildModCatalog.Key(slot.Name), slot.IsArcane)];
         using var match = items.GetEnumerator();
         if (!match.MoveNext()) return null;
@@ -891,7 +967,6 @@ public partial class BuildLibraryView : System.Windows.Controls.UserControl
         _pressed = null;
         if (Environment.TickCount64 - _pressedAt < 350) return;
         _dragRow = row;
-        // Release the star button's click capture when a long press turns into a reorder.
         if (Mouse.Captured != null) Mouse.Capture(null);
         e.Handled = true;
         try { System.Windows.DragDrop.DoDragDrop(row, new System.Windows.DataObject("WfToolbox.Favorite", ((SavedBuild)row.Content).Id.ToString()), System.Windows.DragDropEffects.Move); }
@@ -957,14 +1032,31 @@ public partial class BuildLibraryView : System.Windows.Controls.UserControl
         if (_active is not { Content: SavedBuild } row ||
             sender is not FrameworkElement { DataContext: BuildSlot slot }) return;
         var source = (DependencyObject)sender;
-        while (source != null && source is not BuildSheetView) source = System.Windows.Media.VisualTreeHelper.GetParent(source);
+        while (source != null && source is not BuildSheetView) source = VisualTreeHelper.GetParent(source);
         if (source is not BuildSheetView view) return;
         Guid id = view.SheetId;
         bool edit = !_reading.Contains(id);
-        var dialog = new BuildSlotWindow(slot, edit) { Owner = Window.GetWindow(this) };
+        var stockItem = slot.MissingFromInventory ? FindStockItem(slot) : null;
+        var missingInfo = slot.MissingFromInventory
+            ? ResolveMissingCardInfo(_dropCodex, slot.Name, slot.IsArcane, stockItem)
+            : (Sources: new List<DropSourceRecord>(), Goal: new FarmingGoal(slot.Name, "", slot.IsArcane ? "赋能" : "MOD"));
+
+        var dialog = new BuildSlotWindow(
+            slot,
+            edit,
+            missingSources: missingInfo.Sources,
+            canPurchase: stockItem != null && _openMarket != null,
+            canAddGoal: _addToPlanner != null)
+        {
+            Owner = Window.GetWindow(this)
+        };
         bool saved = await dialog.ShowSecondary();
-        if (dialog.OpenWiki) { _openWiki?.Invoke(FindStockItem(slot)?.NameZh ?? slot.Name); return; }
-        if (dialog.OpenPurchase && FindStockItem(slot) is { } item) { _openMarket?.Invoke(item); return; }
+        if (dialog.OpenAddGoal)
+        {
+            _addToPlanner?.Invoke(missingInfo.Goal, Window.GetWindow(this));
+            return;
+        }
+        if (dialog.OpenPurchase && stockItem != null) { _openMarket?.Invoke(stockItem); return; }
         if (!saved || !edit || !SaveEdits()) return;
         if (_active != row || _reading.Contains(id) || GetSheet(row, id) is not { } current) return;
         var slots = BuildSlot.Complete(current.Slots);
@@ -992,8 +1084,6 @@ public partial class BuildLibraryView : System.Windows.Controls.UserControl
         Status.Text = "";
         try
         {
-            if (!OcrModelDownloader.AreModelsReady)
-                _ = OcrModelDownloader.EnsureModelsAsync();
             var path = _library.ImagePath(build.Id, id);
             bool replacing = image != view.Preview.Source;
             if (replacing) staged = _library.StageImage(build.Id, id, image);
@@ -1002,12 +1092,8 @@ public partial class BuildLibraryView : System.Windows.Controls.UserControl
             if (result.Layout == null || result.Slots == null || !result.Slots.Any(s => !string.IsNullOrWhiteSpace(s.Name)))
             {
                 choose = result.Layout == null || forced.HasValue;
-                error = !OcrRuntimeEnvironment.IsVcRuntimeAvailable(out _)
-                    ? "缺少 VC++ 运行库，暂用系统 OCR 未识别出卡槽，请点击顶栏安装运行库"
-                    : !OcrModelDownloader.AreModelsReady
-                    ? "高精度 OCR 模型正在后台下载，暂用系统 OCR 未识别出卡槽，请稍后重试"
-                    : result.Layout == null ? "识别失败，未匹配到布局，可手动选择或重新粘贴"
-                    : result.Status ?? "识别失败，未读出卡槽，请重新粘贴";
+                error = result.Layout == null ? "识别失败，未匹配到布局，可手动选择或重新粘贴" :
+                    result.Status ?? "识别失败，未读出卡槽，请重新粘贴";
                 return;
             }
 
@@ -1015,9 +1101,14 @@ public partial class BuildLibraryView : System.Windows.Controls.UserControl
             if (!view.Changing && !current.HasReadCardDetails && current.Slots != null)
                 foreach (var old in current.Slots.Where(s => s.Position >= 0 && s.Position < slots.Length && s.Name.Length > 0))
                     slots[old.Position] = old.FillMissingDetails(slots[old.Position]);
+            string role = string.IsNullOrWhiteSpace(current.Role) ? BuildSheet.InferRole(result.Layout) : current.Role;
             var updated = ((SavedBuild)row.Content).WithSheet(current with
             {
-                Slots = slots, Layout = result.Layout, HasReadCardDetails = true, NeedsLayout = false
+                Slots = slots,
+                Layout = result.Layout,
+                Role = role,
+                HasReadCardDetails = true,
+                NeedsLayout = false
             });
             if (staged != null) _library.CommitSheet(updated, id, staged);
             else _library.SaveDetails(updated);
@@ -1060,19 +1151,88 @@ public partial class BuildLibraryView : System.Windows.Controls.UserControl
                     _ = active.ShowFailureAsync(error, () => _pasteTarget == id);
                 }
                 ShowSheet(active, latest);
+                RefreshBuildChrome((SavedBuild)row.Content);
             }
         }
     }
 
+    private System.Windows.Threading.DispatcherTimer? _detailsSaveTimer;
+    private System.Windows.Threading.DispatcherTimer? _sheetTitleSaveTimer;
+    private System.Windows.Threading.DispatcherTimer? _sheetContextSaveTimer;
+    private (ListBoxItem Row, Guid SheetId, string Title)? _pendingSheetTitle;
+    private (ListBoxItem Row, Guid SheetId, string Helminth, string[]? Shards, string Incarnon, string Riven)? _pendingSheetContext;
+
+    private void ScheduleSheetTitleSave(ListBoxItem row, Guid id, string title)
+    {
+        _pendingSheetTitle = (row, id, title);
+        _sheetTitleSaveTimer ??= CreateDebouncedAction(350, FlushPendingSheetTitle);
+        _sheetTitleSaveTimer.Stop();
+        _sheetTitleSaveTimer.Start();
+    }
+
+    private void FlushPendingSheetTitle()
+    {
+        _sheetTitleSaveTimer?.Stop();
+        if (_pendingSheetTitle is not { } pending) return;
+        _pendingSheetTitle = null;
+        if (GetSheet(pending.Row, pending.SheetId) is { } current && current.Title != pending.Title)
+            SaveSheet(pending.Row, current with { Title = pending.Title });
+    }
+
+    private void ScheduleSheetContextSave(ListBoxItem row, Guid id, string helminth, string[]? shards, string incarnon, string riven)
+    {
+        _pendingSheetContext = (row, id, helminth, shards, incarnon, riven);
+        _sheetContextSaveTimer ??= CreateDebouncedAction(350, FlushPendingSheetContext);
+        _sheetContextSaveTimer.Stop();
+        _sheetContextSaveTimer.Start();
+    }
+
+    private void FlushPendingSheetContext()
+    {
+        _sheetContextSaveTimer?.Stop();
+        if (_pendingSheetContext is not { } pending) return;
+        _pendingSheetContext = null;
+        if (GetSheet(pending.Row, pending.SheetId) is { } current)
+        {
+            SaveSheet(pending.Row, current with
+            {
+                Helminth = pending.Helminth,
+                ArchonShards = pending.Shards,
+                IncarnonTree = pending.Incarnon,
+                Riven = pending.Riven
+            });
+        }
+    }
+
+    private static System.Windows.Threading.DispatcherTimer CreateDebouncedAction(int ms, Action action)
+    {
+        var timer = new System.Windows.Threading.DispatcherTimer(System.Windows.Threading.DispatcherPriority.Background)
+        {
+            Interval = TimeSpan.FromMilliseconds(ms)
+        };
+        timer.Tick += (_, _) =>
+        {
+            timer.Stop();
+            action();
+        };
+        return timer;
+    }
+
     private void Details_Changed(object sender, TextChangedEventArgs e)
     {
-        if (!_changing) SaveEdits();
+        if (_changing) return;
+        _detailsSaveTimer ??= CreateDebouncedAction(350, () => SaveEdits());
+        _detailsSaveTimer.Stop();
+        _detailsSaveTimer.Start();
     }
 
     private bool SaveEdits()
     {
+        _detailsSaveTimer?.Stop();
+        FlushPendingSheetTitle();
+        FlushPendingSheetContext();
         if (_active?.Content is not SavedBuild current) return true;
-        var updated = current with { Name = NameBox.Text, Notes = NotesBox.Text, Riven = ComposeRivenForStorage() };
+        var updated = current with { Name = NameBox.Text, Notes = NotesBox.Text };
         if (updated == current) return true;
         try
         {
@@ -1091,7 +1251,13 @@ public partial class BuildLibraryView : System.Windows.Controls.UserControl
 
     private void Zoom(BuildSheetView view)
     {
-        if (view.Preview.Source is not BitmapSource image || _active?.Content is not SavedBuild build) return;
+        if (view.Preview.Source is not BitmapSource preview || _active?.Content is not SavedBuild build) return;
+        BitmapSource image = preview;
+        if (File.Exists(_library.ImagePath(build.Id, view.SheetId)))
+        {
+            try { image = _library.ReadImage(build.Id, view.SheetId); }
+            catch { image = preview; }
+        }
         var area = SystemParameters.WorkArea;
         var window = new Window
         {

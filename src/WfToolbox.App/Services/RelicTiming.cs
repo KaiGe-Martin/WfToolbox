@@ -57,8 +57,8 @@ internal sealed class RewardSlots
         StableLayout(expected) && Items.Length > 1 && Items.Count(item => item == null) == 1
             ? Array.IndexOf(Items, null) : -1;
 
-    // 未收到队伍人数时，连续两帧在同一位置读到相同物品才采信。
-    internal bool Add(MarketItemEntry?[] frame, int expected)
+    // 未收到队伍人数时，默认连续两帧在同一位置读到相同物品才采信；高置信单帧（3/4 列命中≥3项）可直出提速。
+    internal bool Add(MarketItemEntry?[] frame, int expected, bool allowSingle = false, bool instantHighConfidence = false)
     {
         bool changed = false;
         if (expected > 0 && Items.Length != expected)
@@ -69,14 +69,30 @@ internal sealed class RewardSlots
         }
         if (expected == 0)
         {
-            var previous = _last;
-            _last = frame;
-            if (previous.Length != frame.Length) return false;
-            frame = frame.Select((item, i) => item?.Slug == previous[i]?.Slug ? item : null).ToArray();
-            if (frame.Length != Items.Length)
+            int hitCount = frame.Count(x => x != null);
+            bool highConfidenceFrame = instantHighConfidence &&
+                ((frame.Length == 4 && hitCount >= 3) || (frame.Length == 3 && hitCount == 3));
+            if (highConfidenceFrame)
             {
-                if (frame.Count(x => x != null) < Math.Max(2, Items.Count(x => x != null))) return false;
-                Items = new MarketItemEntry?[frame.Length];
+                _last = frame;
+                if (frame.Length != Items.Length)
+                {
+                    if (hitCount < Items.Count(x => x != null)) return false;
+                    Items = new MarketItemEntry?[frame.Length];
+                }
+            }
+            else
+            {
+                var previous = _last;
+                _last = frame;
+                if (previous.Length != frame.Length) return false;
+                frame = frame.Select((item, i) => item?.Slug == previous[i]?.Slug ? item : null).ToArray();
+                if (frame.Length != Items.Length)
+                {
+                    int minRequired = allowSingle ? 1 : 2;
+                    if (frame.Count(x => x != null) < Math.Max(minRequired, Items.Count(x => x != null))) return false;
+                    Items = new MarketItemEntry?[frame.Length];
+                }
             }
         }
         if (Items.Length != frame.Length) return changed;

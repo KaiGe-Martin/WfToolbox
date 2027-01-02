@@ -16,6 +16,9 @@ public sealed class WhisperAlertService
     [DllImport("user32.dll")]
     private static extern IntPtr GetForegroundWindow();
 
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern IntPtr FindWindow(string? lpClassName, string? lpWindowName);
+
     [DllImport("user32.dll")]
     private static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint lpdwProcessId);
 
@@ -155,6 +158,59 @@ public sealed class WhisperAlertService
             // Optional recognition must not suppress or repeat the original notification.
             Debug.WriteLine($"Whisper recognition unavailable: {ex.GetType().Name}");
         }
+    }
+
+    private static int _cachedWfPid;
+    private static long _lastProcessScanTick;
+    private static bool _lastProcessScanResult;
+
+    /// <summary>
+    /// 轻量级 Warframe 进程存活检测：优先 Win32 窗口类 + 缓存 PID，避免 UI 线程每秒全系统进程枚举与句柄泄漏。
+    /// </summary>
+    public static bool IsWarframeRunning()
+    {
+        if (FindWindow("WarframePublicEvolutionGfxD3D11", null) != IntPtr.Zero ||
+            FindWindow("WarframePublicEvolutionGfxD3D12", null) != IntPtr.Zero)
+            return true;
+
+        int pid = Volatile.Read(ref _cachedWfPid);
+        if (pid > 0)
+        {
+            try
+            {
+                using var proc = Process.GetProcessById(pid);
+                if (!proc.HasExited && proc.ProcessName.Equals("Warframe.x64", StringComparison.OrdinalIgnoreCase))
+                    return true;
+            }
+            catch { }
+            Volatile.Write(ref _cachedWfPid, 0);
+        }
+
+        long now = Environment.TickCount64;
+        if (now - Volatile.Read(ref _lastProcessScanTick) < 3000)
+            return Volatile.Read(ref _lastProcessScanResult);
+
+        Volatile.Write(ref _lastProcessScanTick, now);
+        bool found = false;
+        try
+        {
+            var procs = Process.GetProcessesByName("Warframe.x64");
+            try
+            {
+                if (procs.Length > 0)
+                {
+                    found = true;
+                    Volatile.Write(ref _cachedWfPid, procs[0].Id);
+                }
+            }
+            finally
+            {
+                foreach (var p in procs) p.Dispose();
+            }
+        }
+        catch { }
+        Volatile.Write(ref _lastProcessScanResult, found);
+        return found;
     }
 
     public static bool IsWarframeInForeground() => ForegroundGameWindow(includeToolbox: false) != IntPtr.Zero;

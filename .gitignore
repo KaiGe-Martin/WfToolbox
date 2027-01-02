@@ -10,3 +10,7 @@ releases/
 # 本地运行态缓存与个人隐私配置
 config/
 玩家GID.txt
+
+# Python 字节码缓存
+__pycache__/
+*.pyc

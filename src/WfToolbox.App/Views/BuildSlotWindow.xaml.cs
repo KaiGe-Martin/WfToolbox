@@ -8,16 +8,27 @@ public partial class BuildSlotWindow : Window
 {
     private readonly BuildSlot _original;
     private readonly bool _edit;
+    private readonly IReadOnlyList<DropSourceRecord> _missingSources;
+    private readonly bool _canPurchase;
+    private readonly bool _canAddGoal;
     private bool _syncing;
     public BuildSlot Result { get; private set; }
-    internal bool OpenWiki { get; private set; }
     internal bool OpenPurchase { get; private set; }
+    internal bool OpenAddGoal { get; private set; }
 
-    public BuildSlotWindow(BuildSlot slot, bool edit)
+    public BuildSlotWindow(
+        BuildSlot slot,
+        bool edit,
+        IReadOnlyList<DropSourceRecord>? missingSources = null,
+        bool canPurchase = true,
+        bool canAddGoal = true)
     {
         InitializeComponent();
         _original = Result = slot;
         _edit = edit;
+        _missingSources = missingSources ?? [];
+        _canPurchase = canPurchase;
+        _canAddGoal = canAddGoal;
         Title = slot.Label;
         AppDialog.StyleWindow(this);
         CardName.IsReadOnly = !edit;
@@ -46,7 +57,31 @@ public partial class BuildSlotWindow : Window
         finally { _syncing = false; }
 
         Accept.Content = edit ? "保存槽位" : "关闭";
-        MissingActions.Visibility = slot.MissingFromInventory ? Visibility.Visible : Visibility.Collapsed;
+        RefreshMissingSection(slot.MissingFromInventory);
+    }
+
+    private void RefreshMissingSection(bool showMissing)
+    {
+        MissingSourcesCard.Visibility = showMissing ? Visibility.Visible : Visibility.Collapsed;
+        MissingActions.Visibility = showMissing ? Visibility.Visible : Visibility.Collapsed;
+        AddGoalBtn.Visibility = showMissing && _canAddGoal ? Visibility.Visible : Visibility.Collapsed;
+        PurchaseBtn.Visibility = showMissing && _canPurchase ? Visibility.Visible : Visibility.Collapsed;
+
+        if (!showMissing) return;
+        if (_missingSources.Count > 0)
+        {
+            MissingSourcesList.ItemsSource = _missingSources;
+            MissingSourcesList.Visibility = Visibility.Visible;
+            MissingSourcesEmptyText.Visibility = Visibility.Collapsed;
+            MissingSourcesCountText.Text = $"共 {_missingSources.Count} 条途径";
+        }
+        else
+        {
+            MissingSourcesList.ItemsSource = null;
+            MissingSourcesList.Visibility = Visibility.Collapsed;
+            MissingSourcesEmptyText.Visibility = Visibility.Visible;
+            MissingSourcesCountText.Text = "";
+        }
     }
 
     private static BuildPolarity[] IncludeLegacy(BuildPolarity[] choices, BuildPolarity value) =>
@@ -62,7 +97,7 @@ public partial class BuildSlotWindow : Window
     private void UpdateStatsText(BuildMod? mod, bool isRiven)
     {
         if (isRiven)
-            Stats.Text = "裂罅紫卡 · 满级 8 级（基础容量 18，极性匹配折半为 9）。\n具体 3 正 1 负词条可在配装编辑页底部的「紫卡属性」中选择，随分享码一并导出。";
+            Stats.Text = "裂罅紫卡 · 满级 8 级（基础容量 18，极性匹配折半为 9）。\n具体 3 正 1 负词条可在卡槽下方的「裂罅紫卡 / 灵化进化」中独立编辑。";
         else
             Stats.Text = mod?.Stats is { Length: > 0 } effect ? "满级参考\n" + effect : "";
     }
@@ -75,8 +110,7 @@ public partial class BuildSlotWindow : Window
     private void Name_Changed(object sender, TextChangedEventArgs e)
     {
         if (_syncing) return;
-        MissingActions.Visibility = _original is { MissingFromInventory: true } && CardName.Text == _original.Name
-            ? Visibility.Visible : Visibility.Collapsed;
+        RefreshMissingSection(_original is { MissingFromInventory: true } && CardName.Text == _original.Name);
         var mod = BuildModCatalog.Find(CardName.Text);
         bool isRiven = RivenToggle.IsChecked == true;
         if (mod != null)
@@ -124,7 +158,7 @@ public partial class BuildSlotWindow : Window
         UpdateStatsText(mod, isRiven);
     }
 
-    private void Wiki_Click(object sender, RoutedEventArgs e) { OpenWiki = true; Close(); }
+    private void AddGoal_Click(object sender, RoutedEventArgs e) { OpenAddGoal = true; Close(); }
     private void Purchase_Click(object sender, RoutedEventArgs e) { OpenPurchase = true; Close(); }
 
     private void ClearSlot_Click(object sender, RoutedEventArgs e)
@@ -158,13 +192,12 @@ public partial class BuildSlotWindow : Window
                                rank != _original.Rank || isRiven != _original.IsRivenCard;
                 Result = _original with
                 {
-                    Name = mod?.Name ?? name,
-                    Review = false,
+                    Name = name,
+                    CardPolarity = isRiven ? native : (mod?.PolarityText ?? native),
                     Socket = socket,
                     Rank = rank,
                     IsRiven = isRiven,
-                    ObservedCost = changed ? null : _original.ObservedCost,
-                    CardPolarity = native == mod?.PolarityText ? "" : native.Length == 0 && mod != null ? "未知" : native
+                    Review = !changed && _original.Review
                 };
             }
         }

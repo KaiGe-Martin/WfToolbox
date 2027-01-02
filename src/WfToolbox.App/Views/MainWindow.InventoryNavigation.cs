@@ -11,9 +11,11 @@ public partial class MainWindow
     private bool _inventoryPageDirty = true, _plannerPageDirty = true, _guidePageDirty = true, _masteryPageDirty = true;
     private DispatcherOperation? _inventoryPageRefresh;
     private ResurgenceRotation? _lastInventoryRotation;
+    private readonly Dictionary<ItemsControl, DependencyPropertyChangedEventHandler> _progressiveResumeHandlers = new();
 
     private void InvalidateMasteryPage()
     {
+        _cachedFavMasteryXp = null;
         _masteryPageDirty = true;
         if (Page0.IsVisible) RefreshMasteryCardsInternal();
     }
@@ -60,10 +62,22 @@ public partial class MainWindow
 
     private void SetProgressiveCards<T>(ItemsControl control, IEnumerable<T> cards, int batchSize)
     {
+        if (_progressiveResumeHandlers.Remove(control, out var oldResume))
+            control.IsVisibleChanged -= oldResume;
+
         // Build each group of card view models when the dispatcher can present it.
         var source = cards.GetEnumerator();
         var items = new ObservableCollection<T>();
         control.ItemsSource = items;
+        DependencyPropertyChangedEventHandler? resumeHandler = null;
+        resumeHandler = (sender, e) =>
+        {
+            if (!control.IsVisible) return;
+            control.IsVisibleChanged -= resumeHandler;
+            if (_progressiveResumeHandlers.TryGetValue(control, out var current) && ReferenceEquals(current, resumeHandler))
+                _progressiveResumeHandlers.Remove(control);
+            Dispatcher.InvokeAsync(Append, DispatcherPriority.Background);
+        };
         Append();
 
         void Append()
@@ -75,7 +89,8 @@ public partial class MainWindow
             }
             if (!control.IsVisible)
             {
-                control.IsVisibleChanged += Resume;
+                _progressiveResumeHandlers[control] = resumeHandler!;
+                control.IsVisibleChanged += resumeHandler;
                 return;
             }
 
@@ -88,13 +103,6 @@ public partial class MainWindow
                 }
                 items.Add(source.Current);
             }
-            Dispatcher.InvokeAsync(Append, DispatcherPriority.Background);
-        }
-
-        void Resume(object sender, DependencyPropertyChangedEventArgs e)
-        {
-            if (!control.IsVisible) return;
-            control.IsVisibleChanged -= Resume;
             Dispatcher.InvokeAsync(Append, DispatcherPriority.Background);
         }
     }

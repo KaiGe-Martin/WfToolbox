@@ -45,6 +45,7 @@ public partial class MainWindow
     private readonly Dictionary<(ItemsControl Page, string Name, string Player), TaskSectionExpansion> _taskSectionExpansion = [];
     private bool _homeTasksDirty = true, _recommendedTasksDirty = true, _exchangeTasksDirty = true;
     private int _lastHomeCols, _lastRecommendedCols, _lastExchangeCols;
+    private double _lastHomeWidth, _lastRecommendedWidth, _lastExchangeWidth;
 
     private void InvalidateTaskPages()
     {
@@ -207,16 +208,16 @@ public partial class MainWindow
         bool weekly = !exchanges && _settings.HomeTaskCategory == "weekly";
         int columns = Math.Clamp((int)(width/224), 1, exchanges || weekly || _settings.HomeTaskCategory == "1999" ? 3 : 4);
         var now = DateTime.UtcNow;
-        bool isDirty = home ? (_homeTasksDirty || columns != _lastHomeCols || now >= _homeTasksRefreshAt)
-            : exchanges ? (_exchangeTasksDirty || columns != _lastExchangeCols)
-            : (_recommendedTasksDirty || columns != _lastRecommendedCols);
+        bool isDirty = home ? (_homeTasksDirty || columns != _lastHomeCols || Math.Abs(width - _lastHomeWidth) >= 16 || now >= _homeTasksRefreshAt)
+            : exchanges ? (_exchangeTasksDirty || columns != _lastExchangeCols || Math.Abs(width - _lastExchangeWidth) >= 16)
+            : (_recommendedTasksDirty || columns != _lastRecommendedCols || Math.Abs(width - _lastRecommendedWidth) >= 16);
         if (!force && !isDirty)
         {
             if (!home || _homeWatchRows.SequenceEqual(BuildWatchRows(_settings, OrderManager.GetWatchSnapshot))) return;
         }
-        if (home) { _homeTasksDirty = false; _lastHomeCols = columns; }
-        else if (exchanges) { _exchangeTasksDirty = false; _lastExchangeCols = columns; }
-        else { _recommendedTasksDirty = false; _lastRecommendedCols = columns; }
+        if (home) { _homeTasksDirty = false; _lastHomeCols = columns; _lastHomeWidth = width; }
+        else if (exchanges) { _exchangeTasksDirty = false; _lastExchangeCols = columns; _lastExchangeWidth = width; }
+        else { _recommendedTasksDirty = false; _lastRecommendedCols = columns; _lastRecommendedWidth = width; }
 
         _icebindResetAt = WorldStateService.IcebindWeek(now).Rows[0].End;
         var player = _logWatcher.PlayerName;
@@ -450,13 +451,14 @@ public partial class MainWindow
             {
                 var row=new DockPanel { Margin=new Thickness(0,2,0,2) };
                 string label=names==additional ? "新增奖励" : $"第 {++week:00} 周";
-                row.Children.Add(new TextBlock { Text=label+(names.Any(current.Contains)?" · 本期":""), Width=92,
+                row.Children.Add(new TextBlock { Text=label+(names.Any(current.Contains)?" · 本期":""), Width=116,
+                    Margin=new Thickness(0,0,10,0), FontWeight=FontWeights.SemiBold,
                     VerticalAlignment=VerticalAlignment.Center,Foreground=(System.Windows.Media.Brush)FindResource("TextSecondary") });
                 var items=new WrapPanel();
                 foreach (var name in names)
                 {
                     string key=(steel?"steel/":"normal/")+name;
-                    var nameText = new TextBlock { Text=name, TextTrimming=TextTrimming.CharacterEllipsis };
+                    var nameText = new TextBlock { Text=name, FontWeight=FontWeights.SemiBold, TextTrimming=TextTrimming.CharacterEllipsis };
                     var button=new Button { Content=nameText, ToolTip=name, Margin=new Thickness(0,2,5,2),Width=110,Height=29 };
                     void Paint()
                     {

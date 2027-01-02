@@ -14,8 +14,15 @@ internal sealed class UpdateDownloader(HttpClient http, string repository, TimeS
     private static readonly string Repository = typeof(UpdateDownloader).Assembly
         .GetCustomAttributes<AssemblyMetadataAttribute>().FirstOrDefault(a => a.Key == "CnbRepository")?.Value ?? "";
     internal static readonly UpdateDownloader Default = new(
-        new HttpClient { Timeout = TimeSpan.FromSeconds(12), MaxResponseContentBufferSize = 65536 },
-        Repository, TimeSpan.FromSeconds(15));
+        new HttpClient(new SocketsHttpHandler { ConnectTimeout = TimeSpan.FromSeconds(15) })
+        {
+            Timeout = Timeout.InfiniteTimeSpan,
+            MaxResponseContentBufferSize = 65536
+        },
+        Repository, TimeSpan.FromSeconds(25));
+
+    internal TimeSpan HttpTimeout => http.Timeout;
+    internal TimeSpan StallTimeout => stallTimeout;
 
     internal string Home => repository.Length == 0 ? UpdatePackage.Releases + "/latest" : $"https://cnb.cool/{repository}";
 
@@ -35,7 +42,7 @@ internal sealed class UpdateDownloader(HttpClient http, string repository, TimeS
         var urls = Sources("/latest/download/update.json").Select(s => s.Url).Prepend(worker);
         foreach (var url in urls)
         {
-            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(8));
             try
             {
                 var manifest = await http.GetStringAsync(url, timeout.Token).ConfigureAwait(false);

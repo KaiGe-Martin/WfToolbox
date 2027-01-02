@@ -38,6 +38,12 @@ public sealed record BuildSlot(int Position, string Name = "", string Socket = "
     [JsonIgnore] public string Display => Name.Length == 0 ? (Rank.HasValue || ObservedCost.HasValue ? "卡名待确认" : IsMain ? "待填写" : "—") : Name;
     [JsonIgnore] public BuildMod? Mod => BuildModCatalog.Find(Name);
     [JsonIgnore] public BuildPolarity Native => BuildPolarity.Resolve(CardPolarity.Length > 0 ? CardPolarity : Mod?.PolarityText ?? "", false);
+    [JsonIgnore] public string? ArcaneWatermarkIcon =>
+        IsArcane && Mod is { Icon.Length: > 0 } m
+            ? $"pack://application:,,,/WfToolbox;component/Assets/Arcanes/{m.Icon}.png"
+            : null;
+    [JsonIgnore] public string? WatermarkIcon => IsArcane ? ArcaneWatermarkIcon : Native.Icon;
+    [JsonIgnore] public double WatermarkOpacity => IsArcane ? 0.11 : 0.055;
     [JsonIgnore] public bool Matched => Socket == "匹配" || Socket == "通用" || (Native.Value.Length > 0 && Native.Value != "无" && Native.Value == Socket);
     [JsonIgnore] public bool Conflicts => Socket == "不匹配" || (SocketBadge.Icon != null && Native.Icon != null && !Matched);
     [JsonIgnore] public BuildPolarity SocketBadge => Socket == "匹配" && Native.Icon != null ? Native : BuildPolarity.Resolve(Socket, true);
@@ -76,7 +82,7 @@ public sealed record BuildSlot(int Position, string Name = "", string Socket = "
     [JsonIgnore] public string Effect => BuildModCatalog.Find(Name)?.Stats is { Length: > 0 } stats ? "满级参考\n" + stats : "";
 }
 
-public sealed record BuildMod(string Name, string Type, bool Utility, string Polarity, string Stats, int? BaseDrain = null, int? MaxRank = null, string Rarity = "")
+public sealed record BuildMod(string Name, string Type, bool Utility, string Polarity, string Stats, int? BaseDrain = null, int? MaxRank = null, string Rarity = "", string UniqueName = "", string Icon = "")
 {
     public string PolarityText => Polarity switch
     {
@@ -89,12 +95,18 @@ public sealed record BuildMod(string Name, string Type, bool Utility, string Pol
 public static class BuildModCatalog
 {
     internal static string Key(string value) => string.Concat(value.Where(char.IsLetterOrDigit)).ToUpperInvariant();
-    private static readonly Dictionary<string, BuildMod> Mods = Load();
+    private static readonly BuildMod[] AllMods = LoadRaw();
+    private static readonly Dictionary<string, BuildMod> Mods = BuildByName(AllMods);
+    private static readonly Dictionary<string, BuildMod> ModsByUniqueName = BuildByUniqueName(AllMods);
 
-    private static Dictionary<string, BuildMod> Load()
+    private static BuildMod[] LoadRaw()
     {
         using var input = typeof(BuildMod).Assembly.GetManifestResourceStream("WfToolbox.BuildMods.json")!;
-        return JsonSerializer.Deserialize<BuildMod[]>(input)!.GroupBy(m => Key(m.Name))
+        return JsonSerializer.Deserialize<BuildMod[]>(input) ?? [];
+    }
+
+    private static Dictionary<string, BuildMod> BuildByName(BuildMod[] all) =>
+        all.GroupBy(m => Key(m.Name))
             .Where(g => g.Key.Length > 0).ToDictionary(g => g.Key, g => {
                 var mod = g.First();
                 if (g.Any(x => x.BaseDrain != mod.BaseDrain || x.MaxRank != mod.MaxRank))
@@ -102,13 +114,42 @@ public static class BuildModCatalog
                 return g.Any(x => x.Stats != mod.Stats || x.Polarity != mod.Polarity)
                     ? mod with { Stats = "", Polarity = g.All(x => x.Polarity == mod.Polarity) ? mod.Polarity : "" } : mod;
             });
+
+    private static Dictionary<string, BuildMod> BuildByUniqueName(BuildMod[] all)
+    {
+        var map = new Dictionary<string, BuildMod>(StringComparer.OrdinalIgnoreCase);
+        foreach (var mod in all)
+        {
+            if (!string.IsNullOrWhiteSpace(mod.UniqueName))
+                map.TryAdd(mod.UniqueName.Trim(), mod);
+        }
+        return map;
     }
 
     public static BuildMod? Find(string name) => Mods.GetValueOrDefault(Key(name));
+
+    public static BuildMod? FindByUniqueName(string? uniqueName)
+    {
+        if (string.IsNullOrWhiteSpace(uniqueName)) return null;
+        string clean = uniqueName.Trim();
+        if (ModsByUniqueName.TryGetValue(clean, out var exact)) return exact;
+        // 兼容极少数 /Beginner/ 或 /Intermediate/ 破损卡映射到同名基础路径
+        if (clean.Contains("/Beginner/", StringComparison.OrdinalIgnoreCase))
+        {
+            var stripped = clean.Replace("/Beginner/", "/", StringComparison.OrdinalIgnoreCase);
+            if (ModsByUniqueName.TryGetValue(stripped, out var fallback)) return fallback;
+        }
+        if (clean.Contains("/Intermediate/", StringComparison.OrdinalIgnoreCase))
+        {
+            var stripped = clean.Replace("/Intermediate/", "/", StringComparison.OrdinalIgnoreCase);
+            if (ModsByUniqueName.TryGetValue(stripped, out var fallback)) return fallback;
+        }
+        return null;
+    }
     internal static BuildMod? Match(string text, Func<BuildMod, bool> allowed, out bool review)
     {
         review = false;
-        var key = Key(text).Replace("彈","弹").Replace("氵去", "法").Replace("纟合", "给");
+        var key = NormalizeOcrKey(text);
         if (Mods.TryGetValue(key, out var exact) && allowed(exact)) return exact;
         // 卡片右上角容量数字偶发挤入标题行首尾（如 "5 霰弹速射"），剥离纯数字前后缀再试一次精确匹配。
         var trimmedDigits = key.Trim('0', '1', '2', '3', '4', '5', '6', '7', '8', '9');
@@ -116,20 +157,79 @@ public static class BuildModCatalog
             Mods.TryGetValue(trimmedDigits, out var exactTrimmed) && allowed(exactTrimmed))
             return exactTrimmed;
         if (trimmedDigits.Length >= 3) key = trimmedDigits;
+
+        // 剥离单字符极性符号等 ASCII 噪点，保护 2 字短名卡（如 "V膛线" / "盲怒I"）。
+        if (key.Length >= 3)
+        {
+            string zhOnly = string.Concat(key.Where(c => c >= '\u4e00' && c <= '\u9fff'));
+            if (zhOnly.Length >= 2 && key.Length - zhOnly.Length == 1 &&
+                Mods.TryGetValue(zhOnly, out var exactZh) && allowed(exactZh))
+                return exactZh;
+        }
+
         if (key.Length < 3) return null;
         BuildMod? found = null;
         foreach (var (candidate, mod) in Mods)
         {
             if (!allowed(mod)) continue;
-            bool edgeMissing = candidate.Length == key.Length + 1 && Enumerable.Range(0,candidate.Length).Any(i=>candidate.Remove(i,1)==key);
-            if (!edgeMissing && (key.Length < 4 || candidate.Length != key.Length)) continue;
-            int mismatch = edgeMissing ? 1 : 0;
-            for (int i = 0; !edgeMissing && i < key.Length && mismatch < 2; i++) if (key[i] != candidate[i]) mismatch++;
-            if (mismatch != 1) continue;
+            if (!IsEditDistanceOne(key, candidate)) continue;
             if (found != null) return null;
             found = mod;
         }
         review = found != null;
         return found;
+    }
+
+    private static string NormalizeOcrKey(string text)
+    {
+        var key = Key(text).Replace("彈", "弹").Replace("氵去", "法").Replace("纟合", "给").Replace("淞", "凇");
+        // 常见英文尾缀 Prime 的低清 OCR 误读归一（如 PRLME / PR1ME / PRME / PRINE -> PRIME）。
+        foreach (var bad in new[] { "PRLME", "PR1ME", "PRINE", "PRME", "PRIM" })
+        {
+            if (key.Length > bad.Length + 1 && key.EndsWith(bad, StringComparison.Ordinal))
+            {
+                string fixedPrime = key[..^bad.Length] + "PRIME";
+                if (Mods.ContainsKey(fixedPrime)) return fixedPrime;
+            }
+        }
+        // 魔典 8 张书卡（xx 颂歌 / xx 神祈）虚空英文前缀易混字归一（如 10HK -> LOHK，VORNE -> VOME）。
+        if (key.Length >= 4 && (key.EndsWith("颂歌", StringComparison.Ordinal) || key.EndsWith("神祈", StringComparison.Ordinal)))
+        {
+            string suffix = key[^2..];
+            string prefix = key[..^2].Replace("RN", "M", StringComparison.Ordinal)
+                .Replace("VV", "W", StringComparison.Ordinal)
+                .Replace('0', 'O').Replace('1', 'L');
+            string fixedTome = prefix + suffix;
+            if (Mods.ContainsKey(fixedTome)) return fixedTome;
+            return fixedTome;
+        }
+        return key;
+    }
+
+    internal static bool IsEditDistanceOne(string a, string b)
+    {
+        int diff = a.Length - b.Length;
+        if (Math.Abs(diff) > 1) return false;
+        if (diff == 0)
+        {
+            if (a.Length < 4) return false;
+            int mismatch = 0;
+            for (int i = 0; i < a.Length; i++)
+                if (a[i] != b[i] && ++mismatch > 1) return false;
+            return mismatch == 1;
+        }
+        // 插入或删除 1 个字符（长度差 1，较长串删 1 字等于较短串）。
+        string shorter = diff < 0 ? a : b, longer = diff < 0 ? b : a;
+        if (shorter.Length < 3) return false;
+        int si = 0, li = 0;
+        bool skipped = false;
+        while (si < shorter.Length && li < longer.Length)
+        {
+            if (shorter[si] == longer[li]) { si++; li++; continue; }
+            if (skipped) return false;
+            skipped = true;
+            li++;
+        }
+        return true;
     }
 }

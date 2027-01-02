@@ -1,6 +1,7 @@
 <Window x:Class="WfToolbox.App.Views.BuildSlotWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" WindowStartupLocation="CenterOwner"
-        Width="442" Height="515" MinWidth="360" FontFamily="{StaticResource AppFontFamily}"
+        Width="456" SizeToContent="Height" MinWidth="380" MaxHeight="660" ResizeMode="NoResize"
+        FontFamily="{StaticResource AppFontFamily}"
         Background="{DynamicResource BgCanvas}" Foreground="{DynamicResource TextPrimary}"
         TextOptions.TextFormattingMode="Display" TextOptions.TextRenderingMode="Grayscale" UseLayoutRounding="True" ShowInTaskbar="False">
     <Window.Resources>
@@ -22,35 +23,81 @@
         </Style>
     </Window.Resources>
     <DockPanel Margin="18">
-        <DockPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
+        <DockPanel DockPanel.Dock="Bottom" Margin="0,12,0,0">
             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
                 <Button x:Name="ClearSlot" Content="删除槽位" MinWidth="76" Style="{StaticResource ActionBtn}" Foreground="{DynamicResource AccentRed}" Margin="0,0,8,0" Click="ClearSlot_Click"/>
                 <Button x:Name="Accept" MinWidth="76" Style="{StaticResource PrimaryBtn}" Click="Accept_Click"/>
             </StackPanel>
             <StackPanel x:Name="MissingActions" Orientation="Horizontal" Visibility="Collapsed">
-                <Button Content="查询出处" Style="{StaticResource PillBtn}" Margin="0,0,6,0" Click="Wiki_Click"/>
-                <Button Content="前往购买" Style="{StaticResource PillBtn}" Click="Purchase_Click"/>
+                <Button x:Name="AddGoalBtn" Content="＋ 添加规划" Style="{StaticResource PillBtn}" Foreground="{DynamicResource AccentPrimary}"
+                        Margin="0,0,6,0" ToolTip="将此缺失卡片加入「刷取与制作规划」" Click="AddGoal_Click"/>
+                <Button x:Name="PurchaseBtn" Content="前往购买" Style="{StaticResource PillBtn}"
+                        ToolTip="在市场查询该卡片实时卖单" Click="Purchase_Click"/>
             </StackPanel>
         </DockPanel>
-        <ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel>
-            <TextBlock Text="卡片或赋能名称"/>
-            <TextBox x:Name="CardName" Style="{StaticResource DarkInput}" Margin="0,5,0,14" TextChanged="Name_Changed"/>
-            <StackPanel x:Name="PolarityFields">
-                <StackPanel Orientation="Horizontal"><TextBlock Text="卡片极性"/><TextBlock Text="{Binding SelectedItem.Title,ElementName=Native}" Foreground="{DynamicResource AccentPrimary}" Margin="8,0"/></StackPanel>
-                <ListBox x:Name="Native" Style="{StaticResource Choices}" Margin="0,4,0,12"/>
-                <StackPanel Orientation="Horizontal"><TextBlock Text="槽位极性"/><TextBlock Text="{Binding SelectedItem.Title,ElementName=Socket}" Foreground="{DynamicResource AccentGreen}" Margin="8,0"/></StackPanel>
-                <ListBox x:Name="Socket" Style="{StaticResource Choices}" Margin="0,4,0,12"/>
-            </StackPanel>
-            <DockPanel Margin="0,0,0,12">
-                <CheckBox x:Name="RivenToggle" DockPanel.Dock="Right" Content="裂罅紫卡" Foreground="{DynamicResource AccentPurple}" FontWeight="SemiBold" VerticalAlignment="Center"
-                          ToolTip="勾选后按裂罅紫卡展示紫色边框与满级 8 级（18 容量 / 极性折半 9），极性仍可自由选择 V / D / —"
-                          Checked="RivenToggle_Changed" Unchecked="RivenToggle_Changed"/>
-                <StackPanel Orientation="Horizontal">
-                    <TextBlock x:Name="RankTitle" Text="卡片等级" VerticalAlignment="Center"/>
-                    <ComboBox x:Name="Ranks" Margin="12,0" MinWidth="85"/>
+        <ScrollViewer VerticalScrollBarVisibility="Auto" MaxHeight="560">
+            <StackPanel>
+                <TextBlock Text="卡片或赋能名称"/>
+                <TextBox x:Name="CardName" Style="{StaticResource DarkInput}" Margin="0,5,0,14" TextChanged="Name_Changed"/>
+                <StackPanel x:Name="PolarityFields">
+                    <StackPanel Orientation="Horizontal"><TextBlock Text="卡片极性"/><TextBlock Text="{Binding SelectedItem.Title,ElementName=Native}" Foreground="{DynamicResource AccentPrimary}" Margin="8,0"/></StackPanel>
+                    <ListBox x:Name="Native" Style="{StaticResource Choices}" Margin="0,4,0,12"/>
+                    <StackPanel Orientation="Horizontal"><TextBlock Text="槽位极性"/><TextBlock Text="{Binding SelectedItem.Title,ElementName=Socket}" Foreground="{DynamicResource AccentGreen}" Margin="8,0"/></StackPanel>
+                    <ListBox x:Name="Socket" Style="{StaticResource Choices}" Margin="0,4,0,12"/>
                 </StackPanel>
-            </DockPanel>
-            <TextBlock x:Name="Stats" TextWrapping="Wrap" Foreground="{DynamicResource TextSecondary}"/>
-        </StackPanel></ScrollViewer>
+                <DockPanel Margin="0,0,0,12">
+                    <CheckBox x:Name="RivenToggle" DockPanel.Dock="Right" Content="裂罅紫卡" Foreground="{DynamicResource AccentPurple}" FontWeight="SemiBold" VerticalAlignment="Center"
+                              ToolTip="勾选后按裂罅紫卡展示紫色边框与满级 8 级（18 容量 / 极性折半 9），极性仍可自由选择 V / D / —"
+                              Checked="RivenToggle_Changed" Unchecked="RivenToggle_Changed"/>
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock x:Name="RankTitle" Text="卡片等级" VerticalAlignment="Center"/>
+                        <ComboBox x:Name="Ranks" Margin="12,0" MinWidth="85"/>
+                    </StackPanel>
+                </DockPanel>
+                <TextBlock x:Name="Stats" TextWrapping="Wrap" Foreground="{DynamicResource TextSecondary}"/>
+
+                <!-- 仅缺失卡显示：直接内联呈现离线获取出处 -->
+                <Border x:Name="MissingSourcesCard" Visibility="Collapsed" Margin="0,10,0,0" Padding="10,8"
+                        CornerRadius="8" Background="{DynamicResource BgSubtle}"
+                        BorderBrush="{DynamicResource AccentRed}" BorderThickness="1">
+                    <StackPanel>
+                        <DockPanel Margin="0,0,0,6">
+                            <TextBlock x:Name="MissingSourcesCountText" DockPanel.Dock="Right"
+                                       FontSize="{DynamicResource FontSizeBadge}" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center"/>
+                            <TextBlock Text="✕ 库存未持有 · 获取出处" FontSize="{DynamicResource FontSizeMeta}"
+                                       FontWeight="SemiBold" Foreground="{DynamicResource AccentRed}" VerticalAlignment="Center"/>
+                        </DockPanel>
+                        <ScrollViewer VerticalScrollBarVisibility="Auto" MaxHeight="118">
+                            <ItemsControl x:Name="MissingSourcesList">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Grid Margin="0,0,0,4">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="Auto"/>
+                                                <ColumnDefinition Width="*"/>
+                                            </Grid.ColumnDefinitions>
+                                            <Border Grid.Column="0" Background="{DynamicResource BgElevated}" BorderBrush="{DynamicResource BorderSubtle}"
+                                                    BorderThickness="1" CornerRadius="4" Padding="5,1" Margin="0,1,6,0" VerticalAlignment="Top">
+                                                <TextBlock Text="{Binding Kind}" FontSize="{DynamicResource FontSizeMicro}"
+                                                           FontWeight="SemiBold" Foreground="{DynamicResource AccentCyan}"/>
+                                            </Border>
+                                            <TextBlock Grid.Column="1" TextWrapping="Wrap" FontSize="{DynamicResource FontSizeBadge}"
+                                                       Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center">
+                                                <Run Text="{Binding Where, Mode=OneWay}" FontWeight="SemiBold"/>
+                                                <Run Text="  ·  " Foreground="{DynamicResource TextMuted}"/>
+                                                <Run Text="{Binding Detail, Mode=OneWay}" Foreground="{DynamicResource TextSecondary}"/>
+                                            </TextBlock>
+                                        </Grid>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </ScrollViewer>
+                        <TextBlock x:Name="MissingSourcesEmptyText" Visibility="Collapsed"
+                                   Text="暂未收录该卡片的离线掉落出处，可直接点击下方「前往购买」或「＋ 添加规划」。"
+                                   FontSize="{DynamicResource FontSizeBadge}" Foreground="{DynamicResource TextMuted}" TextWrapping="Wrap"/>
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+        </ScrollViewer>
     </DockPanel>
 </Window>

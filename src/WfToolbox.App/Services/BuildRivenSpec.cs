@@ -8,7 +8,7 @@ namespace WfToolbox.App.Services;
 /// <summary>
 /// 配装库规范紫卡属性模型（3 正面词条 + 1 负面词条）。
 /// 对应 Warframe 全部 4 种合法组合：2正0负 / 2正1负 / 3正0负 / 3正1负。
-/// 持久化仍复用 SavedBuild.Riven 字符串，与本地旧存档、WFTB1 分享码、推荐配装 JSON 100% 向后兼容。
+/// 持久化仍复用 SavedBuild.Riven 字符串，与本地旧存档及结构化配装 JSON 100% 向后兼容。
 /// </summary>
 public sealed record BuildRivenSpec(
     string Pos1 = "",

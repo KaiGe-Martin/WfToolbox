@@ -108,6 +108,10 @@ public class EeLogWatcherService : IDisposable
     private readonly string _logPath;
     private System.Threading.Timer? _tailTimer;
     private long _lastOffset;
+    private readonly byte[] _readBuffer = new byte[65536];
+    private readonly MemoryStream _unfinishedLine = new();
+    private long? _relicClockOffsetMs;
+    private volatile bool _disposed;
     private readonly WarframeCatalog _catalog;
     private int _reading;
     private readonly LocalAvatarLoadout _localLoadout;
@@ -156,7 +160,8 @@ public class EeLogWatcherService : IDisposable
         {
             ReadIncremental(initialReplay: true);
         }
-        _tailTimer = new System.Threading.Timer(_ => ReadIncremental(false), null, 350, 350);
+        if (!_disposed)
+            _tailTimer = new System.Threading.Timer(_ => ReadIncremental(false), null, 350, 350);
     }
 
     private readonly RelicTiming _relicTiming = new();
@@ -164,10 +169,14 @@ public class EeLogWatcherService : IDisposable
 
     internal void ReadIncremental(bool initialReplay)
     {
-        if (!File.Exists(_logPath) || Interlocked.Exchange(ref _reading, 1) != 0) return;
+        if (Interlocked.Exchange(ref _reading, 1) != 0) return;
         var previousRound = _relicTiming.Current;
         try
         {
+            var info = new FileInfo(_logPath);
+            if (!info.Exists) return;
+            if (!initialReplay && info.Length == _lastOffset) return;
+
             using var fs = new FileStream(_logPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
             if (fs.Length < _lastOffset)
             {
@@ -181,29 +190,28 @@ public class EeLogWatcherService : IDisposable
             fs.Seek(_lastOffset, SeekOrigin.Begin);
             _restoring = initialReplay;
             // 只推进到完整换行。跨轮询拆开的 UTF-8 玩家名与半行留到下次一起解码。
-            var bytes = new byte[65536];
-            using var unfinished = new MemoryStream();
+            _unfinishedLine.SetLength(0);
             int count;
-            while ((count = fs.Read(bytes, 0, bytes.Length)) > 0)
+            while ((count = fs.Read(_readBuffer, 0, _readBuffer.Length)) > 0)
             {
                 int start = 0;
                 for (int i = 0; i < count; i++)
                 {
-                    if (bytes[i] != (byte)'\n') continue;
+                    if (_readBuffer[i] != (byte)'\n') continue;
                     string line;
-                    if (unfinished.Length == 0)
-                        line = Encoding.UTF8.GetString(bytes, start, i - start);
+                    if (_unfinishedLine.Length == 0)
+                        line = Encoding.UTF8.GetString(_readBuffer, start, i - start);
                     else
                     {
-                        unfinished.Write(bytes, start, i - start);
-                        line = Encoding.UTF8.GetString(unfinished.GetBuffer(), 0, (int)unfinished.Length);
-                        unfinished.SetLength(0);
+                        _unfinishedLine.Write(_readBuffer, start, i - start);
+                        line = Encoding.UTF8.GetString(_unfinishedLine.GetBuffer(), 0, (int)_unfinishedLine.Length);
+                        _unfinishedLine.SetLength(0);
                     }
                     ProcessLine(line.TrimEnd('\r'), isReplay: initialReplay);
                     start = i + 1;
                 }
-                unfinished.Write(bytes, start, count - start);
-                _lastOffset = fs.Position - unfinished.Length;
+                _unfinishedLine.Write(_readBuffer, start, count - start);
+                _lastOffset = fs.Position - _unfinishedLine.Length;
             }
             if (initialReplay)
             {
@@ -243,6 +251,7 @@ public class EeLogWatcherService : IDisposable
         AntivirusChanged?.Invoke();
         LichScreenClosed?.Invoke();
         _relicTiming.Reset();
+        _relicClockOffsetMs = null;
         TaskJournal?.ResetSession();
         ResetLocalAvatar();
         PlayerName = "";
@@ -416,9 +425,40 @@ public class EeLogWatcherService : IDisposable
         else LichIntro?.Invoke(mode);
     }
 
+    private int EstimateRelicLineAgeMs(string line, long nowTick)
+    {
+        if (TryParseLogSecondsMs(line, out long logMs))
+        {
+            long offset = nowTick - logMs;
+            if (_relicClockOffsetMs is not long current || offset < current || offset - current > 120_000)
+                _relicClockOffsetMs = offset;
+            return (int)Math.Clamp(nowTick - (_relicClockOffsetMs.Value + logMs), 0, 60000);
+        }
+        var time = TaskJournal?.TimeOf(line) ?? default;
+        return time == default ? 0 : (int)Math.Clamp((DateTime.UtcNow - time).TotalMilliseconds, 0, 60000);
+    }
+
+    private static bool TryParseLogSecondsMs(string line, out long logMs)
+    {
+        logMs = 0;
+        if (line.Length < 4 || !char.IsAsciiDigit(line[0])) return false;
+        int space = line.IndexOf(' ');
+        if (space < 1 || !double.TryParse(line.AsSpan(0, space), System.Globalization.NumberStyles.Float,
+            System.Globalization.CultureInfo.InvariantCulture, out double seconds) || !double.IsFinite(seconds) || seconds < 0)
+            return false;
+        logMs = (long)Math.Round(seconds * 1000.0);
+        return true;
+    }
+
     public void ProcessLine(string line, bool isReplay = false)
     {
         if (string.IsNullOrWhiteSpace(line)) return;
+        if (!isReplay && TryParseLogSecondsMs(line, out long sampleLogMs))
+        {
+            long sampleOffset = Environment.TickCount64 - sampleLogMs;
+            if (_relicClockOffsetMs is not long cur || sampleOffset < cur || sampleOffset - cur > 120_000)
+                _relicClockOffsetMs = sampleOffset;
+        }
         TaskJournal?.Observe(line, PlayerName, isReplay);
         if (!isReplay && _dojo.Observe(line, line.Contains("Dialog.lua: Dialog::Create", StringComparison.Ordinal)
             ? TaskJournal?.TimeOf(line) ?? default : default, false) is { } trade && PlayerName.Length > 0)
@@ -438,9 +478,9 @@ public class EeLogWatcherService : IDisposable
             line.Contains("ProjectionRewardChoice.", StringComparison.Ordinal) ||
             line.Contains("ProjectionsCountdown.lua: Initialize timer", StringComparison.Ordinal)))
         {
-            var time = TaskJournal?.TimeOf(line) ?? default;
-            int age = time == default ? 0 : (int)Math.Clamp((DateTime.UtcNow - time).TotalMilliseconds, 0, 60000);
-            _relicTiming.Observe(line, Environment.TickCount64, age);
+            long nowTick = Environment.TickCount64;
+            int age = EstimateRelicLineAgeMs(line, nowTick);
+            _relicTiming.Observe(line, nowTick, age);
         }
         if (line.Contains("DiegeticArtifactCards.lua: DBG: HudVis 1", StringComparison.Ordinal) ||
             line.Contains("Sys [Info]: Created /Lotus/Interface/DiegeticArtifactCards.swf", StringComparison.Ordinal) ||
@@ -479,14 +519,17 @@ public class EeLogWatcherService : IDisposable
         }
 
         // 1. 登录玩家识别
-        var mLogin = RxLoggedIn.Match(line);
-        if (mLogin.Success)
+        if (line.Contains("Logged in ", StringComparison.Ordinal))
         {
-            ResetLocalAvatar();
-            _restoredSuit = null;
-            PlayerName = LocalAvatarLoadout.PlayerKey(mLogin.Groups[1].Value);
-            NotifyState();
-            return;
+            var mLogin = RxLoggedIn.Match(line);
+            if (mLogin.Success)
+            {
+                ResetLocalAvatar();
+                _restoredSuit = null;
+                PlayerName = LocalAvatarLoadout.PlayerKey(mLogin.Groups[1].Value);
+                NotifyState();
+                return;
+            }
         }
 
         var confirmedFamily = _localLoadout.ConfirmedFolder;
@@ -498,43 +541,49 @@ public class EeLogWatcherService : IDisposable
         if (confirmedFamily != null && _localLoadout.ConfirmedFolder == null)
             Raise(new LogDetectionEvent { Kind = "LocalAvatarSuitPending" });
         // 3. 任务显示名称与钢铁之路识别
-        var mCached = RxCachedMissionName.Match(line);
-        if (mCached.Success)
+        if (line.Contains("Cached mission name=", StringComparison.Ordinal))
         {
-            var cachedName = RxTrailingNodeTag.Replace(mCached.Groups[1].Value.Trim(), "").Trim();
-            if (!string.IsNullOrEmpty(cachedName) && !cachedName.StartsWith("/Lotus/", StringComparison.OrdinalIgnoreCase))
+            var mCached = RxCachedMissionName.Match(line);
+            if (mCached.Success)
             {
-                CurrentMissionName = cachedName;
-                IsSteelPath = CurrentMissionName.Contains("钢铁之路", StringComparison.OrdinalIgnoreCase) ||
-                              CurrentMissionName.Contains("Steel Path", StringComparison.OrdinalIgnoreCase);
-                NotifyState();
-            }
-            return;
-        }
-
-        var mMission = RxMissionName.Match(line);
-        if (mMission.Success)
-        {
-            var rawMission = mMission.Groups[1].Value.Trim();
-            // TAU 熔城赏金等任务会在 Cached mission name 之后紧跟一条原始 /Lotus/Language/... 挑战路径，忽略原始路径避免覆盖已汉化的任务名
-            if (rawMission.StartsWith("/Lotus/", StringComparison.OrdinalIgnoreCase))
-            {
-                if (string.IsNullOrEmpty(CurrentMissionName) || CurrentMissionName.StartsWith("/Lotus/", StringComparison.OrdinalIgnoreCase))
+                var cachedName = RxTrailingNodeTag.Replace(mCached.Groups[1].Value.Trim(), "").Trim();
+                if (!string.IsNullOrEmpty(cachedName) && !cachedName.StartsWith("/Lotus/", StringComparison.OrdinalIgnoreCase))
                 {
-                    var fallback = ResolveNodeLabel(CurrentNodeCode);
-                    if (!string.IsNullOrEmpty(fallback))
-                    {
-                        CurrentMissionName = fallback;
-                        NotifyState();
-                    }
+                    CurrentMissionName = cachedName;
+                    IsSteelPath = CurrentMissionName.Contains("钢铁之路", StringComparison.OrdinalIgnoreCase) ||
+                                  CurrentMissionName.Contains("Steel Path", StringComparison.OrdinalIgnoreCase);
+                    NotifyState();
                 }
                 return;
             }
-            CurrentMissionName = rawMission;
-            IsSteelPath = CurrentMissionName.Contains("钢铁之路", StringComparison.OrdinalIgnoreCase) ||
-                          CurrentMissionName.Contains("Steel Path", StringComparison.OrdinalIgnoreCase);
-            NotifyState();
-            return;
+        }
+
+        if (line.Contains("Mission name:", StringComparison.Ordinal))
+        {
+            var mMission = RxMissionName.Match(line);
+            if (mMission.Success)
+            {
+                var rawMission = mMission.Groups[1].Value.Trim();
+                // TAU 熔城赏金等任务会在 Cached mission name 之后紧跟一条原始 /Lotus/Language/... 挑战路径，忽略原始路径避免覆盖已汉化的任务名
+                if (rawMission.StartsWith("/Lotus/", StringComparison.OrdinalIgnoreCase))
+                {
+                    if (string.IsNullOrEmpty(CurrentMissionName) || CurrentMissionName.StartsWith("/Lotus/", StringComparison.OrdinalIgnoreCase))
+                    {
+                        var fallback = ResolveNodeLabel(CurrentNodeCode);
+                        if (!string.IsNullOrEmpty(fallback))
+                        {
+                            CurrentMissionName = fallback;
+                            NotifyState();
+                        }
+                    }
+                    return;
+                }
+                CurrentMissionName = rawMission;
+                IsSteelPath = CurrentMissionName.Contains("钢铁之路", StringComparison.OrdinalIgnoreCase) ||
+                              CurrentMissionName.Contains("Steel Path", StringComparison.OrdinalIgnoreCase);
+                NotifyState();
+                return;
+            }
         }
 
         if (line.Contains("_Hard\"", StringComparison.Ordinal) || line.Contains("_Hard", StringComparison.Ordinal) && line.Contains("Pending mission:", StringComparison.Ordinal))
@@ -543,93 +592,102 @@ public class EeLogWatcherService : IDisposable
         }
 
         // 4. 精确任务类型识别
-        var mType = RxMissionType.Match(line);
-        if (mType.Success)
+        if (line.Contains("SyncAutoPopulatedConsumables for mission ", StringComparison.Ordinal))
         {
-            var rawType = mType.Groups[1].Value;
-            CurrentNodeCode = mType.Groups[2].Value;
-            CurrentMissionType = MissionTypeNames.TryGetValue(rawType, out var zh) ? zh : rawType;
-            if (string.IsNullOrEmpty(CurrentMissionName) || CurrentMissionName.StartsWith("/Lotus/", StringComparison.OrdinalIgnoreCase))
+            var mType = RxMissionType.Match(line);
+            if (mType.Success)
             {
-                var nodeLabel = ResolveNodeLabel(CurrentNodeCode);
-                if (!string.IsNullOrEmpty(nodeLabel))
-                    CurrentMissionName = nodeLabel;
+                var rawType = mType.Groups[1].Value;
+                CurrentNodeCode = mType.Groups[2].Value;
+                CurrentMissionType = MissionTypeNames.TryGetValue(rawType, out var zh) ? zh : rawType;
+                if (string.IsNullOrEmpty(CurrentMissionName) || CurrentMissionName.StartsWith("/Lotus/", StringComparison.OrdinalIgnoreCase))
+                {
+                    var nodeLabel = ResolveNodeLabel(CurrentNodeCode);
+                    if (!string.IsNullOrEmpty(nodeLabel))
+                        CurrentMissionName = nodeLabel;
+                }
+                NotifyState();
+                return;
             }
-            NotifyState();
-            return;
         }
 
         // 5. 地图连接完成 -> 场景切换（飞船 / 主城 / 战斗任务中）
-        var mConn = RxConnectedLevel.Match(line);
-        if (mConn.Success)
+        if (line.Contains("Game successfully connected to:", StringComparison.Ordinal))
         {
-            if (_isModStationOpen)
+            var mConn = RxConnectedLevel.Match(line);
+            if (mConn.Success)
             {
-                _isModStationOpen = false;
-                IsRivenRerollScreenOpen = _pendingRivenCycleDialog = false;
-                if (!isReplay)
-                    Raise(new LogDetectionEvent { Kind = "RivenRerollClosed", Detail = "地图切换，关闭 MOD 仓库" });
-            }
-            var level = mConn.Groups[1].Value;
-            CurrentLevelPath = level;
-            var prevScene = CurrentScene;
-            _relicTiming.Reset();
-            var hadRelicReward = IsRelicRewardOpen;
-            IsRelicRewardOpen = false;
+                if (_isModStationOpen)
+                {
+                    _isModStationOpen = false;
+                    IsRivenRerollScreenOpen = _pendingRivenCycleDialog = false;
+                    if (!isReplay)
+                        Raise(new LogDetectionEvent { Kind = "RivenRerollClosed", Detail = "地图切换，关闭 MOD 仓库" });
+                }
+                var level = mConn.Groups[1].Value;
+                CurrentLevelPath = level;
+                var prevScene = CurrentScene;
+                _relicTiming.Reset();
+                var hadRelicReward = IsRelicRewardOpen;
+                IsRelicRewardOpen = false;
 
-            if (level.Contains("TNWDrifterCampMain", StringComparison.OrdinalIgnoreCase) ||
-                level.Contains("Liset", StringComparison.OrdinalIgnoreCase) ||
-                level.Contains("Orbiter", StringComparison.OrdinalIgnoreCase))
-            {
-                CurrentScene = GameScene.Orbiter;
-                CurrentMissionName = "";
-                CurrentMissionType = "";
-                IsSteelPath = false;
-            }
-            else if (level.Contains("Hub", StringComparison.OrdinalIgnoreCase) ||
-                     level.Contains("Relay", StringComparison.OrdinalIgnoreCase) ||
-                     level.Contains("Dojo", StringComparison.OrdinalIgnoreCase))
-            {
-                CurrentScene = GameScene.Hub;
-            }
-            else
-            {
-                CurrentScene = GameScene.InMission;
-            }
+                if (level.Contains("TNWDrifterCampMain", StringComparison.OrdinalIgnoreCase) ||
+                    level.Contains("Liset", StringComparison.OrdinalIgnoreCase) ||
+                    level.Contains("Orbiter", StringComparison.OrdinalIgnoreCase))
+                {
+                    CurrentScene = GameScene.Orbiter;
+                    CurrentMissionName = "";
+                    CurrentMissionType = "";
+                    IsSteelPath = false;
+                }
+                else if (level.Contains("Hub", StringComparison.OrdinalIgnoreCase) ||
+                         level.Contains("Relay", StringComparison.OrdinalIgnoreCase) ||
+                         level.Contains("Dojo", StringComparison.OrdinalIgnoreCase))
+                {
+                    CurrentScene = GameScene.Hub;
+                }
+                else
+                {
+                    CurrentScene = GameScene.InMission;
+                }
 
-            Raise(new LogDetectionEvent
-            {
-                Kind = CurrentScene == GameScene.InMission ? "EnteredMission" : "EnteredSafeZone",
-                Detail = $"地图加载完成：{CurrentScene} ({ (string.IsNullOrEmpty(CurrentMissionName) ? Path.GetFileName(level) : CurrentMissionName) })"
-            });
+                Raise(new LogDetectionEvent
+                {
+                    Kind = CurrentScene == GameScene.InMission ? "EnteredMission" : "EnteredSafeZone",
+                    Detail = $"地图加载完成：{CurrentScene} ({ (string.IsNullOrEmpty(CurrentMissionName) ? Path.GetFileName(level) : CurrentMissionName) })"
+                });
 
-            if (prevScene != CurrentScene || hadRelicReward)
-                NotifyState();
-            return;
+                if (prevScene != CurrentScene || hadRelicReward)
+                    NotifyState();
+                return;
+            }
         }
 
         // 6. 航道星舰的本人角色使用通用飞行控制器，出生时用本地专属 HUD 补足战甲系列。
-        var mHud = RxCustomHud.Match(line);
-        if (mHud.Success)
+        if (line.Contains("PowerSuitCustomHuds/", StringComparison.Ordinal))
         {
-            var hudName = mHud.Groups[1].Value;
-            var localHud = _catalog.ResolveFromCustomHud(hudName);
-            if (localHud != null && _localLoadout.ConfirmLocalHud(hudName, localHud, line) is { } spaceSuit)
+            var mHud = RxCustomHud.Match(line);
+            if (mHud.Success)
             {
-                Raise(spaceSuit);
+                var hudName = mHud.Groups[1].Value;
+                var localHud = _catalog.ResolveFromCustomHud(hudName);
+                if (localHud != null && _localLoadout.ConfirmLocalHud(hudName, localHud, line) is { } spaceSuit)
+                {
+                    Raise(spaceSuit);
+                    return;
+                }
+
+                if (localHud != null && (ConfirmedWarframeFamily == null || ConfirmedWarframeFamily == localHud.FolderCode))
+                {
+                    Raise(new LogDetectionEvent
+                    {
+                        Kind = "CustomHudSuit",
+                        CustomHud = hudName, FolderCode = localHud.FolderCode,
+                        Detail = $"本地专属 HUD 创建：{hudName}"
+                    });
+                }
                 return;
             }
-
-            if (localHud != null && (ConfirmedWarframeFamily == null || ConfirmedWarframeFamily == localHud.FolderCode))
-            {
-                Raise(new LogDetectionEvent
-                {
-                    Kind = "CustomHudSuit",
-                    CustomHud = hudName, FolderCode = localHud.FolderCode,
-                    Detail = $"本地专属 HUD 创建：{hudName}"
-                });
-            }
-            return;
         }
 
         // 7. 军械库界面事件。加载技能、强化卡或兼容表情不能确认已装备战甲。
@@ -683,8 +741,6 @@ public class EeLogWatcherService : IDisposable
 
         if (line.Contains("ProjectionRewardChoice.lua:", StringComparison.Ordinal))
         {
-            // 仅在真正收到全队奖励（Got rewards）时触发选奖浮窗；
-            // Pause countdown done 发生在向全队同步奖励之前（可能提前 2~4 秒），绝不能提前触发导致 OCR 空屏超时。
             if (line.EndsWith("Got rewards", StringComparison.Ordinal))
             {
                 if (!IsRelicRewardOpen)
@@ -855,6 +911,8 @@ public class EeLogWatcherService : IDisposable
 
     public void Dispose()
     {
+        _disposed = true;
         _tailTimer?.Dispose();
+        _unfinishedLine.Dispose();
     }
 }

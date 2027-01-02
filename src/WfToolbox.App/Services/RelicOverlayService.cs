@@ -120,15 +120,30 @@ public class RelicOverlayService
             long scanStart = 0;
             int attempts = 0, completed = 0, probes = 0;
             bool confirmed = false;
+            bool loggedNotForeground = false;
             while (_round is { } round && IsCurrent(session))
             {
                 long now = Environment.TickCount64;
                 if (now < round.ScanAt) { await Task.Delay(80); continue; }
                 if (!TryGetGameClient(out var rect))
                 {
-                    TraceRound(session, "game not foreground");
-                    return;
+                    if (shown)
+                    {
+                        shown = false;
+                        await _overlayWindow.Dispatcher.InvokeAsync(() =>
+                        {
+                            if (_round?.Id == session) _overlayWindow.HideOverlay();
+                        });
+                    }
+                    if (!loggedNotForeground)
+                    {
+                        TraceRound(session, "game not foreground (waiting)");
+                        loggedNotForeground = true;
+                    }
+                    await Task.Delay(200);
+                    continue;
                 }
+                loggedNotForeground = false;
                 if (scanStart == 0 || (round.Confirmed && !confirmed && !shown && now - scanStart >= 6000))
                     scanStart = now;
                 confirmed = round.Confirmed;
@@ -137,9 +152,11 @@ public class RelicOverlayService
                 bool changed = false;
                 bool complete = best.Complete(expected);
                 long elapsed = now - scanStart;
-                if (!complete && elapsed < 6000)
+                bool canContinueLateProbe = !shown && now < round.EndAt - 1200;
+                if (!complete && (elapsed < 8000 || canContinueLateProbe))
                 {
-                    var band = GetRewardNameBand(rect, pitch, wider: attempts >= 2);
+                    int widenLevel = !shown && attempts >= 4 ? 2 : attempts >= 2 ? 1 : 0;
+                    var band = GetRewardNameBand(rect, pitch, widenLevel);
                     int missing = best.SingleMissing(expected);
                     if (missing >= 0) band = SlotBounds(band, pitch, best.Items.Length, missing);
                     using var capture = LocalOcrService.CaptureScreenRegion(band);
@@ -147,36 +164,64 @@ public class RelicOverlayService
                     // 淡入阶段先看名称带有没有文字边缘。每四帧强制识别一次，兼容低对比主题。
                     if (!confirmed && !shown && probes % 4 != 0 && !HasTextEdges(capture))
                     {
-                        await Task.Delay(100);
+                        await Task.Delay(60);
                         continue;
                     }
                     attempts++;
                     var lines = ScreenTextOcr.ReadWithBounds(capture);
                     int layout = missing >= 0 ? 1 : expected;
                     if (missing >= 0) slotScans++; else fullScans++;
-                    var slots = MatchRewardSlots(lines, band.Width, pitch, layout, matches);
+                    var rawSlots = MatchRewardSlots(lines, band.Width, pitch, layout, matches);
+                    var slots = rawSlots;
                     if (!IsCurrent(session)) return;
+                    // 首帧刚识别到部件名即异步预热 WFM 查价，避免浮窗弹出后才开始查价。
+                    foreach (var item in rawSlots.OfType<MarketItemEntry>())
+                        if (!IsForma(item) && !quotes.ContainsKey(item.Slug)) quotes[item.Slug] = GetRewardPriceAsync(item);
                     if (best.Items.Length == slots.Length && expected > 0)
                         for (int i = 0; i < slots.Length; i++) slots[i] ??= best.Items[i];
-                    // 连续两次可供双帧确认，留第二组给慢淡入或迟到的日志。
-                    if (windowsPasses < 4 && attempts >= 3 && (windowsPasses < 2 || elapsed >= 2000) &&
-                        (confirmed || shown || lines.Count > 0 || elapsed >= 1000) && slots.Any(item => item == null))
-                    {
-                        windowsPasses++;
-                        slots = await ReadWindowsRewardSlotsAsync(capture, pitch, layout, slots, session);
-                    }
                     if (missing >= 0)
                     {
                         var frame = (MarketItemEntry?[])best.Items.Clone();
-                        frame[missing] = slots[0];
+                        frame[missing] = rawSlots[0];
                         slots = frame;
                     }
-                    if (!IsCurrent(session) || !WhisperAlertService.IsWarframeInForeground()) return;
-                    changed = best.Add(slots, expected);
+                    if (!IsCurrent(session)) return;
+                    if (!WhisperAlertService.IsWarframeInForeground())
+                    {
+                        await Task.Delay(200);
+                        continue;
+                    }
+                    changed = best.Add(slots, expected, allowSingle: attempts >= 4, instantHighConfidence: true);
+                    bool canShowNow = !shown && best.Items.Any(item => item != null && !IsForma(item));
+                    // 避免在淡入空帧过早跑慢速 Windows OCR，且绝不阻塞已有部件的首屏秒弹；
+                    // 仅在（1）已弹出但缺格，或（2）尚未弹出且已到 1.8s / 局部识别但不足弹出时再补漏。
+                    bool shouldRunWindowsOcr = !canShowNow && windowsPasses < 4 && rawSlots.Any(item => item == null) &&
+                        ((shown && attempts >= 2) ||
+                         (!shown && (elapsed >= 1800 || (attempts >= 3 && rawSlots.Any(item => item != null)))));
+                    if (shouldRunWindowsOcr)
+                    {
+                        windowsPasses++;
+                        var winRaw = await ReadWindowsRewardSlotsAsync(capture, pitch, layout, rawSlots, session);
+                        if (!IsCurrent(session)) return;
+                        var winSlots = winRaw;
+                        if (missing >= 0)
+                        {
+                            var frame = (MarketItemEntry?[])best.Items.Clone();
+                            frame[missing] = winRaw[0];
+                            winSlots = frame;
+                        }
+                        foreach (var item in winRaw.OfType<MarketItemEntry>())
+                            if (!IsForma(item) && !quotes.ContainsKey(item.Slug)) quotes[item.Slug] = GetRewardPriceAsync(item);
+                        if (WhisperAlertService.IsWarframeInForeground())
+                        {
+                            slots = winSlots;
+                            if (best.Add(slots, expected, allowSingle: attempts >= 4, instantHighConfidence: true))
+                                changed = true;
+                        }
+                    }
                     if (changed || attempts == 1 || (attempts <= 3 && slots.Any(item => item != null)))
                         TraceRound(session, $"ocr #{attempts} +{Environment.TickCount64 - scanStart}ms expected={expected} slots={string.Join("|", slots.Select(item => item?.Slug ?? "-"))}");
                 }
-                else if (!shown && confirmed) break;
 
                 if (changed)
                 {
@@ -184,14 +229,19 @@ public class RelicOverlayService
                         if (!IsForma(item) && !quotes.ContainsKey(item.Slug)) quotes[item.Slug] = GetRewardPriceAsync(item);
                 }
                 int ready = quotes.Values.Count(q => q.IsCompleted);
-                if ((changed || completed != ready) && (shown || best.Items.Any(item => item != null && !IsForma(item))))
+                bool hasPublishable = best.Items.Any(item => item != null && !IsForma(item));
+                if ((changed || completed != ready || (!shown && hasPublishable)) && (shown || hasPublishable))
                 {
                     completed = ready;
                     bool recommend = best.Complete(expected);
-                    await PublishCardsAsync(session, rect, pitch, best.Items, quotes, !shown, recommend);
-                    shown = true;
+                    if (await PublishCardsAsync(session, rect, pitch, best.Items, quotes, !shown, recommend))
+                        shown = true;
                 }
-                await Task.Delay(!complete && elapsed is >= 2000 and < 6000 ? 350 : 150);
+                int delayMs = !shown && elapsed < 2500 ? 60
+                    : !complete && elapsed >= 6000 ? 450
+                    : !complete ? 200
+                    : 150;
+                await Task.Delay(delayMs);
             }
             TraceRound(session, shown ? "finished" : "no match");
         }
@@ -217,7 +267,7 @@ public class RelicOverlayService
             {
                 var pixel = band.GetPixel(x, y);
                 if (Math.Abs(pixel.R - previous.R) + Math.Abs(pixel.G - previous.G) +
-                    Math.Abs(pixel.B - previous.B) > 120 && ++edges >= 6) return true;
+                    Math.Abs(pixel.B - previous.B) > 85 && ++edges >= 6) return true;
                 previous = pixel;
             }
         }
@@ -248,12 +298,18 @@ public class RelicOverlayService
 
     private static double GetSlotPitch(Rectangle rect) => Math.Min(rect.Height * (242.0 / 1080), rect.Width / 4.0);
 
-    private static Rectangle GetRewardNameBand(Rectangle rect, double pitch, bool wider = false)
+    private static Rectangle GetRewardNameBand(Rectangle rect, double pitch, int widenLevel = 0)
     {
-        int width = (int)Math.Round(pitch * 4);
-        int top = (int)Math.Round(rect.Height * (wider ? 0.350 : 0.371));
-        int bottom = (int)Math.Round(rect.Height * (wider ? 0.446 : 0.429));
-        return new Rectangle(rect.Left + (rect.Width - width) / 2, rect.Top + top, width, bottom - top);
+        int width = Math.Min(rect.Width, (int)Math.Round(pitch * 4));
+        (double topRatio, double bottomRatio) = widenLevel switch
+        {
+            >= 2 => (0.320, 0.480),
+            1 => (0.350, 0.446),
+            _ => (0.371, 0.429)
+        };
+        int top = (int)Math.Round(rect.Height * topRatio);
+        int bottom = (int)Math.Round(rect.Height * bottomRatio);
+        return new Rectangle(rect.Left + (rect.Width - width) / 2, rect.Top + top, Math.Max(4, width), Math.Max(4, bottom - top));
     }
 
     private MarketItemEntry?[] MatchRewardSlots(IReadOnlyList<OcrLineItem> lines, int width, double pitch,
@@ -268,6 +324,11 @@ public class RelicOverlayService
             .ThenBy(c => c.Count > 0 ? c.Error / c.Count : double.MaxValue)
             .ThenBy(c => c.Items.Length)
             .First();
+        if (best.Count == 0 && lines.Count > 0)
+        {
+            var solo = MatchLayout(1);
+            if (solo.Count > 0) return solo.Items;
+        }
         return best.Items;
 
         (MarketItemEntry?[] Items, int Count, double Error) MatchLayout(int count)
@@ -320,6 +381,8 @@ public class RelicOverlayService
             if (result[i] != null) continue;
             var bounds = new Rectangle(0, 0, capture.Width, capture.Height);
             if (capture.Width > pitch) bounds = SlotBounds(bounds, pitch, count, i);
+            bounds.Intersect(new Rectangle(0, 0, capture.Width, capture.Height));
+            if (bounds.Width < 4 || bounds.Height < 4) continue;
             using var crop = capture.Clone(bounds, capture.PixelFormat);
             var lines = await _ocr.RecognizeBitmapAsync(crop);
             result[i] = MatchRewardLines(lines.Select(line => line.Text));
@@ -358,7 +421,7 @@ public class RelicOverlayService
         return price;
     }
 
-    private async Task PublishCardsAsync(int session, Rectangle rect, double pitch, MarketItemEntry?[] slots,
+    private async Task<bool> PublishCardsAsync(int session, Rectangle rect, double pitch, MarketItemEntry?[] slots,
         Dictionary<string, Task<MarketPriceResult?>> quotes, bool first, bool allowRecommendations)
     {
         var rewards = slots.Select(item =>
@@ -372,16 +435,19 @@ public class RelicOverlayService
         }).ToArray();
         var cards = BuildOverlayCards(rewards, allowRecommendations);
 
+        bool published = false;
         await _overlayWindow.Dispatcher.InvokeAsync(() =>
         {
             if (!IsCurrent(session) || !WhisperAlertService.IsWarframeInForeground()) return;
-            if (first)
+            if (first || !_overlayWindow.IsVisible)
             {
                 _overlayWindow.ShowCards(cards, rect.Left + rect.Width / 2.0, rect.Top + rect.Height * 0.512, pitch, autoHideSeconds: 15);
                 TraceRound(session, "shown");
             }
             else _overlayWindow.UpdateCards(cards, rect.Left + rect.Width / 2.0, rect.Top + rect.Height * 0.512, pitch);
+            published = _overlayWindow.IsVisible;
         });
+        return published;
     }
 
     internal static List<RelicOverlayCardVm> BuildOverlayCards(IReadOnlyList<RewardQuote?> results, bool allowRecommendations = true, bool gridQuote = false)

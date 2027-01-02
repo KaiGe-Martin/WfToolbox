@@ -78,6 +78,7 @@ public class MarketService
     private static readonly HttpClient Http = MarketHttp.Client;
 
     private readonly List<MarketItemEntry> _items = new();
+    private readonly List<(MarketItemEntry Item, string NormZh, string NormEn, string NormShortZh, string? NormFormer)> _ocrIndex = new();
     private readonly Dictionary<string, MarketItemEntry> _byEnLower = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, MarketItemEntry> _byGameRef = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, MarketItemEntry> _bySlug = new(StringComparer.OrdinalIgnoreCase);
@@ -107,6 +108,7 @@ public class MarketService
     public MarketService()
     {
         LoadItems();
+        BuildOcrIndex();
         LoadRelics();
         foreach (var relic in _relics)
         {
@@ -265,6 +267,20 @@ public class MarketService
             .ToList();
     }
 
+    private void BuildOcrIndex()
+    {
+        _ocrIndex.Clear();
+        _ocrIndex.Capacity = _items.Count;
+        foreach (var it in _items)
+        {
+            var nz = NormalizeForCompare(it.NameZh);
+            var ne = NormalizeForCompare(it.NameEn);
+            var nzShort = nz.EndsWith("蓝图") && !nz.EndsWith("prime蓝图") ? nz[..^2] : nz;
+            var nf = it.FormerName != null ? NormalizeForCompare(it.FormerName) : null;
+            _ocrIndex.Add((it, nz, ne, nzShort, nf));
+        }
+    }
+
     public MarketItemEntry? MatchFromOcrText(string ocrLine)
     {
         if (string.IsNullOrWhiteSpace(ocrLine)) return null;
@@ -273,15 +289,10 @@ public class MarketService
 
         MarketItemEntry? best = null;
         int bestScore = 0;
-        foreach (var it in _items)
+        foreach (var (it, nz, ne, nzShort, nf) in _ocrIndex)
         {
-            var nz = NormalizeForCompare(it.NameZh);
-            var ne = NormalizeForCompare(it.NameEn);
-            // 处理“头部神经光元蓝图”省略了末尾“蓝图”的游戏显示情形
-            var nzShort = nz.EndsWith("蓝图") && !nz.EndsWith("prime蓝图") ? nz[..^2] : nz;
-
             int score = 0;
-            if (norm == nz || norm == ne || (it.FormerName != null && norm == NormalizeForCompare(it.FormerName)) || (nzShort.Length >= 4 && norm == nzShort))
+            if (norm == nz || norm == ne || (nf != null && norm == nf) || (nzShort.Length >= 4 && norm == nzShort))
                 score = 100 + nz.Length;
             else if (nz.Length >= 4 && norm.Contains(nz, StringComparison.OrdinalIgnoreCase))
                 score = 75 + nz.Length;
@@ -296,7 +307,38 @@ public class MarketService
                 best = it;
             }
         }
-        return best;
+        if (best != null || norm.Length < 5) return best;
+
+        // OCR 单字误识兜底（仅允许编辑距离 1 且唯一命中，避免误报）
+        MarketItemEntry? fuzzy = null;
+        int fuzzyCount = 0;
+        foreach (var (it, nz, ne, nzShort, _) in _ocrIndex)
+        {
+            if (IsEditDistanceOne(norm, nz) ||
+                (nzShort.Length >= 5 && IsEditDistanceOne(norm, nzShort)) ||
+                (ne.Length >= 6 && IsEditDistanceOne(norm, ne)))
+            {
+                fuzzy = it;
+                if (++fuzzyCount > 1) return null;
+            }
+        }
+        return fuzzyCount == 1 ? fuzzy : null;
+    }
+
+    private static bool IsEditDistanceOne(string a, string b)
+    {
+        int diff = a.Length - b.Length;
+        if (diff is < -1 or > 1 || b.Length < 5) return false;
+        int i = 0, j = 0, edits = 0;
+        while (i < a.Length && j < b.Length)
+        {
+            if (a[i] == b[j]) { i++; j++; continue; }
+            if (++edits > 1) return false;
+            if (a.Length > b.Length) i++;
+            else if (b.Length > a.Length) j++;
+            else { i++; j++; }
+        }
+        return edits + (a.Length - i) + (b.Length - j) == 1;
     }
 
     internal static string NormalizeForCompare(string s)

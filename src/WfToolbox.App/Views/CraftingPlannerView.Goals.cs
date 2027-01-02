@@ -98,12 +98,12 @@ public partial class CraftingPlannerView
 
     private void NewGoal_Click(object sender, RoutedEventArgs e) => EditGoal(null);
 
-    internal void EditGoal(FarmingGoal? initial)
+    internal void EditGoal(FarmingGoal? initial, Window? ownerOverride = null)
     {
         WithStore(() =>
         {
             var editor = new FarmingGoalDialog(_codex!, _market!, _inventory!, _mastery!, _settings!.MasteryFavorites, _store.Read(), initial)
-                { Owner = Window.GetWindow(this) };
+                { Owner = ownerOverride ?? Window.GetWindow(this) };
             if (editor.ShowDialog() != true) return;
             if (editor.Equipment is { } equipment)
             {
@@ -196,7 +196,6 @@ public partial class CraftingPlannerView
             var filtered = visible.Where(c => c.Craft != null).Select(c => c.Craft!).ToList();
             scope = _combined ? filtered : [selected.Craft];
             CraftTitle.Text = _combined ? $"合并清单 · {scope.Count} 件" : selected.NameZh;
-            CraftTitle.ToolTip = CraftTitle.Text;
             BtnCombined.Visibility = filtered.Count > 1 || _combined ? Visibility.Visible : Visibility.Collapsed;
             BtnCombined.Style = (Style)FindResource(_combined ? "SegPillActiveBtn" : "SegPillBtn");
             BtnRoutes.Style = (Style)FindResource(_craftRoutes ? "SegPillActiveBtn" : "SegPillBtn");

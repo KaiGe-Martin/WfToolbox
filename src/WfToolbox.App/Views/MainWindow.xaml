@@ -2293,8 +2293,8 @@
                                     <StackPanel>
                                         <Border Style="{StaticResource CardBox}" Margin="0,0,0,10">
                                             <StackPanel>
-                                                <CheckBox x:Name="InventoryMasterSwitch" Checked="InventoryMaster_Changed" Unchecked="InventoryMaster_Changed" Content="启用个人库存实时同步" FontWeight="SemiBold" FontSize="{DynamicResource FontSizeCardTitle}" Foreground="{DynamicResource TextPrimary}"/>
-                                                <TextBlock Text="AlecaFrame 每次写入新库存后，工具箱会自动读取。点击单次同步会立即启动已安装的 AlecaFrame，已运行时直接等待。请等它启动后再进出地图。工具箱只读监听本地库存文件，同步或取消后均保持 AlecaFrame 运行。也可重读缓存或手动导入快照。"
+                                                <CheckBox x:Name="InventoryMasterSwitch" Checked="InventoryMaster_Changed" Unchecked="InventoryMaster_Changed" Content="启用 AlecaFrame 个人库存实时同步" FontWeight="SemiBold" FontSize="{DynamicResource FontSizeCardTitle}" Foreground="{DynamicResource TextPrimary}"/>
+                                                <TextBlock Text="开启后，AlecaFrame 每次写入新库存时工具箱会自动读取；点击「立即同步一次」会启动已安装的 AlecaFrame，已运行时直接等待（请等启动后再进出地图），同步或取消后均保持其运行。未安装 AlecaFrame 或关闭实时同步时，仍可直接手动导入 inventory.json / lastData.dat 快照。"
                                                            Foreground="{DynamicResource TextSecondary}" TextWrapping="Wrap" Margin="0,6,0,10"/>
 
                                                 <TextBlock x:Name="InvConnectionInfo" Text="最近校准：暂无记录" Foreground="{DynamicResource AccentPrimary}" FontWeight="SemiBold" TextWrapping="Wrap"/>

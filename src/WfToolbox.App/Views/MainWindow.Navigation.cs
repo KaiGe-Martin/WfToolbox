@@ -174,10 +174,31 @@ public partial class MainWindow
         }
     }
 
+    private System.Windows.Threading.DispatcherTimer? _taskResizeTimer;
+
     private void InitNavigationOrder()
     {
+        _taskResizeTimer = new System.Windows.Threading.DispatcherTimer(System.Windows.Threading.DispatcherPriority.Background)
+        {
+            Interval = TimeSpan.FromMilliseconds(55)
+        };
+        _taskResizeTimer.Tick += (_, _) =>
+        {
+            _taskResizeTimer.Stop();
+            RefreshTaskPages(force: false);
+        };
         foreach (var page in new FrameworkElement[] { Page12, Page11, Page14 })
-            page.SizeChanged += (_, e) => { if (e.WidthChanged && page.IsVisible) RefreshTaskPages(force: true); };
+            page.SizeChanged += (_, e) =>
+            {
+                if (!e.WidthChanged || !page.IsVisible) return;
+                if (e.PreviousSize.Width <= 0)
+                    RefreshTaskPages(force: false);
+                else
+                {
+                    _taskResizeTimer.Stop();
+                    _taskResizeTimer.Start();
+                }
+            };
         SettingsTabs.SelectionChanged += (_, e) =>
         {
             if (e.OriginalSource != SettingsTabs) return;

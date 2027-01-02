@@ -198,36 +198,62 @@ public sealed class PlannerMaterialRowVm : INotifyPropertyChanged
 
 public partial class CraftingPlannerView : System.Windows.Controls.UserControl
 {
-    private static Brush BrushGreen => ThemeManager.IsLightTheme ? CreateFrozen(5, 150, 105) : CreateFrozen(108, 203, 95);
-    private static Brush BrushEmeraldText => ThemeManager.IsLightTheme ? CreateFrozen(4, 120, 87) : CreateFrozen(110, 231, 183);
-    private static Brush BrushGold => ThemeManager.IsLightTheme ? CreateFrozen(180, 112, 9) : CreateFrozen(247, 201, 72);
-    private static Brush BrushAmber => ThemeManager.IsLightTheme ? CreateFrozen(180, 83, 9) : CreateFrozen(251, 191, 36);
-    private static Brush BrushCyan => ThemeManager.IsLightTheme ? CreateFrozen(2, 132, 199) : CreateFrozen(118, 214, 198);
-    private static Brush BrushSky => ThemeManager.IsLightTheme ? CreateFrozen(3, 105, 161) : CreateFrozen(125, 211, 252);
-    private static Brush BrushRose => ThemeManager.IsLightTheme ? CreateFrozen(185, 28, 28) : CreateFrozen(252, 165, 165);
-    private static Brush BrushMuted => ThemeManager.IsLightTheme ? CreateFrozen(100, 116, 139) : CreateFrozen(138, 150, 168);
-    private static Brush BrushCardIdleBg => ThemeManager.IsLightTheme ? CreateFrozen(255, 255, 255) : CreateFrozen(21, 24, 30);
-    private static Brush BrushCardIdleBorder => ThemeManager.IsLightTheme ? CreateFrozenAlpha(28, 15, 23, 42) : CreateFrozenAlpha(28, 255, 255, 255);
-    private static Brush BrushCardSelectedBg => ThemeManager.IsLightTheme ? CreateFrozenAlpha(26, 2, 132, 199) : CreateFrozen(26, 44, 68);
-    private static Brush BrushCardSelectedBorder => ThemeManager.IsLightTheme ? CreateFrozen(2, 132, 199) : CreateFrozen(96, 205, 255);
+    private static readonly Brush LightGreen = CreateFrozen(5, 150, 105), DarkGreen = CreateFrozen(108, 203, 95);
+    private static readonly Brush LightEmeraldText = CreateFrozen(4, 120, 87), DarkEmeraldText = CreateFrozen(110, 231, 183);
+    private static readonly Brush LightGold = CreateFrozen(180, 112, 9), DarkGold = CreateFrozen(247, 201, 72);
+    private static readonly Brush LightAmber = CreateFrozen(180, 83, 9), DarkAmber = CreateFrozen(251, 191, 36);
+    private static readonly Brush LightCyan = CreateFrozen(2, 132, 199), DarkCyan = CreateFrozen(118, 214, 198);
+    private static readonly Brush LightSky = CreateFrozen(3, 105, 161), DarkSky = CreateFrozen(125, 211, 252);
+    private static readonly Brush LightRose = CreateFrozen(185, 28, 28), DarkRose = CreateFrozen(252, 165, 165);
+    private static readonly Brush LightMuted = CreateFrozen(100, 116, 139), DarkMuted = CreateFrozen(138, 150, 168);
+    private static readonly Brush LightCardIdleBg = CreateFrozen(255, 255, 255), DarkCardIdleBg = CreateFrozen(21, 24, 30);
+    private static readonly Brush LightCardIdleBorder = CreateFrozenAlpha(28, 15, 23, 42), DarkCardIdleBorder = CreateFrozenAlpha(28, 255, 255, 255);
+    private static readonly Brush LightCardSelectedBg = CreateFrozenAlpha(26, 2, 132, 199), DarkCardSelectedBg = CreateFrozen(26, 44, 68);
+    private static readonly Brush LightCardSelectedBorder = CreateFrozen(2, 132, 199), DarkCardSelectedBorder = CreateFrozen(96, 205, 255);
+
+    private static readonly Brush LightMatOkBg = CreateFrozenAlpha(26, 5, 150, 105), DarkMatOkBg = CreateFrozenAlpha(128, 16, 42, 34);
+    private static readonly Brush LightMatOkBorder = CreateFrozenAlpha(72, 5, 150, 105), DarkMatOkBorder = CreateFrozenAlpha(78, 52, 211, 153);
+    private static readonly Brush LightMatOkName = CreateFrozen(15, 23, 42), DarkMatOkName = CreateFrozen(220, 233, 248);
+    private static readonly Brush LightMatMissBg = CreateFrozenAlpha(24, 220, 38, 38), DarkMatMissBg = CreateFrozenAlpha(148, 64, 20, 26);
+    private static readonly Brush LightMatMissBorder = CreateFrozenAlpha(78, 220, 38, 38), DarkMatMissBorder = CreateFrozenAlpha(122, 248, 113, 113);
+    private static readonly Brush LightMatMissDot = CreateFrozen(220, 38, 38), DarkMatMissDot = CreateFrozen(248, 113, 113);
+    private static readonly Brush LightMatMissName = CreateFrozen(153, 27, 27), DarkMatMissName = CreateFrozen(254, 205, 211);
+
+    private static readonly Brush LightRelicUnvaultBg = CreateFrozenAlpha(24, 5, 150, 105), DarkRelicUnvaultBg = CreateFrozenAlpha(115, 16, 46, 38);
+    private static readonly Brush LightRelicUnvaultBorder = CreateFrozenAlpha(78, 5, 150, 105), DarkRelicUnvaultBorder = CreateFrozenAlpha(98, 52, 211, 153);
+    private static readonly Brush LightRelicVaultBg = CreateFrozenAlpha(22, 220, 38, 38), DarkRelicVaultBg = CreateFrozenAlpha(105, 50, 22, 28);
+    private static readonly Brush LightRelicVaultBorder = CreateFrozenAlpha(72, 220, 38, 38), DarkRelicVaultBorder = CreateFrozenAlpha(82, 248, 113, 113);
+
+    private static Brush BrushGreen => ThemeManager.IsLightTheme ? LightGreen : DarkGreen;
+    private static Brush BrushEmeraldText => ThemeManager.IsLightTheme ? LightEmeraldText : DarkEmeraldText;
+    private static Brush BrushGold => ThemeManager.IsLightTheme ? LightGold : DarkGold;
+    private static Brush BrushAmber => ThemeManager.IsLightTheme ? LightAmber : DarkAmber;
+    private static Brush BrushCyan => ThemeManager.IsLightTheme ? LightCyan : DarkCyan;
+    private static Brush BrushSky => ThemeManager.IsLightTheme ? LightSky : DarkSky;
+    private static Brush BrushRose => ThemeManager.IsLightTheme ? LightRose : DarkRose;
+    private static Brush BrushMuted => ThemeManager.IsLightTheme ? LightMuted : DarkMuted;
+    private static Brush BrushCardIdleBg => ThemeManager.IsLightTheme ? LightCardIdleBg : DarkCardIdleBg;
+    private static Brush BrushCardIdleBorder => ThemeManager.IsLightTheme ? LightCardIdleBorder : DarkCardIdleBorder;
+    private static Brush BrushCardSelectedBg => ThemeManager.IsLightTheme ? LightCardSelectedBg : DarkCardSelectedBg;
+    private static Brush BrushCardSelectedBorder => ThemeManager.IsLightTheme ? LightCardSelectedBorder : DarkCardSelectedBorder;
 
     private static readonly Brush BrushVaultGreenBg = CreateFrozenAlpha(32, 16, 185, 129);
     private static readonly Brush BrushVaultGreenBorder = CreateFrozenAlpha(75, 52, 211, 153);
     private static readonly Brush BrushVaultRedBg = CreateFrozenAlpha(32, 239, 68, 68);
     private static readonly Brush BrushVaultRedBorder = CreateFrozenAlpha(75, 248, 113, 113);
 
-    private static Brush BrushMatOkBg => ThemeManager.IsLightTheme ? CreateFrozenAlpha(26, 5, 150, 105) : CreateFrozenAlpha(128, 16, 42, 34);
-    private static Brush BrushMatOkBorder => ThemeManager.IsLightTheme ? CreateFrozenAlpha(72, 5, 150, 105) : CreateFrozenAlpha(78, 52, 211, 153);
-    private static Brush BrushMatOkName => ThemeManager.IsLightTheme ? CreateFrozen(15, 23, 42) : CreateFrozen(220, 233, 248);
-    private static Brush BrushMatMissBg => ThemeManager.IsLightTheme ? CreateFrozenAlpha(24, 220, 38, 38) : CreateFrozenAlpha(148, 64, 20, 26);
-    private static Brush BrushMatMissBorder => ThemeManager.IsLightTheme ? CreateFrozenAlpha(78, 220, 38, 38) : CreateFrozenAlpha(122, 248, 113, 113);
-    private static Brush BrushMatMissDot => ThemeManager.IsLightTheme ? CreateFrozen(220, 38, 38) : CreateFrozen(248, 113, 113);
-    private static Brush BrushMatMissName => ThemeManager.IsLightTheme ? CreateFrozen(153, 27, 27) : CreateFrozen(254, 205, 211);
+    private static Brush BrushMatOkBg => ThemeManager.IsLightTheme ? LightMatOkBg : DarkMatOkBg;
+    private static Brush BrushMatOkBorder => ThemeManager.IsLightTheme ? LightMatOkBorder : DarkMatOkBorder;
+    private static Brush BrushMatOkName => ThemeManager.IsLightTheme ? LightMatOkName : DarkMatOkName;
+    private static Brush BrushMatMissBg => ThemeManager.IsLightTheme ? LightMatMissBg : DarkMatMissBg;
+    private static Brush BrushMatMissBorder => ThemeManager.IsLightTheme ? LightMatMissBorder : DarkMatMissBorder;
+    private static Brush BrushMatMissDot => ThemeManager.IsLightTheme ? LightMatMissDot : DarkMatMissDot;
+    private static Brush BrushMatMissName => ThemeManager.IsLightTheme ? LightMatMissName : DarkMatMissName;
 
-    private static Brush BrushRelicUnvaultBg => ThemeManager.IsLightTheme ? CreateFrozenAlpha(24, 5, 150, 105) : CreateFrozenAlpha(115, 16, 46, 38);
-    private static Brush BrushRelicUnvaultBorder => ThemeManager.IsLightTheme ? CreateFrozenAlpha(78, 5, 150, 105) : CreateFrozenAlpha(98, 52, 211, 153);
-    private static Brush BrushRelicVaultBg => ThemeManager.IsLightTheme ? CreateFrozenAlpha(22, 220, 38, 38) : CreateFrozenAlpha(105, 50, 22, 28);
-    private static Brush BrushRelicVaultBorder => ThemeManager.IsLightTheme ? CreateFrozenAlpha(72, 220, 38, 38) : CreateFrozenAlpha(82, 248, 113, 113);
+    private static Brush BrushRelicUnvaultBg => ThemeManager.IsLightTheme ? LightRelicUnvaultBg : DarkRelicUnvaultBg;
+    private static Brush BrushRelicUnvaultBorder => ThemeManager.IsLightTheme ? LightRelicUnvaultBorder : DarkRelicUnvaultBorder;
+    private static Brush BrushRelicVaultBg => ThemeManager.IsLightTheme ? LightRelicVaultBg : DarkRelicVaultBg;
+    private static Brush BrushRelicVaultBorder => ThemeManager.IsLightTheme ? LightRelicVaultBorder : DarkRelicVaultBorder;
 
     private AppSettings? _settings;
     private AccountMasteryService? _mastery;
@@ -244,6 +270,8 @@ public partial class CraftingPlannerView : System.Windows.Controls.UserControl
     private string? _selectedKey;
     private bool _onlyNeeded = true;
     private bool _initialized;
+    private bool _dirty = true;
+    private System.Windows.Threading.DispatcherTimer? _searchDebounceTimer;
     private int _lastMaxRelicSlots = 3;
     private List<PlannerMaterialRowVm> _currentRows = new();
     private CancellationTokenSource? _autoPriceCts;
@@ -295,7 +323,11 @@ public partial class CraftingPlannerView : System.Windows.Controls.UserControl
         _toggleFavorite = toggleFavorite;
         _codex = codex;
         if (codex != null && !codex.IsLoaded)
-            _ = codex.IndexReady.ContinueWith(_ => Dispatcher.InvokeAsync(() => { if (IsVisible) RefreshPlanner(); }));
+            _ = codex.IndexReady.ContinueWith(_ => Dispatcher.InvokeAsync(() =>
+            {
+                MarkDirty();
+                if (IsVisible) RefreshIfDirty();
+            }));
         foreach (string name in new[] { "全部", "战甲", "武器", "MOD", "赋能", "材料", "遗物", "其他" })
         {
             var tab = new System.Windows.Controls.Button { Content = name, Padding = new Thickness(11, 5, 11, 5),
@@ -306,7 +338,15 @@ public partial class CraftingPlannerView : System.Windows.Controls.UserControl
         GoalFilter.ItemsSource = new[] { "全部", "未完成", "已完成" };
         GoalFilter.SelectedIndex = 0;
         _initialized = true;
-        RefreshPlanner();
+        _dirty = true;
+        if (IsVisible) RefreshPlanner();
+    }
+
+    public void MarkDirty() => _dirty = true;
+
+    public void RefreshIfDirty()
+    {
+        if (_dirty) RefreshPlanner();
     }
 
     private int ComputeMaxRelicSlots(double containerWidth)
@@ -339,6 +379,7 @@ public partial class CraftingPlannerView : System.Windows.Controls.UserControl
         if (!_initialized || _settings == null || _mastery == null || _inventory == null ||
             _market == null || _priceSnapshot == null || _planner == null || _visuals == null)
             return;
+        _dirty = false;
 
         var favUniqueNames = _settings.MasteryFavorites
             .Where(x => !string.IsNullOrWhiteSpace(x))
@@ -648,7 +689,34 @@ public partial class CraftingPlannerView : System.Windows.Controls.UserControl
 
     private void MaterialFilter_Changed(object sender, EventArgs e)
     {
-        if (!_resetting) RefreshPlanner();
+        if (_resetting) return;
+        if (sender is System.Windows.Controls.TextBox)
+        {
+            SchedulePlannerSearch();
+            return;
+        }
+        RefreshPlanner();
+    }
+
+    private void SchedulePlannerSearch()
+    {
+        _searchDebounceTimer ??= CreateDebounceTimer(180, RefreshPlanner);
+        _searchDebounceTimer.Stop();
+        _searchDebounceTimer.Start();
+    }
+
+    private static System.Windows.Threading.DispatcherTimer CreateDebounceTimer(int ms, Action action)
+    {
+        var timer = new System.Windows.Threading.DispatcherTimer(System.Windows.Threading.DispatcherPriority.Background)
+        {
+            Interval = TimeSpan.FromMilliseconds(ms)
+        };
+        timer.Tick += (_, _) =>
+        {
+            timer.Stop();
+            action();
+        };
+        return timer;
     }
 
     private void MaterialPriceBtn_Click(object sender, RoutedEventArgs e)

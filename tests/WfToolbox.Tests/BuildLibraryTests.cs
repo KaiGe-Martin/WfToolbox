@@ -326,4 +326,146 @@ public class BuildLibraryTests
         Assert.Equal(449, BuildLayout.Find(BuildLayoutKind.Weapon)!.MainSlots.First().Y);
         Assert.Equal(950, Assert.Single(BuildLayout.Find(BuildLayoutKind.Railjack)!.Extras).X);
     }
+
+    [Fact]
+    public void BuildImageReaderLocatesMixedBlueAndArchonWarmDotGrids()
+    {
+        using var bmp = new System.Drawing.Bitmap(1015, 379);
+        using (var g = System.Drawing.Graphics.FromImage(bmp))
+        {
+            g.Clear(System.Drawing.Color.FromArgb(18, 20, 26));
+            using var blue = new System.Drawing.SolidBrush(System.Drawing.Color.FromArgb(190, 240, 255));
+            using var warm = new System.Drawing.SolidBrush(System.Drawing.Color.FromArgb(255, 218, 158));
+            int[] xs = [102, 304, 508, 712];
+            // 上排：1 张普通蓝点卡 + 3 张红色执刑官暖金点卡
+            for (int c = 0; c < 4; c++)
+                g.FillRectangle(c == 0 ? blue : warm, xs[c] - 32, 231, 64, 5);
+            // 下排：3 张普通蓝点卡 + 1 张红色执刑官暖金点卡
+            for (int c = 0; c < 4; c++)
+                g.FillRectangle(c < 3 ? blue : warm, xs[c] - 32, 356, 64, 5);
+        }
+
+        var locate = typeof(BuildImageReader).GetMethod("Locate", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!;
+        var grid = locate.Invoke(null, [bmp]);
+        Assert.NotNull(grid);
+        var gt = grid!.GetType();
+        double firstX = (double)gt.GetProperty("FirstX")!.GetValue(grid)!;
+        double firstY = (double)gt.GetProperty("FirstY")!.GetValue(grid)!;
+        double stepX = (double)gt.GetProperty("StepX")!.GetValue(grid)!;
+        double stepY = (double)gt.GetProperty("StepY")!.GetValue(grid)!;
+        Assert.InRange(firstX, 90, 115);
+        Assert.InRange(firstY, 226, 238);
+        Assert.InRange(stepX, 195, 212);
+        Assert.InRange(stepY, 118, 132);
+    }
+
+    [Fact]
+    public void CatalogIncludesRailjackFixesPressurePointAndNormalizesPrimeAndTomeOcr()
+    {
+        var matrix = BuildModCatalog.Find("铁甲矩阵");
+        Assert.NotNull(matrix);
+        Assert.Equal("AURA", matrix.Type);
+
+        var cannon = BuildModCatalog.Find("前装光能炮");
+        Assert.NotNull(cannon);
+        Assert.Equal("RAILJACK", cannon.Type);
+
+        var pressure = BuildModCatalog.Find("压迫点");
+        Assert.NotNull(pressure);
+        Assert.Equal(4, pressure.BaseDrain);
+        Assert.Equal(5, pressure.MaxRank);
+        Assert.Contains("+120%", pressure.Stats);
+
+        Func<BuildMod, bool> mainAllowed = m => m.Type is not ("ARCANE" or "AURA" or "STANCE");
+        var prime = BuildModCatalog.Match("川流不息 Prlme", mainAllowed, out bool primeReview);
+        Assert.Equal("川流不息 Prime", prime?.Name);
+        Assert.False(primeReview);
+
+        var canticle = BuildModCatalog.Match("10hk 颂歌", mainAllowed, out bool canticleReview);
+        Assert.Equal("Lohk 颂歌", canticle?.Name);
+        Assert.False(canticleReview);
+
+        var invocation = BuildModCatalog.Match("Vorne 神祈", mainAllowed, out bool invReview);
+        Assert.Equal("Vome 神祈", invocation?.Name);
+        Assert.False(invReview);
+
+        var shortCard = BuildModCatalog.Match("V膛线", mainAllowed, out bool shortReview);
+        Assert.Equal("膛线", shortCard?.Name);
+        Assert.False(shortReview);
+    }
+
+    [Fact]
+    public void LayoutDetectionCoversBeastClawsSentinelWeaponsRailjackAndRawRivenCleaning()
+    {
+        Assert.Equal(BuildLayoutKind.CompanionWeapon, BuildLayoutReader.DetectLayoutFromTitle("笑面利爪 [30]"));
+        Assert.Equal(BuildLayoutKind.CompanionWeapon, BuildLayoutReader.DetectLayoutFromTitle("冰淞 PRIME [30]"));
+        Assert.Equal(BuildLayoutKind.Railjack, BuildLayoutReader.InferLayout(null, [new(0, "前装光能炮"), new(8, "铁甲矩阵")]));
+
+        Assert.Equal("信条·典客Cali-critatox", BuildImageReader.CleanRawCardText("18-信条·典客Cali-critatox"));
+        Assert.Equal("冰松 Visi-satitox", BuildImageReader.CleanRawCardText("9Y 冰松 Visi-satitox"));
+        Assert.Equal("", BuildImageReader.CleanRawCardText("Le"));
+    }
+
+    [Fact]
+    public void BuildImageReaderIgnoresRightArcaneOrbAndAuraRowWhenLocatingPartialGrid()
+    {
+        using var bmp = new System.Drawing.Bitmap(1015, 380);
+        using (var g = System.Drawing.Graphics.FromImage(bmp))
+        {
+            g.Clear(System.Drawing.Color.FromArgb(18, 20, 26));
+            using var blue = new System.Drawing.SolidBrush(System.Drawing.Color.FromArgb(190, 240, 255));
+            using var warm = new System.Drawing.SolidBrush(System.Drawing.Color.FromArgb(255, 218, 158));
+            int[] xs = [104, 306, 508, 710];
+            // 顶部光环 + 特殊功能（列 1、2）
+            g.FillRectangle(blue, xs[1] - 28, 104, 56, 5);
+            g.FillRectangle(blue, xs[2] - 28, 104, 56, 5);
+            // 主槽第 1 排：前 3 张蓝点 + 第 4 张 0 级卡（无点）
+            for (int c = 0; c < 3; c++) g.FillRectangle(blue, xs[c] - 32, 230, 64, 5);
+            // 主槽第 2 排：1 张暖金执刑官 + 2 张蓝点 + 第 4 张 0 级卡（无点）
+            g.FillRectangle(warm, xs[0] - 32, 354, 64, 5);
+            g.FillRectangle(blue, xs[1] - 32, 354, 64, 5);
+            g.FillRectangle(blue, xs[2] - 32, 354, 64, 5);
+            // 右侧赋能大蓝球（恰好落在列 4，用于回归防右移 1 列）
+            g.FillEllipse(blue, 892, 215, 42, 42);
+        }
+
+        var locate = typeof(BuildImageReader).GetMethod("Locate", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!;
+        var grid = locate.Invoke(null, [bmp]);
+        Assert.NotNull(grid);
+        var gt = grid!.GetType();
+        double firstX = (double)gt.GetProperty("FirstX")!.GetValue(grid)!;
+        double firstY = (double)gt.GetProperty("FirstY")!.GetValue(grid)!;
+        double stepX = (double)gt.GetProperty("StepX")!.GetValue(grid)!;
+        double stepY = (double)gt.GetProperty("StepY")!.GetValue(grid)!;
+        Assert.InRange(firstX, 92, 118);
+        Assert.InRange(firstY, 224, 236);
+        Assert.InRange(stepX, 194, 210);
+        Assert.InRange(stepY, 118, 130);
+    }
+
+    [Fact]
+    public void OverlayCloseButtonDoesNotOverlapAnySlotPillAcrossAllTwelveLayouts()
+    {
+        const int closeW = 116, closeH = 42, pillW = 196, pillH = 40, pad = 16;
+        foreach (var layout in BuildLayout.All)
+        {
+            var (bx, by) = layout.CloseButtonOrigin;
+            int bRight = bx + closeW, bBottom = by + closeH;
+            foreach (var slot in layout.Slots)
+            {
+                bool isArcane = slot.Position is 10 or 11;
+                int dist = isArcane ? 54 : 82;
+                int pLeft = slot.X - pillW / 2, pRight = pLeft + pillW;
+                int pTop = slot.Y - dist - pillH, pBottom = pTop + pillH;
+                bool overlapsPill = !(bRight + pad <= pLeft || pRight + pad <= bx || bBottom + pad <= pTop || pBottom + pad <= by);
+                Assert.False(overlapsPill, $"{layout.Kind} 的关闭配装按钮 ({bx},{by}) 与槽位 {slot.Label} 提示条重叠");
+                if (!isArcane)
+                {
+                    int cLeft = slot.X - 150, cRight = slot.X + 150, cTop = slot.Y - 76, cBottom = slot.Y + 76;
+                    bool overlapsCard = !(bRight + pad <= cLeft || cRight + pad <= bx || bBottom + pad <= cTop || cBottom + pad <= by);
+                    Assert.False(overlapsCard, $"{layout.Kind} 的关闭配装按钮 ({bx},{by}) 与槽位 {slot.Label} 卡面重叠");
+                }
+            }
+        }
+    }
 }

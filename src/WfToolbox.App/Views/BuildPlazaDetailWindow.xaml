@@ -1,0 +1,331 @@
+<Window x:Class="WfToolbox.App.Views.BuildPlazaDetailWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        WindowStartupLocation="CenterOwner"
+        Width="790" SizeToContent="Height" MinWidth="640" MaxHeight="760"
+        ResizeMode="NoResize" ShowInTaskbar="False"
+        FontFamily="{StaticResource AppFontFamily}"
+        Background="{DynamicResource BgCanvas}" Foreground="{DynamicResource TextPrimary}"
+        TextOptions.TextFormattingMode="Display" TextOptions.TextRenderingMode="Grayscale"
+        UseLayoutRounding="True">
+    <Window.Resources>
+        <Style x:Key="DetailMenu" TargetType="ContextMenu">
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ContextMenu">
+                        <Border Background="{DynamicResource PopupBg}" BorderBrush="{DynamicResource PopupBorder}" BorderThickness="1" CornerRadius="8" Padding="4" MinWidth="148">
+                            <ItemsPresenter/>
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="DetailMenuEntry" TargetType="MenuItem">
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimary}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="MenuItem">
+                        <Border x:Name="Highlight" Background="Transparent" CornerRadius="5" Padding="12,6">
+                            <ContentPresenter ContentSource="Header"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsHighlighted" Value="True"><Setter TargetName="Highlight" Property="Background" Value="{DynamicResource BgHover}"/></Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </Window.Resources>
+
+    <DockPanel Margin="20,16,20,18">
+        <!-- 顶部：装备立绘 + 标题 + 徽章 + 标签 + 库存概览 -->
+        <Grid DockPanel.Dock="Top" Margin="0,0,0,12">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+
+            <Border Width="82" Height="82" Background="{DynamicResource BgSubtle}" BorderBrush="{DynamicResource BorderSubtle}"
+                    BorderThickness="1" CornerRadius="10" Padding="6" Margin="0,0,14,0" VerticalAlignment="Center">
+                <Image x:Name="EquipImage" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality"/>
+            </Border>
+
+            <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                <DockPanel Margin="0,0,0,5">
+                    <Border DockPanel.Dock="Right" Background="{DynamicResource BgSubtle}" BorderBrush="{DynamicResource BorderSubtle}"
+                            BorderThickness="1" CornerRadius="5" Padding="8,2" Margin="8,0,0,0" VerticalAlignment="Center"
+                            ToolTip="累计被玩家收藏到配装库的次数">
+                        <TextBlock x:Name="SaveCountText" FontSize="{DynamicResource FontSizeBadge}" FontWeight="SemiBold" Foreground="{DynamicResource AccentGold}"/>
+                    </Border>
+                    <TextBlock x:Name="TitleText" FontSize="{DynamicResource FontSizePageTitle}" FontWeight="Bold"
+                               Foreground="{DynamicResource TextPrimary}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                </DockPanel>
+
+                <WrapPanel VerticalAlignment="Center">
+                    <Border x:Name="FeaturedBadge" Visibility="Collapsed" Background="{DynamicResource AccentGoldSoft}"
+                            BorderBrush="{DynamicResource AccentGold}" BorderThickness="1" CornerRadius="4" Padding="6,1" Margin="0,0,6,4">
+                        <TextBlock Text="★ 精选" FontSize="{DynamicResource FontSizeBadge}" FontWeight="Bold" Foreground="{DynamicResource AccentGold}"/>
+                    </Border>
+                    <Border Background="{DynamicResource AccentSoft}" BorderBrush="{DynamicResource AccentBorder}"
+                            BorderThickness="1" CornerRadius="4" Padding="6,1" Margin="0,0,6,4">
+                        <TextBlock x:Name="CategoryText" FontSize="{DynamicResource FontSizeBadge}" Foreground="{DynamicResource AccentCyan}"/>
+                    </Border>
+                    <Border x:Name="StockBadge" Visibility="Collapsed" BorderThickness="1" CornerRadius="10" Padding="8,1" Margin="0,0,6,4">
+                        <TextBlock x:Name="StockBadgeText" FontSize="{DynamicResource FontSizeBadge}" FontWeight="SemiBold"/>
+                    </Border>
+                    <ItemsControl x:Name="TagChipsControl">
+                        <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Border Background="{DynamicResource BgSubtle}" BorderBrush="{DynamicResource BorderSubtle}"
+                                        BorderThickness="1" CornerRadius="10" Padding="7,1" Margin="0,0,5,4">
+                                    <TextBlock Text="{Binding}" FontSize="{DynamicResource FontSizeBadge}" Foreground="{DynamicResource TextSecondary}"/>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </WrapPanel>
+
+                <TextBlock x:Name="MetaLineText" FontSize="{DynamicResource FontSizeBadge}" Foreground="{DynamicResource TextMuted}" Margin="0,2,0,0"/>
+            </StackPanel>
+        </Grid>
+
+        <!-- 底部操作栏 -->
+        <DockPanel DockPanel.Dock="Bottom" Margin="0,12,0,0">
+            <Button DockPanel.Dock="Right" Content="关闭" Style="{StaticResource ActionBtn}" Padding="14,6" Click="Close_Click"/>
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                <Button x:Name="SaveToMineBtn" Content="＋ 收藏到我的配装" Style="{StaticResource PrimaryBtn}"
+                        Padding="14,6" Margin="0,0,8,0" Click="SaveToMine_Click"/>
+                <Button x:Name="WithdrawBtn" Content="撤回投稿" Style="{StaticResource ActionBtn}" Foreground="{DynamicResource AccentRed}"
+                        Padding="10,6" Margin="0,0,8,0" Visibility="Collapsed" Click="Withdraw_Click"/>
+                <Button x:Name="ReportBtn" Content="举报" Style="{StaticResource ActionBtn}" Foreground="{DynamicResource TextMuted}"
+                        Padding="10,6" Margin="0,0,8,0" Visibility="Collapsed" Click="Report_Click"/>
+                <TextBlock x:Name="FeedbackText" VerticalAlignment="Center" FontSize="{DynamicResource FontSizeMeta}"
+                           Foreground="{DynamicResource AccentGreen}" Margin="4,0,0,0" TextTrimming="CharacterEllipsis" MaxWidth="280"/>
+            </StackPanel>
+        </DockPanel>
+
+        <!-- 中间主体：完整配卡组 + 思路/获取/紫卡 + 全部缺失卡片出处与规划联动 -->
+        <ScrollViewer x:Name="DetailScroll" VerticalScrollBarVisibility="Auto" MaxHeight="560">
+            <StackPanel>
+                <ItemsControl x:Name="SheetsControl">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Border Background="{DynamicResource BgSubtle}" BorderBrush="{DynamicResource BorderSubtle}"
+                                    BorderThickness="1" CornerRadius="10" Padding="12,10" Margin="0,0,0,10">
+                                <StackPanel>
+                                    <DockPanel Margin="0,0,0,8">
+                                        <ItemsControl DockPanel.Dock="Right" ItemsSource="{Binding ExtraChips}">
+                                            <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate>
+                                                    <Border Background="{Binding ChipBg}" BorderBrush="{Binding ChipBorder}" BorderThickness="1"
+                                                            CornerRadius="5" Padding="7,2" Margin="6,0,0,2">
+                                                        <StackPanel Orientation="Horizontal">
+                                                            <TextBlock Text="{Binding Prefix}" Foreground="{Binding ChipFg}" FontSize="{DynamicResource FontSizeBadge}" FontWeight="Bold" Margin="0,0,4,0"/>
+                                                            <TextBlock Text="{Binding NameZh}" Foreground="{Binding ChipFg}" FontSize="{DynamicResource FontSizeMeta}" FontWeight="SemiBold"/>
+                                                        </StackPanel>
+                                                    </Border>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                            <Border Background="{Binding RoleBg}" BorderBrush="{Binding RoleBorder}" BorderThickness="1"
+                                                    CornerRadius="4" Padding="6,1" Margin="0,0,7,0" VerticalAlignment="Center">
+                                                <TextBlock Text="{Binding RoleLabel}" Foreground="{Binding RoleFg}"
+                                                           FontSize="{DynamicResource FontSizeBadge}" FontWeight="Bold"/>
+                                            </Border>
+                                            <TextBlock Text="{Binding SheetCaption}" FontSize="{DynamicResource FontSizeBody}" FontWeight="Bold"
+                                                       Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center"/>
+                                        </StackPanel>
+                                    </DockPanel>
+
+                                    <!-- 方案 B 单件装备上下文：移植技能 / 执刑官源力石 / 独立紫卡 / 灵化进化 -->
+                                    <Border Visibility="{Binding ContextVisibility}" Margin="0,0,0,8" Padding="9,6"
+                                            CornerRadius="7" Background="{DynamicResource BgCard}"
+                                            BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1">
+                                        <StackPanel>
+                                            <DockPanel Visibility="{Binding HelminthVisibility}" Margin="0,0,0,3">
+                                                <Border DockPanel.Dock="Left" Background="{DynamicResource AccentSoft}" BorderBrush="{DynamicResource AccentBorder}"
+                                                        BorderThickness="1" CornerRadius="4" Padding="5,1" Margin="0,0,7,0" VerticalAlignment="Center">
+                                                    <TextBlock Text="移植技能" FontSize="{DynamicResource FontSizeMicro}" FontWeight="SemiBold"
+                                                               Foreground="{DynamicResource AccentPrimary}"/>
+                                                </Border>
+                                                <TextBlock Text="{Binding Helminth}" FontSize="{DynamicResource FontSizeMeta}" FontWeight="SemiBold"
+                                                           Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center" TextWrapping="Wrap"/>
+                                            </DockPanel>
+
+                                            <DockPanel Visibility="{Binding ShardsVisibility}" Margin="0,0,0,3">
+                                                <Border DockPanel.Dock="Left" Background="{DynamicResource AccentGoldSoft}" BorderBrush="{DynamicResource AccentGold}"
+                                                        BorderThickness="1" CornerRadius="4" Padding="5,1" Margin="0,2,7,0" VerticalAlignment="Top">
+                                                    <TextBlock Text="执刑官源力石" FontSize="{DynamicResource FontSizeMicro}" FontWeight="SemiBold"
+                                                               Foreground="{DynamicResource AccentGold}"/>
+                                                </Border>
+                                                <ItemsControl ItemsSource="{Binding Shards}">
+                                                    <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                                                    <ItemsControl.ItemTemplate>
+                                                        <DataTemplate>
+                                                            <Border Background="{DynamicResource BgSubtle}" BorderBrush="{DynamicResource BorderSubtle}"
+                                                                    BorderThickness="1" CornerRadius="10" Padding="7,1" Margin="0,0,5,3">
+                                                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                                    <Rectangle Width="7" Height="7" RadiusX="1.5" RadiusY="1.5" Fill="{Binding ColorBrush}"
+                                                                               Margin="0,0,5,0" VerticalAlignment="Center" RenderTransformOrigin="0.5,0.5">
+                                                                        <Rectangle.RenderTransform>
+                                                                            <RotateTransform Angle="45"/>
+                                                                        </Rectangle.RenderTransform>
+                                                                    </Rectangle>
+                                                                    <TextBlock Text="{Binding Label}" FontSize="{DynamicResource FontSizeBadge}"
+                                                                               Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center"/>
+                                                                </StackPanel>
+                                                            </Border>
+                                                        </DataTemplate>
+                                                    </ItemsControl.ItemTemplate>
+                                                </ItemsControl>
+                                            </DockPanel>
+
+                                            <DockPanel Visibility="{Binding RivenVisibility}" Margin="0,0,0,3">
+                                                <Border DockPanel.Dock="Left" Background="{DynamicResource AccentPurpleSoft}" BorderBrush="{DynamicResource AccentPurple}"
+                                                        BorderThickness="1" CornerRadius="4" Padding="5,1" Margin="0,2,7,0" VerticalAlignment="Top">
+                                                    <TextBlock Text="{Binding RivenComboLabel}" FontSize="{DynamicResource FontSizeMicro}" FontWeight="SemiBold"
+                                                               Foreground="{DynamicResource AccentPurple}"/>
+                                                </Border>
+                                                <ItemsControl ItemsSource="{Binding RivenChips}">
+                                                    <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                                                    <ItemsControl.ItemTemplate>
+                                                        <DataTemplate>
+                                                            <Border Background="{Binding BgBrush}" BorderBrush="{Binding BorderBrush}"
+                                                                    BorderThickness="1" CornerRadius="5" Padding="6,1" Margin="0,0,5,3">
+                                                                <TextBlock Text="{Binding Text}" FontSize="{DynamicResource FontSizeBadge}"
+                                                                           FontWeight="SemiBold" Foreground="{Binding FgBrush}"/>
+                                                            </Border>
+                                                        </DataTemplate>
+                                                    </ItemsControl.ItemTemplate>
+                                                </ItemsControl>
+                                            </DockPanel>
+
+                                            <DockPanel Visibility="{Binding IncarnonVisibility}">
+                                                <Border DockPanel.Dock="Left" Background="{DynamicResource AccentSoft}" BorderBrush="{DynamicResource AccentCyan}"
+                                                        BorderThickness="1" CornerRadius="4" Padding="5,1" Margin="0,0,7,0" VerticalAlignment="Center">
+                                                    <TextBlock Text="灵化进化" FontSize="{DynamicResource FontSizeMicro}" FontWeight="SemiBold"
+                                                               Foreground="{DynamicResource AccentCyan}"/>
+                                                </Border>
+                                                <TextBlock Text="{Binding IncarnonTree}" FontSize="{DynamicResource FontSizeMeta}" FontWeight="SemiBold"
+                                                           Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center" TextWrapping="Wrap"/>
+                                            </DockPanel>
+                                        </StackPanel>
+                                    </Border>
+
+                                    <!-- 主卡槽矩阵 -->
+                                    <ItemsControl ItemsSource="{Binding MainSlotChips}">
+                                        <ItemsControl.ItemsPanel>
+                                            <ItemsPanelTemplate><UniformGrid Columns="{Binding Columns}"/></ItemsPanelTemplate>
+                                        </ItemsControl.ItemsPanel>
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <Border Background="{Binding ChipBg}" BorderBrush="{Binding ChipBorder}" BorderThickness="1"
+                                                        CornerRadius="4,8,4,8" Height="62" Margin="0,0,6,6" ClipToBounds="True">
+                                                    <Grid>
+                                                        <Image Source="{Binding WatermarkIcon}" Width="44" Height="44"
+                                                               HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,-4,-6"
+                                                               Opacity="{Binding WatermarkOpacity}" IsHitTestVisible="False"
+                                                               RenderOptions.BitmapScalingMode="HighQuality"/>
+                                                        <Border Height="2" VerticalAlignment="Top" Background="{Binding TopAccent}" CornerRadius="4,8,0,0" Opacity="0.88"/>
+                                                        <TextBlock Text="{Binding SubMeta}" Foreground="{DynamicResource TextMuted}" FontSize="{DynamicResource FontSizeBadge}"
+                                                                   HorizontalAlignment="Left" VerticalAlignment="Top" Margin="6,3,0,0"/>
+                                                        <TextBlock Text="{Binding NameZh}" Foreground="{Binding ChipFg}" FontSize="{DynamicResource FontSizeBody}" FontWeight="SemiBold"
+                                                                   TextWrapping="Wrap" TextAlignment="Center" VerticalAlignment="Center" HorizontalAlignment="Center" Margin="6,10,6,10"/>
+                                                        <TextBlock Text="{Binding StatusBadge}" Foreground="{Binding StatusFg}" FontSize="{DynamicResource FontSizeBadge}" FontWeight="Bold"
+                                                                   HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,6,3"/>
+                                                    </Grid>
+                                                </Border>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </StackPanel>
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+
+                <!-- 思路 / 获取方式 / 紫卡 -->
+                <Border x:Name="FooterCard" Background="{DynamicResource BgSubtle}" BorderBrush="{DynamicResource BorderSubtle}"
+                        BorderThickness="1" CornerRadius="10" Padding="12,10">
+                    <StackPanel>
+                        <TextBlock x:Name="SummaryRow" TextWrapping="Wrap" FontSize="{DynamicResource FontSizeMeta}" Foreground="{DynamicResource TextSecondary}" Margin="0,0,0,4">
+                            <Run Text="💡 配装思路：" FontWeight="SemiBold" Foreground="{DynamicResource AccentCyan}"/>
+                            <Run x:Name="SummaryRun"/>
+                        </TextBlock>
+                        <TextBlock x:Name="AcquisitionRow" TextWrapping="Wrap" FontSize="{DynamicResource FontSizeMeta}" Foreground="{DynamicResource TextSecondary}" Margin="0,0,0,4">
+                            <Run Text="📍 获取方式：" FontWeight="SemiBold" Foreground="{DynamicResource AccentGold}"/>
+                            <Run x:Name="AcquisitionRun"/>
+                        </TextBlock>
+                        <TextBlock x:Name="RivenRow" TextWrapping="Wrap" FontSize="{DynamicResource FontSizeMeta}" Foreground="{DynamicResource TextSecondary}">
+                            <Run Text="💎 紫卡参考：" FontWeight="SemiBold" Foreground="{DynamicResource AccentPurple}"/>
+                            <Run x:Name="RivenRun"/>
+                        </TextBlock>
+                    </StackPanel>
+                </Border>
+
+                <!-- 打开即直接展示全部缺失卡片的离线出处与规划/购买入口 -->
+                <Border x:Name="MissingCardsPanel" Visibility="Collapsed" Margin="0,10,0,0" Padding="12,10"
+                        CornerRadius="10" Background="{DynamicResource BgSubtle}"
+                        BorderBrush="{DynamicResource AccentRed}" BorderThickness="1">
+                    <ItemsControl x:Name="MissingCardsList">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Border BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="{Binding SeparatorThickness}"
+                                        Padding="{Binding ItemPadding}" Margin="{Binding ItemMargin}">
+                                    <StackPanel>
+                                        <DockPanel Margin="0,0,0,7">
+                                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                                                <Button Content="＋ 添加规划" Style="{StaticResource ActionBtn}"
+                                                        Foreground="{DynamicResource AccentPrimary}" Padding="9,3" Margin="0,0,6,0"
+                                                        Visibility="{Binding AddGoalVisibility}" Tag="{Binding}"
+                                                        ToolTip="将该缺失卡片加入「刷取与制作规划」" Click="AddMissingGoal_Click"/>
+                                                <Button Content="前往购买" Style="{StaticResource ActionBtn}"
+                                                        Padding="9,3" Visibility="{Binding BuyVisibility}" Tag="{Binding}"
+                                                        ToolTip="关闭弹窗并在市场查询该卡片卖单" Click="BuyMissing_Click"/>
+                                            </StackPanel>
+                                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                <TextBlock Text="{Binding Title}" FontSize="{DynamicResource FontSizeBody}"
+                                                           FontWeight="Bold" Foreground="{DynamicResource AccentRed}" VerticalAlignment="Center"/>
+                                                <TextBlock Text="{Binding CountText}" Margin="8,0,0,0" FontSize="{DynamicResource FontSizeBadge}"
+                                                           Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center"/>
+                                            </StackPanel>
+                                        </DockPanel>
+                                        <ItemsControl ItemsSource="{Binding Sources}" Visibility="{Binding SourcesVisibility}">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate>
+                                                    <Grid Margin="0,0,0,4">
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="Auto"/>
+                                                            <ColumnDefinition Width="*"/>
+                                                        </Grid.ColumnDefinitions>
+                                                        <Border Grid.Column="0" Background="{DynamicResource BgElevated}" BorderBrush="{DynamicResource BorderSubtle}"
+                                                                BorderThickness="1" CornerRadius="4" Padding="6,1" Margin="0,1,8,0" VerticalAlignment="Top">
+                                                            <TextBlock Text="{Binding Kind}" FontSize="{DynamicResource FontSizeMicro}"
+                                                                       FontWeight="SemiBold" Foreground="{DynamicResource AccentCyan}"/>
+                                                        </Border>
+                                                        <TextBlock Grid.Column="1" TextWrapping="Wrap" FontSize="{DynamicResource FontSizeMeta}"
+                                                                   Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center">
+                                                            <Run Text="{Binding Where, Mode=OneWay}" FontWeight="SemiBold"/>
+                                                            <Run Text="  ·  " Foreground="{DynamicResource TextMuted}"/>
+                                                            <Run Text="{Binding Detail, Mode=OneWay}" Foreground="{DynamicResource TextSecondary}"/>
+                                                        </TextBlock>
+                                                    </Grid>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                        <TextBlock Visibility="{Binding EmptyVisibility}"
+                                                   Text="暂未收录该卡片的离线掉落出处，可直接点击右侧「＋ 添加规划」或「前往购买」。"
+                                                   FontSize="{DynamicResource FontSizeMeta}" Foreground="{DynamicResource TextMuted}" TextWrapping="Wrap"/>
+                                    </StackPanel>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </Border>
+            </StackPanel>
+        </ScrollViewer>
+    </DockPanel>
+</Window>

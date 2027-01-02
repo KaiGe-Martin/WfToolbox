@@ -59,6 +59,7 @@ public sealed class MarketWatchService(AppSettings settings, Func<string> self) 
         public DateTime Next;
         public HashSet<string> Pending = [];
     }
+    private readonly object _stateGate = new();
     private readonly Dictionary<MarketWatchItem, State> _states = new();
     private readonly Dictionary<string,(DateTime Day, string Json)> _history = new();
     private readonly Dictionary<string,DateTime> _alerted = new();
@@ -70,17 +71,25 @@ public sealed class MarketWatchService(AppSettings settings, Func<string> self) 
     public event Action? Changed;
     public event Action<MarketWatchAlertInfo>? Alert;
 
-    public MarketWatchSnapshot GetSnapshot(MarketWatchItem item) =>
-        _states.TryGetValue(item, out var s)
-            ? new MarketWatchSnapshot(s.Best, s.SevenDayAverage, s.UpdatedUtc, s.Ready)
-            : new MarketWatchSnapshot(null, null, null, false);
+    public MarketWatchSnapshot GetSnapshot(MarketWatchItem item)
+    {
+        lock (_stateGate)
+        {
+            return _states.TryGetValue(item, out var s)
+                ? new MarketWatchSnapshot(s.Best, s.SevenDayAverage, s.UpdatedUtc, s.Ready)
+                : new MarketWatchSnapshot(null, null, null, false);
+        }
+    }
 
     public void RequestRefreshAll()
     {
-        foreach (var state in _states.Values)
+        lock (_stateGate)
         {
-            state.Next = DateTime.MinValue;
-            state.Ready = false;
+            foreach (var state in _states.Values)
+            {
+                state.Next = DateTime.MinValue;
+                state.Ready = false;
+            }
         }
         SetStatus("正在队列刷新关注行情…");
     }
@@ -90,9 +99,16 @@ public sealed class MarketWatchService(AppSettings settings, Func<string> self) 
 
     public void Sync()
     {
-        foreach (var item in _states.Keys.Except(settings.MarketWatches).ToArray()) _states.Remove(item);
-        foreach (var item in settings.MarketWatches) _states.TryAdd(item,new State());
-        if (_states.Count == 0) { Dispose(); LastSyncedUtc = null; SetStatus("尚未关注物品"); return; }
+        bool empty;
+        lock (_stateGate)
+        {
+            foreach (var item in _states.Keys.Except(settings.MarketWatches).ToArray()) _states.Remove(item);
+            foreach (var item in settings.MarketWatches) _states.TryAdd(item, new State());
+            var activeSlugs = _states.Keys.Select(x => x.Slug).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            foreach (var slug in _history.Keys.Where(k => !activeSlugs.Contains(k)).ToArray()) _history.Remove(slug);
+            empty = _states.Count == 0;
+        }
+        if (empty) { Dispose(); LastSyncedUtc = null; SetStatus("尚未关注物品"); return; }
         if (_run == null) { _run = new(); _ = ListenAsync(_run.Token); }
     }
 
@@ -182,15 +198,18 @@ public sealed class MarketWatchService(AppSettings settings, Func<string> self) 
     private void NewOrder(JsonElement raw)
     {
         if (!raw.TryGetProperty("type",out var type) || type.GetString() is not ("buy" or "sell") || !raw.TryGetProperty("itemId",out var id)) return;
-        foreach (var (item,state) in _states)
+        lock (_stateGate)
         {
-            if (item.Id != id.GetString() || type.GetString() != (item.Selling ? "buy" : "sell")) continue;
-            var order = MarketService.ParseOrderElement(raw,item.Name,!item.Selling);
-            if (order == null || order.Id.Length == 0 || !item.Matches(order) || _alerted.ContainsKey(order.Id)) continue;
-            if (!state.Ready || DateTime.UtcNow >= state.Next || state.Best == null ||
-                MatchesTargetPrice(order.Platinum, item.TargetPrice, item.Selling) ||
-                (item.Selling ? order.Platinum >= state.Best : order.Platinum <= state.Best))
-                state.Pending.Add(order.Id);
+            foreach (var (item,state) in _states)
+            {
+                if (item.Id != id.GetString() || type.GetString() != (item.Selling ? "buy" : "sell")) continue;
+                var order = MarketService.ParseOrderElement(raw,item.Name,!item.Selling);
+                if (order == null || order.Id.Length == 0 || !item.Matches(order) || _alerted.ContainsKey(order.Id)) continue;
+                if (!state.Ready || DateTime.UtcNow >= state.Next || state.Best == null ||
+                    MatchesTargetPrice(order.Platinum, item.TargetPrice, item.Selling) ||
+                    (item.Selling ? order.Platinum >= state.Best : order.Platinum <= state.Best))
+                    state.Pending.Add(order.Id);
+            }
         }
     }
 
@@ -219,45 +238,68 @@ public sealed class MarketWatchService(AppSettings settings, Func<string> self) 
         while (!token.IsCancellationRequested)
         {
             var now = DateTime.UtcNow;
-            var (item,state) = _states.Where(x => x.Value.Next <= now && (!x.Value.Ready || x.Value.Pending.Count > 0))
-                .OrderBy(x => x.Value.Next).FirstOrDefault();
-            if (item == null) { await Task.Delay(1000,token); continue; }
-            var candidates = state.Pending;
-            state.Pending = [];
+            MarketWatchItem? item;
+            State? state;
+            HashSet<string> candidates;
+            lock (_stateGate)
+            {
+                (item, state) = _states.Where(x => x.Value.Next <= now && (!x.Value.Ready || x.Value.Pending.Count > 0))
+                    .OrderBy(x => x.Value.Next).FirstOrDefault();
+                if (item == null || state == null)
+                    candidates = [];
+                else
+                {
+                    candidates = state.Pending;
+                    state.Pending = [];
+                }
+            }
+            if (item == null || state == null) { await Task.Delay(1000,token); continue; }
             try
             {
                 var json = await GetAsync(item.TopUrl(), token);
                 var book = MarketService.ParseTopOrdersJson(new MarketItemEntry { Slug = item.Slug },json);
                 var offers = (item.Selling ? book.TopBuyOrders : book.TopOrders)
                     .Where(o => item.Matches(o) && o.Status is "ingame" or "online").ToList();
-                state.Best = offers.Count == 0 ? null : item.Selling ? offers.Max(o => o.Platinum) : offers.Min(o => o.Platinum);
-                state.UpdatedUtc = DateTime.UtcNow;
-                state.Ready = true;
+                var computedBest = offers.Count == 0 ? (int?)null : item.Selling ? offers.Max(o => o.Platinum) : offers.Min(o => o.Platinum);
+                var updatedUtc = DateTime.UtcNow;
 
                 var day = DateTime.UtcNow.Date;
-                if (!_history.TryGetValue(item.Slug, out var cached) || cached.Day != day)
+                bool needHistory;
+                (DateTime Day, string Json) hist = default;
+                lock (_stateGate)
+                    needHistory = !_history.TryGetValue(item.Slug, out hist) || hist.Day != day;
+                if (needHistory)
                 {
                     try
                     {
                         var history = await GetAsync($"https://api.warframe.market/v1/items/{Uri.EscapeDataString(item.Slug)}/statistics", token);
-                        _history[item.Slug] = cached = (day, history);
+                        hist = (day, history);
+                        lock (_stateGate) _history[item.Slug] = hist;
                     }
                     catch (HttpRequestException ex) when (ex.StatusCode != HttpStatusCode.Forbidden) { }
                 }
                 IReadOnlyList<TradeDay> days = [];
-                if (_history.TryGetValue(item.Slug, out var hist))
+                double? computedAvg = state.SevenDayAverage;
+                if (!string.IsNullOrEmpty(hist.Json))
                 {
                     try
                     {
                         var refOrder = offers.FirstOrDefault() ?? item.AsComparableOrder();
                         days = MarketTradeWeek.Parse(hist.Json, day, refOrder);
-                        state.SevenDayAverage = days.Count > 0 ? Math.Round(MarketTradeWeek.Average(days), 1) : null;
+                        computedAvg = days.Count > 0 ? Math.Round(MarketTradeWeek.Average(days), 1) : null;
                     }
                     catch (Exception ex) when (ex is JsonException or KeyNotFoundException or FormatException or InvalidOperationException) { }
                 }
 
-                if (!_states.TryGetValue(item, out var current) || current != state) continue;
-                foreach (var key in _alerted.Where(x => x.Value < day.AddDays(-1)).Select(x => x.Key).ToArray()) _alerted.Remove(key);
+                lock (_stateGate)
+                {
+                    if (!_states.TryGetValue(item, out var current) || current != state) continue;
+                    state.Best = computedBest;
+                    state.UpdatedUtc = updatedUtc;
+                    state.Ready = true;
+                    state.SevenDayAverage = computedAvg;
+                    foreach (var key in _alerted.Where(x => x.Value < day.AddDays(-1)).Select(x => x.Key).ToArray()) _alerted.Remove(key);
+                }
 
                 // 轨道 A：用户设置了明确目标价时，只要在线最优单达标立即提醒（不要求比次优价低 10%）
                 if (item.TargetPrice is int target and > 0 && state.Best is int best && MatchesTargetPrice(best, target, item.Selling))

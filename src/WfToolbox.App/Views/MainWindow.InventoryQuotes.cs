@@ -38,7 +38,7 @@ public partial class MainWindow
     private void TickInventoryQuotes()
     {
         var now = DateTimeOffset.UtcNow;
-        if (_quoteReady && _quoteJob?.IsCompleted != false && _settings.InventorySyncEnabled && _inventory.HasSnapshot && now >= _nextInventoryQuotes)
+        if (_quoteReady && _quoteJob?.IsCompleted != false && _inventory.HasSnapshot && now >= _nextInventoryQuotes)
             StartInventoryQuotes(manual: false);
 
         if (!Page1.IsVisible && !Page13.IsVisible) return;
@@ -61,7 +61,7 @@ public partial class MainWindow
         var now = DateTimeOffset.UtcNow;
         if (!_quoteReady)
             _quoteMessage = "正在读取上次查价缓存。";
-        else if (!_settings.InventorySyncEnabled || !_inventory.HasSnapshot)
+        else if (!_inventory.HasSnapshot)
             _quoteMessage = "请先同步或导入本机库存。";
         else if (now - _inventoryQuotes.LastManualRefresh < ManualQuoteCooldown)
             _quoteMessage = "查价间隔未到。";
@@ -139,7 +139,7 @@ public partial class MainWindow
         {
             int consecutiveFailures = 0;
             var nextSave = DateTimeOffset.UtcNow.AddMinutes(1);
-            while (pending.Count > 0 && _settings.InventorySyncEnabled)
+            while (pending.Count > 0 && _inventory.HasSnapshot)
             {
                 token.ThrowIfCancellationRequested();
                 if (_priorityChanged)
@@ -194,10 +194,10 @@ public partial class MainWindow
                 }
                 await Dispatcher.Yield(DispatcherPriority.Background);
             }
-            if (_settings.InventorySyncEnabled && pending.Count == 0 && _quoteFailed == 0)
+            if (_inventory.HasSnapshot && pending.Count == 0 && _quoteFailed == 0)
                 _inventoryQuotes.LastCompletedRefresh = DateTimeOffset.UtcNow;
             if (_manualQuotes)
-                _quoteMessage = !_settings.InventorySyncEnabled ? "库存同步已关闭，已停止查价。" : _quoteFailed > 0
+                _quoteMessage = !_inventory.HasSnapshot ? "库存缓存已清空，已停止查价。" : _quoteFailed > 0
                     ? $"已查 {_quoteProcessed - _quoteFailed} 项，{_quoteFailed} 项暂未更新。"
                     : "";
         }

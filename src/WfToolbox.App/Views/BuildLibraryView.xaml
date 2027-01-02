@@ -32,15 +32,17 @@
         <DataTemplate x:Key="BuildRow">
             <Grid Margin="0,3">
                 <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                <StackPanel>
-                    <TextBlock Text="{Binding DisplayName}" TextTrimming="CharacterEllipsis" ToolTip="{Binding DisplayName}" FontWeight="SemiBold"/>
-                    <TextBlock Text="{Binding DateText}" FontSize="{DynamicResource FontSizeBadge}" Foreground="{DynamicResource TextSecondary}" Margin="0,3,0,0"/>
-                </StackPanel>
-                <Button x:Name="FavoriteStar" Grid.Column="1" VerticalAlignment="Top" Click="Favorite_Click" Cursor="Hand" Width="24" Height="24" Margin="3,-3,-3,0"
+                <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                <TextBlock Grid.Row="0" Grid.Column="0" Text="{Binding DisplayName}" TextTrimming="CharacterEllipsis" FontWeight="SemiBold"/>
+                <Button x:Name="FavoriteStar" Grid.Row="0" Grid.RowSpan="2" Grid.Column="1" VerticalAlignment="Top" Click="Favorite_Click" Cursor="Hand" Width="24" Height="24" Margin="3,-3,-3,0"
                         FontFamily="Segoe UI Symbol" FontSize="{DynamicResource FontSizePageTitle}" Content="☆" Foreground="{DynamicResource TextSecondary}" ToolTip="加入收藏" AutomationProperties.Name="加入收藏">
                     <Button.Template><ControlTemplate TargetType="Button"><Border Background="Transparent"><ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/></Border></ControlTemplate></Button.Template>
                 </Button>
-                <Border x:Name="DropLine" Grid.ColumnSpan="2" Height="2" Background="{DynamicResource AccentPrimary}" Visibility="Collapsed" IsHitTestVisible="False"/>
+                <TextBlock Grid.Row="1" Grid.Column="0" Text="{Binding DateText}" FontSize="{DynamicResource FontSizeBadge}"
+                           Foreground="{DynamicResource TextSecondary}" TextTrimming="CharacterEllipsis" Margin="0,3,0,0"/>
+                <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding SheetCountText}" FontSize="{DynamicResource FontSizeMicro}"
+                           Foreground="{DynamicResource AccentPrimary}" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="4,3,0,0"/>
+                <Border x:Name="DropLine" Grid.RowSpan="2" Grid.ColumnSpan="2" Height="2" Background="{DynamicResource AccentPrimary}" Visibility="Collapsed" IsHitTestVisible="False"/>
             </Grid>
             <DataTemplate.Triggers>
                 <DataTrigger Binding="{Binding Tag,RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="Above">
@@ -68,7 +70,7 @@
                             <Rectangle IsHitTestVisible="False" Opacity=".24"><Rectangle.Fill><LinearGradientBrush StartPoint="0,0" EndPoint=".92,1">
                                 <GradientStop Color="{Binding FrameColor}" Offset="0"/><GradientStop Color="Transparent" Offset=".78"/>
                             </LinearGradientBrush></Rectangle.Fill></Rectangle>
-                            <Image Source="{Binding Native.Icon}" HorizontalAlignment="Right" VerticalAlignment="Bottom" Width="64" Height="64" Margin="0,0,3,5" Opacity=".055" IsHitTestVisible="False"/>
+                            <Image Source="{Binding WatermarkIcon}" HorizontalAlignment="Right" VerticalAlignment="Bottom" Width="64" Height="64" Margin="0,0,3,5" Opacity="{Binding WatermarkOpacity}" IsHitTestVisible="False"/>
                             <Path IsHitTestVisible="False" Data="M0,8 L8,0 31,0 M0,13 L13,0" Stroke="{Binding FrameColor}" HorizontalAlignment="Left" VerticalAlignment="Top" Opacity=".85"/>
                             <Path IsHitTestVisible="False" Data="M0,10 L21,10 31,0 M21,10 L26,10 31,5" Stroke="{Binding FrameColor}" HorizontalAlignment="Right" VerticalAlignment="Bottom" Opacity=".75"/>
                             <ContentPresenter Margin="7,3"/>
@@ -125,23 +127,31 @@
                     <Border Style="{StaticResource WorkspaceDivider}"/>
                     <WrapPanel VerticalAlignment="Center">
                         <Button x:Name="BtnMyBuildsTab" Content="我的配装" Style="{StaticResource SegPillActiveBtn}" Margin="0,0,6,0" Click="SwitchBuildTab_Click" Tag="mine"/>
-                        <Button x:Name="BtnRecBuildsTab" Content="★ 推荐配装" Style="{StaticResource SegPillBtn}" Click="SwitchBuildTab_Click" Tag="recommended"/>
+                        <Button x:Name="BtnPlazaTab" Content="★ 配装广场" Style="{StaticResource SegPillBtn}" Click="SwitchBuildTab_Click" Tag="plaza"/>
                     </WrapPanel>
                 </DockPanel>
-                <WrapPanel x:Name="MyBuildsHeaderActions" VerticalAlignment="Center">
-                    <Button x:Name="ImportShareBtn" Content="导入分享码" Style="{StaticResource ActionBtn}" Padding="10,5" Margin="0,0,8,0"
-                            ToolTip="粘贴好友分享的 WFTB1:... 口令一键无损导入配装" Click="ImportShare_Click"/>
-                    <Button x:Name="PasteBtn" Content="＋ 粘贴截图   Ctrl+V" Style="{StaticResource PrimaryBtn}" Padding="12,5" Click="Paste_Click"/>
-                </WrapPanel>
+                <Grid VerticalAlignment="Center">
+                    <WrapPanel x:Name="MyBuildsHeaderActions" VerticalAlignment="Center">
+                        <Button x:Name="SyncGameBuildsBtn" Content="从游戏同步" Style="{StaticResource ActionBtn}" Foreground="{DynamicResource AccentPrimary}" Padding="10,5" Margin="0,0,8,0"
+                                ToolTip="从本机库存快照自由筛选战甲、显赫、宠物或武器配卡（无需全选），一键无损导入" Click="SyncGameBuilds_Click"/>
+                        <Button Content="＋ 粘贴截图   Ctrl+V" Style="{StaticResource PrimaryBtn}" Padding="12,5" Click="Paste_Click"/>
+                    </WrapPanel>
+                    <WrapPanel x:Name="PlazaHeaderActions" VerticalAlignment="Center" Visibility="Collapsed">
+                        <TextBlock x:Name="PlazaSourceLabel" Text="内置精选" Foreground="{DynamicResource TextMuted}"
+                                   FontSize="{DynamicResource FontSizeBadge}" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                        <Button x:Name="PlazaRefreshBtn" Content="↻ 刷新广场" Style="{StaticResource ActionBtn}" Padding="10,5"
+                                ToolTip="从云端同步最新社区配装与精选列表" Click="PlazaRefresh_Click"/>
+                    </WrapPanel>
+                </Grid>
             </views:WorkspaceHeaderPanel>
         </Border>
         <TextBlock x:Name="Status" DockPanel.Dock="Bottom" Foreground="{DynamicResource TextSecondary}" FontSize="{DynamicResource FontSizeMeta}" Margin="18,0,16,8" TextWrapping="Wrap"/>
         <Grid Margin="{StaticResource WorkspaceInset}">
-        <Grid x:Name="MyBuildsPanel">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="1*" MinWidth="108" MaxWidth="190"/>
-                <ColumnDefinition Width="3*"/>
-            </Grid.ColumnDefinitions>
+            <Grid x:Name="MyBuildsPanel">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="1*" MinWidth="108" MaxWidth="190"/>
+                    <ColumnDefinition Width="3*"/>
+                </Grid.ColumnDefinitions>
             <Border Margin="0,0,10,0" Background="{DynamicResource BgSubtle}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1" CornerRadius="8" Padding="6">
             <DockPanel>
                 <Button DockPanel.Dock="Top" Content="手动新增配卡" Style="{StaticResource ActionBtn}" Foreground="{DynamicResource AccentPrimary}"
@@ -159,75 +169,86 @@
                     </StackPanel>
                     <ScrollViewer x:Name="Editor" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Visibility="Collapsed">
                         <StackPanel Margin="2">
-                            <DockPanel Margin="0,0,0,6">
-                                <Grid HorizontalAlignment="Left" Margin="0,0,6,0">
-                                    <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                                    <TextBox x:Name="NameBox" FontSize="{DynamicResource FontSizeSectionTitle}" FontWeight="SemiBold" MinWidth="45" Foreground="{DynamicResource TextPrimary}"
-                                             CaretBrush="{DynamicResource AccentPrimary}" VerticalContentAlignment="Center" ToolTip="点击修改配装名"
-                                             AutomationProperties.Name="配装标题" GotKeyboardFocus="Title_Focused" LostKeyboardFocus="Title_Blur" PreviewKeyDown="Title_Key">
-                                        <TextBox.Template><ControlTemplate TargetType="TextBox">
-                                            <Grid Background="Transparent">
-                                                <TextBlock x:Name="Caption" Text="{TemplateBinding Tag}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
-                                                <DockPanel x:Name="TitleEditor" Visibility="Hidden">
-                                                    <Button DockPanel.Dock="Right" Style="{StaticResource InputClearButton}"
-                                                            Command="{x:Static views:InputCommands.Clear}" CommandTarget="{Binding RelativeSource={RelativeSource TemplatedParent}}"/>
-                                                    <ScrollViewer x:Name="PART_ContentHost" VerticalAlignment="Center"/>
-                                                </DockPanel>
-                                            </Grid>
-                                            <ControlTemplate.Triggers><Trigger Property="IsKeyboardFocused" Value="True">
-                                                <Setter TargetName="Caption" Property="Visibility" Value="Hidden"/>
-                                                <Setter TargetName="TitleEditor" Property="Visibility" Value="Visible"/>
-                                            </Trigger></ControlTemplate.Triggers>
-                                        </ControlTemplate></TextBox.Template>
-                                    </TextBox>
-                                    <Button x:Name="ShareButton" Grid.Column="1" Content="分享配装" Style="{StaticResource ActionBtn}" Foreground="{DynamicResource AccentPrimary}" Padding="8,2" Margin="8,0,0,0"
-                                            ToolTip="生成离线分享口令 WFTB1:...，发给好友即可一键无损导入" Click="ShareBuild_Click"/>
-                                    <Button x:Name="DeleteButton" Grid.Column="2" Content="删除整套" Style="{StaticResource ActionBtn}" Foreground="{DynamicResource AccentRed}" Padding="6,2" Margin="6,0,0,0" Click="Delete_Click"/>
-                                </Grid>
-                            </DockPanel>
+                            <!-- 1. 顶部整套配装标题与状态栏 -->
+                            <Border BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="0,0,0,1" Padding="0,0,0,9" Margin="0,0,0,10">
+                                <StackPanel>
+                                    <DockPanel>
+                                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="8,0,0,0">
+                                            <Button x:Name="ViewModeBtn" Content="平铺一览" Style="{StaticResource ActionBtn}"
+                                                    Padding="8,3" Margin="0,0,6,0" Visibility="Collapsed"
+                                                    ToolTip="在「角色标签页」与「平铺一览」之间切换" Click="ToggleViewMode_Click"/>
+                                            <Button x:Name="PublishPlazaButton" Content="投稿广场" Style="{StaticResource ActionBtn}"
+                                                    Foreground="{DynamicResource AccentGold}" Padding="8,3" Margin="0,0,6,0"
+                                                    ToolTip="将这套配装发布到配装广场（仅传结构化卡槽，不传截图）" Click="PublishBuild_Click"/>
+                                            <Button x:Name="DeleteButton" Content="删除整套" Style="{StaticResource ActionBtn}"
+                                                    Foreground="{DynamicResource AccentRed}" Padding="7,3" Click="Delete_Click"/>
+                                        </StackPanel>
+
+                                        <WrapPanel VerticalAlignment="Center">
+                                            <TextBox x:Name="NameBox" FontSize="{DynamicResource FontSizePageTitle}" FontWeight="Bold" MinWidth="60"
+                                                     Foreground="{DynamicResource TextPrimary}" CaretBrush="{DynamicResource AccentPrimary}"
+                                                     VerticalContentAlignment="Center" ToolTip="点击修改整套配装名" Margin="0,0,8,0"
+                                                     AutomationProperties.Name="配装标题" GotKeyboardFocus="Title_Focused" LostKeyboardFocus="Title_Blur" PreviewKeyDown="Title_Key">
+                                                <TextBox.Template><ControlTemplate TargetType="TextBox">
+                                                    <Grid Background="Transparent">
+                                                        <TextBlock x:Name="Caption" Text="{TemplateBinding Tag}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                                                        <DockPanel x:Name="TitleEditor" Visibility="Hidden">
+                                                            <Button DockPanel.Dock="Right" Style="{StaticResource InputClearButton}"
+                                                                    Command="{x:Static views:InputCommands.Clear}" CommandTarget="{Binding RelativeSource={RelativeSource TemplatedParent}}"/>
+                                                            <ScrollViewer x:Name="PART_ContentHost" VerticalAlignment="Center"/>
+                                                        </DockPanel>
+                                                    </Grid>
+                                                    <ControlTemplate.Triggers><Trigger Property="IsKeyboardFocused" Value="True">
+                                                        <Setter TargetName="Caption" Property="Visibility" Value="Hidden"/>
+                                                        <Setter TargetName="TitleEditor" Property="Visibility" Value="Visible"/>
+                                                    </Trigger></ControlTemplate.Triggers>
+                                                </ControlTemplate></TextBox.Template>
+                                            </TextBox>
+                                            <Border x:Name="SourceTagBadge" Visibility="Collapsed" Background="{DynamicResource BgSubtle}"
+                                                    BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1" CornerRadius="10"
+                                                    Padding="8,1" Margin="0,0,6,0" VerticalAlignment="Center">
+                                                <TextBlock x:Name="SourceTagText" FontSize="{DynamicResource FontSizeBadge}"
+                                                           Foreground="{DynamicResource TextSecondary}"/>
+                                            </Border>
+                                            <Border x:Name="MissingSummaryBadge" Visibility="Collapsed" Background="{DynamicResource AccentRedSoft}"
+                                                    BorderBrush="{DynamicResource AccentRed}" BorderThickness="1" CornerRadius="10"
+                                                    Padding="8,1" VerticalAlignment="Center">
+                                                <TextBlock x:Name="MissingSummaryText" FontSize="{DynamicResource FontSizeBadge}"
+                                                           FontWeight="SemiBold" Foreground="{DynamicResource AccentRed}"/>
+                                            </Border>
+                                        </WrapPanel>
+                                    </DockPanel>
+                                    <TextBlock x:Name="BuildMetaSummary" Margin="0,4,0,0" FontSize="{DynamicResource FontSizeMeta}"
+                                               Foreground="{DynamicResource TextMuted}" TextTrimming="CharacterEllipsis"/>
+                                </StackPanel>
+                            </Border>
+
+                            <!-- 2. 方案 B 核心：按本套实际装备生成的角色胶囊 Tab 栏 -->
+                            <StackPanel x:Name="RoleTabsSection" Margin="0,0,0,10">
+                                <WrapPanel x:Name="RoleTabsPanel" VerticalAlignment="Center"/>
+                            </StackPanel>
+
+                            <!-- 3. 装备配卡主体区（支持角色标签页单组聚焦 / 平铺一览双模式） -->
                             <StackPanel x:Name="SheetsPanel"/>
-                            <TextBlock Text="备注" FontWeight="SemiBold" Margin="0,12,0,5"/>
-                            <TextBox x:Name="NotesBox" Style="{StaticResource DarkInput}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="61" MaxHeight="150" VerticalContentAlignment="Top" VerticalScrollBarVisibility="Auto" TextChanged="Details_Changed"/>
-                            <DockPanel Margin="0,12,0,6">
-                                <Button x:Name="ClearRivenBtn" DockPanel.Dock="Right" Content="清空紫卡" Style="{StaticResource ActionBtn}"
-                                        Padding="8,2" Visibility="Collapsed" Click="ClearRiven_Click"/>
-                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                    <TextBlock Text="紫卡属性（选填）" FontWeight="SemiBold" VerticalAlignment="Center"/>
-                                    <Border x:Name="RivenComboBadge" Margin="8,0,0,0" Background="{DynamicResource AccentPurpleSoft}"
-                                            BorderBrush="{DynamicResource AccentPurple}" BorderThickness="1" CornerRadius="10"
-                                            Padding="8,1" Visibility="Collapsed" VerticalAlignment="Center">
-                                        <TextBlock x:Name="RivenComboText" FontSize="{DynamicResource FontSizeBadge}"
-                                                   FontWeight="SemiBold" Foreground="{DynamicResource AccentPurple}"/>
-                                    </Border>
+
+                            <!-- 平铺模式下底部快捷添加部位按钮 -->
+                            <Button x:Name="StackAddRoleBtn" Content="＋ 添加装备部位" Style="{StaticResource ActionBtn}"
+                                    Foreground="{DynamicResource AccentPrimary}" HorizontalAlignment="Left"
+                                    Padding="10,4" Margin="0,8,0,0" Visibility="Collapsed" Click="AddRoleSheet_Click"/>
+
+                            <!-- 4. 整套玩法说明 / 输出循环（源力石、移植技能、紫卡与灵化已归位到各装备栏） -->
+                            <Border BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="0,1,0,0" Margin="0,14,0,0" Padding="0,10,0,0">
+                                <StackPanel>
+                                    <DockPanel Margin="0,0,0,5">
+                                        <TextBlock DockPanel.Dock="Right" Text="源力石、移植技能、紫卡与灵化已归位到上方各自装备栏"
+                                                   FontSize="{DynamicResource FontSizeBadge}" Foreground="{DynamicResource TextMuted}"
+                                                   VerticalAlignment="Center"/>
+                                        <TextBlock Text="整套玩法说明 / 输出循环（选填）" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                    </DockPanel>
+                                    <TextBox x:Name="NotesBox" Style="{StaticResource DarkInput}" AcceptsReturn="True" TextWrapping="Wrap"
+                                             MinHeight="64" MaxHeight="160" VerticalContentAlignment="Top" VerticalScrollBarVisibility="Auto"
+                                             TextChanged="Details_Changed"/>
                                 </StackPanel>
-                            </DockPanel>
-                            <UniformGrid Columns="4" Margin="-3,0">
-                                <StackPanel Margin="3,0">
-                                    <TextBlock Text="+ 正面 1" FontSize="{DynamicResource FontSizeBadge}" Foreground="{DynamicResource AccentGreen}" FontWeight="SemiBold" Margin="2,0,0,4"/>
-                                    <ComboBox x:Name="RivenPos1Box" SelectionChanged="RivenSelector_Changed"/>
-                                </StackPanel>
-                                <StackPanel Margin="3,0">
-                                    <TextBlock Text="+ 正面 2" FontSize="{DynamicResource FontSizeBadge}" Foreground="{DynamicResource AccentGreen}" FontWeight="SemiBold" Margin="2,0,0,4"/>
-                                    <ComboBox x:Name="RivenPos2Box" SelectionChanged="RivenSelector_Changed"/>
-                                </StackPanel>
-                                <StackPanel Margin="3,0">
-                                    <TextBlock Text="+ 正面 3（选填）" FontSize="{DynamicResource FontSizeBadge}" Foreground="{DynamicResource AccentGreen}" FontWeight="SemiBold" Margin="2,0,0,4"/>
-                                    <ComboBox x:Name="RivenPos3Box" SelectionChanged="RivenSelector_Changed"/>
-                                </StackPanel>
-                                <StackPanel Margin="3,0">
-                                    <TextBlock Text="− 负面（选填）" FontSize="{DynamicResource FontSizeBadge}" Foreground="{DynamicResource AccentRed}" FontWeight="SemiBold" Margin="2,0,0,4"/>
-                                    <ComboBox x:Name="RivenNegBox" SelectionChanged="RivenSelector_Changed"/>
-                                </StackPanel>
-                            </UniformGrid>
-                            <Border x:Name="LegacyRivenBanner" Visibility="Collapsed" Margin="0,7,0,0"
-                                    Background="{DynamicResource BgSubtle}" BorderBrush="{DynamicResource BorderSubtle}"
-                                    BorderThickness="1" CornerRadius="6" Padding="8,6">
-                                <DockPanel>
-                                    <Button DockPanel.Dock="Right" Content="清除旧文本" Style="{StaticResource ActionBtn}"
-                                            Padding="7,2" Margin="8,0,0,0" Click="ClearLegacyRiven_Click"/>
-                                    <TextBlock x:Name="LegacyRivenText" FontSize="{DynamicResource FontSizeMeta}"
-                                               Foreground="{DynamicResource TextSecondary}" TextWrapping="Wrap" VerticalAlignment="Center"/>
-                                </DockPanel>
                             </Border>
                         </StackPanel>
                     </ScrollViewer>
@@ -235,145 +256,170 @@
             </Border>
             </Grid>
 
-            <!-- 推荐配装板块（左侧装备立绘 + 右侧游戏内 上4下4 MOD槽位 + 底部推荐理由与获取方式） -->
-            <DockPanel x:Name="RecommendedBuildsPanel" Visibility="Collapsed">
-                <Border DockPanel.Dock="Top" Style="{StaticResource CardBox}" Padding="10,8" Margin="0,0,0,10">
-                    <DockPanel>
-                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,0,0">
-                            <TextBlock x:Name="RecSourceLabel" Text="内置精选" Foreground="{DynamicResource TextMuted}" FontSize="{DynamicResource FontSizeBadge}" VerticalAlignment="Center" Margin="0,0,8,0"/>
-                            <Button x:Name="RecRefreshBtn" Content="↻ 同步推荐库" Style="{StaticResource ActionBtn}" Padding="9,3"
-                                    ToolTip="从云端静态清单获取最新社区热门配装（免升级软件）" Click="RecRefresh_Click"/>
-                        </StackPanel>
-                        <WrapPanel VerticalAlignment="Center">
-                            <Button x:Name="RecFilterAll" Content="全部 (12)" Style="{StaticResource SegPillActiveBtn}" Margin="0,0,6,0" Click="RecStageFilter_Click" Tag="全部"/>
-                            <Button x:Name="RecFilterStarter" Content="🌱 萌新开荒" Style="{StaticResource SegPillBtn}" Margin="0,0,6,0" Click="RecStageFilter_Click" Tag="萌新开荒"/>
-                            <Button x:Name="RecFilterStory" Content="📜 剧情神兵" Style="{StaticResource SegPillBtn}" Margin="0,0,6,0" Click="RecStageFilter_Click" Tag="剧情神兵"/>
-                            <Button x:Name="RecFilterSteel" Content="⚡ 钢铁进阶" Style="{StaticResource SegPillBtn}" Margin="0,0,6,0" Click="RecStageFilter_Click" Tag="钢铁进阶"/>
-                            <Button x:Name="RecFilterHot" Content="🔥 社区热门" Style="{StaticResource SegPillBtn}" Click="RecStageFilter_Click" Tag="社区热门" Visibility="Collapsed"/>
-                        </WrapPanel>
-                    </DockPanel>
+            <!-- 配装广场（4列自适应紧凑小卡片，点击弹出完整配卡详情） -->
+            <DockPanel x:Name="BuildPlazaPanel" Visibility="Collapsed">
+                <Border DockPanel.Dock="Top" Style="{StaticResource CardBox}" Padding="10,9" Margin="0,0,0,10">
+                    <StackPanel>
+                        <DockPanel>
+                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="10,0,0,0">
+                                <Grid Width="206" Margin="0,0,8,0">
+                                    <TextBox x:Name="PlazaSearchBox" Style="{StaticResource DarkInput}" Padding="8,4"
+                                             ToolTip="搜索装备名、配装标题、MOD、赋能或作者" TextChanged="PlazaSearch_Changed"/>
+                                    <TextBlock x:Name="PlazaSearchPlaceholder" Text="搜索装备 / MOD / 作者…" IsHitTestVisible="False"
+                                               Foreground="{DynamicResource TextMuted}" FontSize="{DynamicResource FontSizeMeta}"
+                                               VerticalAlignment="Center" Margin="10,0,8,0"/>
+                                </Grid>
+                                <ComboBox x:Name="PlazaSortBox" Width="108" SelectionChanged="PlazaSort_Changed">
+                                    <ComboBoxItem Content="综合热门" Tag="hot" IsSelected="True"/>
+                                    <ComboBoxItem Content="收藏最多" Tag="saves"/>
+                                    <ComboBoxItem Content="最新发布" Tag="latest"/>
+                                </ComboBox>
+                            </StackPanel>
+                            <WrapPanel x:Name="PlazaCategoryBar" VerticalAlignment="Center">
+                                <Button x:Name="PlazaCatAll" Content="全部" Style="{StaticResource SegPillActiveBtn}" Margin="0,0,6,0" Click="PlazaCategory_Click" Tag="全部"/>
+                                <Button x:Name="PlazaCatWarframe" Content="战甲" Style="{StaticResource SegPillBtn}" Margin="0,0,6,0" Click="PlazaCategory_Click" Tag="战甲"/>
+                                <Button x:Name="PlazaCatPrimary" Content="主武器" Style="{StaticResource SegPillBtn}" Margin="0,0,6,0" Click="PlazaCategory_Click" Tag="主武器"/>
+                                <Button x:Name="PlazaCatSecondary" Content="副武器" Style="{StaticResource SegPillBtn}" Margin="0,0,6,0" Click="PlazaCategory_Click" Tag="副武器"/>
+                                <Button x:Name="PlazaCatMelee" Content="近战" Style="{StaticResource SegPillBtn}" Margin="0,0,6,0" Click="PlazaCategory_Click" Tag="近战"/>
+                                <Button x:Name="PlazaCatCompanion" Content="同伴" Style="{StaticResource SegPillBtn}" Margin="0,0,6,0" Click="PlazaCategory_Click" Tag="同伴"/>
+                                <Button x:Name="PlazaCatVehicle" Content="空战与载具" Style="{StaticResource SegPillBtn}" Click="PlazaCategory_Click" Tag="空战与载具"/>
+                            </WrapPanel>
+                        </DockPanel>
+                        <DockPanel Margin="0,8,0,0">
+                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="10,0,0,0">
+                                <ComboBox x:Name="PlazaScopeBox" Width="112" Margin="0,0,8,0" ToolTip="按来源视角叠加筛选" SelectionChanged="PlazaScope_Changed">
+                                    <ComboBoxItem Content="全部来源" Tag="all" IsSelected="True"/>
+                                    <ComboBoxItem Content="★ 仅看精选" Tag="featured"/>
+                                    <ComboBoxItem Content="多件整套" Tag="multi"/>
+                                    <ComboBoxItem Content="我的投稿" Tag="mine"/>
+                                </ComboBox>
+                                <ComboBox x:Name="PlazaRivenBox" Width="108" ToolTip="按是否包含裂罅紫卡叠加筛选" SelectionChanged="PlazaRiven_Changed">
+                                    <ComboBoxItem Content="紫卡不限" Tag="all" IsSelected="True"/>
+                                    <ComboBoxItem Content="不含紫卡" Tag="no_riven"/>
+                                    <ComboBoxItem Content="含紫卡" Tag="with_riven"/>
+                                </ComboBox>
+                            </StackPanel>
+                            <WrapPanel x:Name="PlazaTagFilterBar" VerticalAlignment="Center"/>
+                        </DockPanel>
+                    </StackPanel>
                 </Border>
-                <ScrollViewer VerticalScrollBarVisibility="Auto">
-                    <ItemsControl x:Name="RecommendedBuildsList">
-                        <ItemsControl.ItemTemplate>
-                            <DataTemplate>
-                                <Border Style="{StaticResource CardBox}" Margin="0,0,0,12" Padding="14,12">
-                                    <Grid>
-                                        <Grid.RowDefinitions>
-                                            <RowDefinition Height="Auto"/>
-                                            <RowDefinition Height="Auto"/>
-                                        </Grid.RowDefinitions>
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="154"/>
-                                            <ColumnDefinition Width="*"/>
-                                        </Grid.ColumnDefinitions>
 
-                                        <!-- 左侧：装备官方立绘底座 + 阶段与分类标签 -->
-                                        <Border Grid.Row="0" Grid.Column="0" Background="{DynamicResource BgSubtle}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1" CornerRadius="10" Padding="10,10,10,8" Margin="0,0,14,0" VerticalAlignment="Stretch">
-                                            <DockPanel>
-                                                <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,0,0,6">
-                                                    <Border Background="{Binding StageBg}" BorderBrush="{Binding StageBorder}" BorderThickness="1" CornerRadius="4" Padding="6,1" Margin="0,0,4,0">
-                                                        <TextBlock Text="{Binding Stage}" FontSize="{DynamicResource FontSizeBadge}" FontWeight="SemiBold" Foreground="{Binding StageFg}"/>
+                <Grid>
+                    <StackPanel x:Name="PlazaEmptyState" VerticalAlignment="Center" HorizontalAlignment="Center" Visibility="Collapsed">
+                        <TextBlock x:Name="PlazaEmptyTitle" Text="暂无符合条件的配装" HorizontalAlignment="Center"
+                                   FontSize="{DynamicResource FontSizeSectionTitle}" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"/>
+                        <TextBlock x:Name="PlazaEmptyHint" Text="试试清空搜索词或切换分类，也可以去「我的配装」里投稿第一套社区配装。"
+                                   Foreground="{DynamicResource TextSecondary}" FontSize="{DynamicResource FontSizeMeta}" Margin="0,6,0,0" TextAlignment="Center"/>
+                    </StackPanel>
+
+                    <ScrollViewer x:Name="PlazaScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
+                                  SizeChanged="PlazaScroll_SizeChanged">
+                        <ItemsControl x:Name="PlazaBuildsList" Margin="-5,0,-5,8">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <UniformGrid Columns="{Binding PlazaGridColumns, RelativeSource={RelativeSource AncestorType=UserControl}}" VerticalAlignment="Top"/>
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Button Click="PlazaCard_Click" Tag="{Binding}" Cursor="Hand" Margin="5,0,5,10"
+                                            HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch">
+                                        <Button.Template>
+                                            <ControlTemplate TargetType="Button">
+                                                <Border x:Name="TileFrame" Background="{DynamicResource BgCard}" BorderBrush="{DynamicResource BorderSubtle}"
+                                                        BorderThickness="1" CornerRadius="10" Padding="11,10">
+                                                    <ContentPresenter/>
+                                                </Border>
+                                                <ControlTemplate.Triggers>
+                                                    <Trigger Property="IsMouseOver" Value="True">
+                                                        <Setter TargetName="TileFrame" Property="BorderBrush" Value="{DynamicResource AccentPrimary}"/>
+                                                        <Setter TargetName="TileFrame" Property="Background" Value="{DynamicResource BgHover}"/>
+                                                    </Trigger>
+                                                </ControlTemplate.Triggers>
+                                            </ControlTemplate>
+                                        </Button.Template>
+
+                                        <Grid>
+                                            <Grid.RowDefinitions>
+                                                <RowDefinition Height="Auto"/>
+                                                <RowDefinition Height="Auto"/>
+                                                <RowDefinition Height="*"/>
+                                                <RowDefinition Height="Auto"/>
+                                            </Grid.RowDefinitions>
+
+                                            <!-- 顶行：精选 + 分类徽章 + 热度 -->
+                                            <DockPanel Grid.Row="0" Margin="0,0,0,8">
+                                                <TextBlock DockPanel.Dock="Right" Text="{Binding SaveCountText}" FontSize="{DynamicResource FontSizeBadge}"
+                                                           FontWeight="SemiBold" Foreground="{DynamicResource AccentGold}" VerticalAlignment="Center" Margin="6,0,0,0"/>
+                                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                    <Border Visibility="{Binding FeaturedVisibility}" Background="{DynamicResource AccentGoldSoft}"
+                                                            BorderBrush="{DynamicResource AccentGold}" BorderThickness="1" CornerRadius="4" Padding="5,1" Margin="0,0,4,0">
+                                                        <TextBlock Text="★ 精选" FontSize="{DynamicResource FontSizeBadge}" FontWeight="Bold" Foreground="{DynamicResource AccentGold}"/>
                                                     </Border>
-                                                    <Border Background="{DynamicResource AccentSoft}" BorderBrush="{DynamicResource AccentBorder}" BorderThickness="1" CornerRadius="4" Padding="5,1">
+                                                    <Border Background="{DynamicResource AccentSoft}" BorderBrush="{DynamicResource AccentBorder}"
+                                                            BorderThickness="1" CornerRadius="4" Padding="5,1">
                                                         <TextBlock Text="{Binding Category}" FontSize="{DynamicResource FontSizeBadge}" Foreground="{DynamicResource AccentCyan}"/>
                                                     </Border>
                                                 </StackPanel>
-                                                <TextBlock DockPanel.Dock="Bottom" Text="{Binding Tag}" FontSize="{DynamicResource FontSizeBadge}" Foreground="{DynamicResource AccentGold}" TextAlignment="Center" TextWrapping="Wrap" Margin="0,6,0,0"/>
-                                                <Image Source="{Binding EquipmentImage}" Width="116" Height="116" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                                            </DockPanel>
-                                        </Border>
-
-                                        <!-- 右侧：标题 + 一键收藏 + 光环/赋能条 + 游戏内 上4下4 MOD槽位矩阵 -->
-                                        <StackPanel Grid.Row="0" Grid.Column="1">
-                                            <DockPanel Margin="0,0,0,8">
-                                                <Button DockPanel.Dock="Right" Content="＋ 收藏到我的配装" Style="{StaticResource ActionBtn}"
-                                                        Foreground="{DynamicResource AccentPrimary}" Padding="9,3" Margin="8,0,0,0"
-                                                        Tag="{Binding Template}" Click="RecSaveToMine_Click"
-                                                        ToolTip="将这套推荐配装直接导入到「我的配装」以便二次修改或分享"/>
-                                                <WrapPanel DockPanel.Dock="Right" VerticalAlignment="Center">
-                                                    <ItemsControl ItemsSource="{Binding ExtraChips}">
-                                                        <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
-                                                        <ItemsControl.ItemTemplate>
-                                                            <DataTemplate>
-                                                                <Button Tag="{Binding NameZh}" Click="RecModChip_Click" Cursor="Hand" Margin="6,0,0,0" ToolTip="点击跳转 Wiki 查出处">
-                                                                    <Button.Template>
-                                                                        <ControlTemplate TargetType="Button">
-                                                                            <Border x:Name="ExBg" Background="{Binding ChipBg}" BorderBrush="{Binding ChipBorder}" BorderThickness="1" CornerRadius="5" Padding="7,2">
-                                                                                <StackPanel Orientation="Horizontal">
-                                                                                    <TextBlock Text="{Binding Prefix}" Foreground="{Binding ChipFg}" FontSize="{DynamicResource FontSizeBadge}" FontWeight="Bold" Margin="0,0,4,0"/>
-                                                                                    <TextBlock Text="{Binding NameZh}" Foreground="{Binding ChipFg}" FontSize="{DynamicResource FontSizeMeta}" FontWeight="SemiBold"/>
-                                                                                </StackPanel>
-                                                                            </Border>
-                                                                            <ControlTemplate.Triggers>
-                                                                                <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="ExBg" Property="BorderBrush" Value="{DynamicResource AccentPrimary}"/></Trigger>
-                                                                            </ControlTemplate.Triggers>
-                                                                        </ControlTemplate>
-                                                                    </Button.Template>
-                                                                </Button>
-                                                            </DataTemplate>
-                                                        </ItemsControl.ItemTemplate>
-                                                    </ItemsControl>
-                                                </WrapPanel>
-                                                <TextBlock Text="{Binding Title}" FontSize="{DynamicResource FontSizeCardTitle}" FontWeight="Bold" Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
                                             </DockPanel>
 
-                                            <!-- 上 4 下 4 游戏内 MOD 槽位布局 -->
-                                            <ItemsControl ItemsSource="{Binding MainSlotChips}">
-                                                <ItemsControl.ItemsPanel>
-                                                    <ItemsPanelTemplate><UniformGrid Columns="4"/></ItemsPanelTemplate>
-                                                </ItemsControl.ItemsPanel>
-                                                <ItemsControl.ItemTemplate>
-                                                    <DataTemplate>
-                                                        <Button Tag="{Binding NameZh}" Click="RecModChip_Click" Cursor="Hand" Height="56" Margin="0,0,6,6"
-                                                                ToolTip="点击跳转 Wiki 查看该 MOD 的掉落出处">
-                                                            <Button.Template>
-                                                                <ControlTemplate TargetType="Button">
-                                                                    <Border x:Name="SlotFrame" Background="{Binding ChipBg}" BorderBrush="{Binding ChipBorder}" BorderThickness="1" CornerRadius="4,8,4,8">
-                                                                        <Grid>
-                                                                            <Border Height="2" VerticalAlignment="Top" Background="{Binding TopAccent}" CornerRadius="4,8,0,0" Opacity="0.85"/>
-                                                                            <TextBlock Text="{Binding NameZh}" Foreground="{Binding ChipFg}" FontSize="{DynamicResource FontSizeBody}" FontWeight="SemiBold"
-                                                                                       TextWrapping="Wrap" TextAlignment="Center" VerticalAlignment="Center" HorizontalAlignment="Center" Margin="6,4"/>
-                                                                            <TextBlock Text="{Binding StatusBadge}" Foreground="{Binding StatusFg}" FontSize="{DynamicResource FontSizeBadge}" FontWeight="Bold"
-                                                                                       HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,6,3"/>
-                                                                        </Grid>
-                                                                    </Border>
-                                                                    <ControlTemplate.Triggers>
-                                                                        <Trigger Property="IsMouseOver" Value="True">
-                                                                            <Setter TargetName="SlotFrame" Property="BorderBrush" Value="{DynamicResource AccentPrimary}"/>
-                                                                        </Trigger>
-                                                                    </ControlTemplate.Triggers>
-                                                                </ControlTemplate>
-                                                            </Button.Template>
-                                                        </Button>
-                                                    </DataTemplate>
-                                                </ItemsControl.ItemTemplate>
-                                            </ItemsControl>
-                                        </StackPanel>
+                                            <!-- 中上：官方立绘展示区 + 库存/多组角标 -->
+                                            <Border Grid.Row="1" Height="98" Background="{DynamicResource BgSubtle}" BorderBrush="{DynamicResource BorderSubtle}"
+                                                    BorderThickness="1" CornerRadius="8" Padding="6" Margin="0,0,0,9">
+                                                <Grid>
+                                                    <Image Source="{Binding EquipmentImage}" Width="84" Height="84" Stretch="Uniform"
+                                                           RenderOptions.BitmapScalingMode="HighQuality" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                                    <Border Visibility="{Binding MultiSheetVisibility}" HorizontalAlignment="Left" VerticalAlignment="Bottom"
+                                                            Background="{DynamicResource AccentPurpleSoft}" BorderBrush="{DynamicResource AccentPurple}"
+                                                            BorderThickness="1" CornerRadius="4" Padding="5,1">
+                                                        <TextBlock Text="{Binding MultiSheetBadge}" FontSize="{DynamicResource FontSizeBadge}" FontWeight="SemiBold"
+                                                                   Foreground="{DynamicResource AccentPurple}"/>
+                                                    </Border>
+                                                    <Border Visibility="{Binding StockSummaryVisibility}" HorizontalAlignment="Right" VerticalAlignment="Bottom"
+                                                            Background="{Binding StockSummaryBg}" BorderBrush="{Binding StockSummaryBorder}"
+                                                            BorderThickness="1" CornerRadius="4" Padding="5,1">
+                                                        <TextBlock Text="{Binding StockSummaryText}" FontSize="{DynamicResource FontSizeBadge}" FontWeight="SemiBold"
+                                                                   Foreground="{Binding StockSummaryFg}"/>
+                                                    </Border>
+                                                </Grid>
+                                            </Border>
 
-                                        <!-- 底部通栏：推荐理由 + 装备获取方式 -->
-                                        <Border Grid.Row="1" Grid.ColumnSpan="2" Background="{DynamicResource BgSubtle}" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="1" CornerRadius="8" Padding="11,8" Margin="0,6,0,0">
-                                            <StackPanel>
-                                                <TextBlock TextWrapping="Wrap" FontSize="{DynamicResource FontSizeMeta}" Foreground="{DynamicResource TextSecondary}" Margin="0,0,0,4">
-                                                    <Run Text="💡 推荐理由：" FontWeight="SemiBold" Foreground="{DynamicResource AccentCyan}"/>
-                                                    <Run Text="{Binding Reason, Mode=OneWay}"/>
-                                                </TextBlock>
-                                                <TextBlock TextWrapping="Wrap" FontSize="{DynamicResource FontSizeMeta}" Foreground="{DynamicResource TextSecondary}">
-                                                    <Run Text="📍 获取方式：" FontWeight="SemiBold" Foreground="{DynamicResource AccentGold}"/>
-                                                    <Run Text="{Binding Acquisition, Mode=OneWay}"/>
-                                                </TextBlock>
-                                                <TextBlock TextWrapping="Wrap" FontSize="{DynamicResource FontSizeMeta}" Foreground="{DynamicResource TextSecondary}" Margin="0,4,0,0" Visibility="{Binding RivenVisibility}">
-                                                    <Run Text="💎 紫卡推荐：" FontWeight="SemiBold" Foreground="{DynamicResource AccentPurple}"/>
-                                                    <Run Text="{Binding RivenDisplay, Mode=OneWay}"/>
-                                                </TextBlock>
+                                            <!-- 中下：双行标题（装备名 + 流派名） + 场景标签（详细思路点进详情再看） -->
+                                            <StackPanel Grid.Row="2">
+                                                <TextBlock Text="{Binding PrimaryTitle}" FontSize="{DynamicResource FontSizeCardTitle}" FontWeight="Bold"
+                                                           Foreground="{DynamicResource TextPrimary}" TextTrimming="CharacterEllipsis"/>
+                                                <TextBlock Text="{Binding Subtitle}" Visibility="{Binding SubtitleVisibility}"
+                                                           FontSize="{DynamicResource FontSizeBody}" FontWeight="SemiBold"
+                                                           Foreground="{DynamicResource TextSecondary}" TextTrimming="CharacterEllipsis" Margin="0,3,0,0"/>
+                                                <ItemsControl ItemsSource="{Binding Tags}" Margin="0,7,0,0">
+                                                    <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                                                    <ItemsControl.ItemTemplate>
+                                                        <DataTemplate>
+                                                            <Border Background="{DynamicResource BgSubtle}" BorderBrush="{DynamicResource BorderSubtle}"
+                                                                    BorderThickness="1" CornerRadius="8" Padding="6,1" Margin="0,0,4,3">
+                                                                <TextBlock Text="{Binding}" FontSize="{DynamicResource FontSizeBadge}" Foreground="{DynamicResource TextSecondary}"/>
+                                                            </Border>
+                                                        </DataTemplate>
+                                                    </ItemsControl.ItemTemplate>
+                                                </ItemsControl>
                                             </StackPanel>
-                                        </Border>
-                                    </Grid>
-                                </Border>
-                            </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                    </ItemsControl>
-                </ScrollViewer>
+
+                                            <!-- 底部：作者/版本 + 查看提示 -->
+                                            <Border Grid.Row="3" BorderBrush="{DynamicResource BorderSubtle}" BorderThickness="0,1,0,0" Padding="0,7,0,0" Margin="0,8,0,0">
+                                                <DockPanel>
+                                                    <TextBlock DockPanel.Dock="Right" Text="查看配卡 ›" FontSize="{DynamicResource FontSizeBadge}"
+                                                               FontWeight="SemiBold" Foreground="{DynamicResource AccentPrimary}" VerticalAlignment="Center"/>
+                                                    <TextBlock Text="{Binding AuthorMetaText}" FontSize="{DynamicResource FontSizeBadge}"
+                                                               Foreground="{DynamicResource TextMuted}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                                                </DockPanel>
+                                            </Border>
+                                        </Grid>
+                                    </Button>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </ScrollViewer>
+                </Grid>
             </DockPanel>
         </Grid>
     </DockPanel>

@@ -49,7 +49,7 @@
                                     <DataTemplate>
                                         <Border Margin="0,0,0,7" Padding="8,7" CornerRadius="8" Cursor="Hand"
                                                 Background="{Binding CardBg}" BorderBrush="{Binding CardBorder}" BorderThickness="1.2"
-                                                Tag="{Binding}" ToolTip="{Binding NameZh}" MouseLeftButtonUp="FavoriteCard_Click">
+                                                Tag="{Binding}" MouseLeftButtonUp="FavoriteCard_Click">
                                             <Grid>
                                                 <Grid.ColumnDefinitions>
                                                     <ColumnDefinition Width="46"/>

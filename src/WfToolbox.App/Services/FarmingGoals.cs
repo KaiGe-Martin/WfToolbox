@@ -25,31 +25,59 @@ internal sealed record FarmingGoal(string Name, string English, string Category,
 
 internal sealed class FarmingGoalStore(string path)
 {
+    private readonly object _gate = new();
+    private List<FarmingGoal>? _cached;
+    private DateTime _cachedWriteUtc;
+    private long _cachedLength = -1;
+
     public List<FarmingGoal> Read()
     {
-        if (!File.Exists(path)) return [];
-        var goals = JsonSerializer.Deserialize<List<FarmingGoal>>(File.ReadAllText(path));
-        if (goals == null || goals.Any(g => g is null || string.IsNullOrWhiteSpace(g.Name) ||
-            g.Note == null || g.English == null || g.Category == null || g.Priority is < 0 or > 2 || g.Target < 1 || g.Manual < 0))
-            throw new InvalidDataException("目标文件格式异常，已保留原文件。");
-        return goals;
+        lock (_gate)
+        {
+            var info = new FileInfo(path);
+            if (!info.Exists)
+            {
+                _cached = [];
+                _cachedWriteUtc = default;
+                _cachedLength = -1;
+                return [];
+            }
+            if (_cached != null && _cachedWriteUtc == info.LastWriteTimeUtc && _cachedLength == info.Length)
+                return [.. _cached];
+
+            var goals = JsonSerializer.Deserialize<List<FarmingGoal>>(File.ReadAllText(path));
+            if (goals == null || goals.Any(g => g is null || string.IsNullOrWhiteSpace(g.Name) ||
+                g.Note == null || g.English == null || g.Category == null || g.Priority is < 0 or > 2 || g.Target < 1 || g.Manual < 0))
+                throw new InvalidDataException("目标文件格式异常，已保留原文件。");
+            _cached = [.. goals];
+            _cachedWriteUtc = info.LastWriteTimeUtc;
+            _cachedLength = info.Length;
+            return goals;
+        }
     }
 
     public void Save(FarmingGoal goal, bool remove = false, FarmingGoal? replaceCustom = null)
     {
-        var goals = Read();
-        if (replaceCustom != null)
+        lock (_gate)
         {
-            if (replaceCustom.Category != "自定义" || replaceCustom.Name != goal.Name || !goals.Remove(replaceCustom) ||
-                goals.Any(g => g.Key.Equals(goal.Key, StringComparison.OrdinalIgnoreCase)))
-                throw new InvalidDataException("目标已变更，请重新打开后再关联。");
+            var goals = Read();
+            if (replaceCustom != null)
+            {
+                if (replaceCustom.Category != "自定义" || replaceCustom.Name != goal.Name || !goals.Remove(replaceCustom) ||
+                    goals.Any(g => g.Key.Equals(goal.Key, StringComparison.OrdinalIgnoreCase)))
+                    throw new InvalidDataException("目标已变更，请重新打开后再关联。");
+            }
+            goals.RemoveAll(x => StringComparer.OrdinalIgnoreCase.Equals(x.Key, goal.Key));
+            if (!remove) goals.Add(goal);
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            var temp = path + ".tmp";
+            File.WriteAllText(temp, JsonSerializer.Serialize(goals));
+            File.Move(temp, path, true);
+            var info = new FileInfo(path);
+            _cached = [.. goals];
+            _cachedWriteUtc = info.Exists ? info.LastWriteTimeUtc : default;
+            _cachedLength = info.Exists ? info.Length : -1;
         }
-        goals.RemoveAll(x => StringComparer.OrdinalIgnoreCase.Equals(x.Key, goal.Key));
-        if (!remove) goals.Add(goal);
-        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-        var temp = path + ".tmp";
-        File.WriteAllText(temp, JsonSerializer.Serialize(goals));
-        File.Move(temp, path, true);
     }
 }
 

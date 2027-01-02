@@ -28,8 +28,8 @@
   - 离线收录全量星图、MOD、赋能、遗物、资源掉落表，支持全局快捷浮窗与跨词条溯源，一键跳转灰机 Wiki 或交易市场。
 - **世界状态、任务总览与每周兑换**
   - 实时追踪平原昼夜/冷暖/双衍情绪、钢铁裂隙、开放世界赏金、执刑官猎杀、深层/时光科研、1999 日历、高价值仲裁与入侵进度（结合 `EE.log` 自动记账）。
-- **配装库**
-  - 一套方案可以保存多组配卡，支持右键复制、自动识别布局与 2K 穿透槽位浮层对照，缺件一键查出处或查价。
+- **配装库与配装广场**
+  - 一套方案可按角色胶囊或平铺一览管理战甲、显赫、主/副/近战与同伴，独立配置 Helminth 移植、源力石、紫卡与灵化进化；支持「从游戏军械库同步」无损导入配置、截图自动识图与 2K 穿透槽位浮层对照，并可在云端「配装广场」浏览精选与社区投稿，缺失卡原地查看离线出处并一键加入规划或查价。
 
 ---
 
@@ -38,24 +38,24 @@
 **[国内下载与安装说明（腾讯 CNB）](https://cnb.cool/kaige-wftoolbox/wftoolbox)**　如果自动更新或 GitHub 下载较慢，可以从这里获取同版本的正式包。
 
 1. 前往 **[在线新手引导页](https://kaige-martin.github.io/WfToolbox/)** 或本仓库右侧 **[Releases](../../releases)** 页面，按需选择以下任一版本下载（**普通玩家无需安装 .NET SDK**）：
-   - **`WfToolbox_v1.1.5_win-x64_standalone.zip`（推荐 · 绿色独立版，约 93 MB）**：已内置 `.NET 8.0` 运行库，解压即用、零环境依赖。
-     - GitHub 直链：[点击下载](https://github.com/KaiGe-Martin/WfToolbox/releases/download/v1.1.5/WfToolbox_v1.1.5_win-x64_standalone.zip)
-     - 国内中转站 ①（`ghfast.top`）：[点击下载](https://ghfast.top/https://github.com/KaiGe-Martin/WfToolbox/releases/download/v1.1.5/WfToolbox_v1.1.5_win-x64_standalone.zip)
-     - 国内中转站 ②（`gh-proxy.com`）：[点击下载](https://gh-proxy.com/https://github.com/KaiGe-Martin/WfToolbox/releases/download/v1.1.5/WfToolbox_v1.1.5_win-x64_standalone.zip)
-     - 国内中转站 ③（`ghproxy.net`）：[点击下载](https://ghproxy.net/https://github.com/KaiGe-Martin/WfToolbox/releases/download/v1.1.5/WfToolbox_v1.1.5_win-x64_standalone.zip)
-   - **`WfToolbox_v1.1.5.zip`（轻量版，约 19 MB）**：体积更小，需本机已安装微软官方 [.NET 8.0 Desktop Runtime (x64)](https://dotnet.microsoft.com/download/dotnet/8.0)。
-     - GitHub 直链：[点击下载](https://github.com/KaiGe-Martin/WfToolbox/releases/download/v1.1.5/WfToolbox_v1.1.5.zip)
-     - 国内中转站 ①（`ghfast.top`）：[点击下载](https://ghfast.top/https://github.com/KaiGe-Martin/WfToolbox/releases/download/v1.1.5/WfToolbox_v1.1.5.zip)
-     - 国内中转站 ②（`gh-proxy.com`）：[点击下载](https://gh-proxy.com/https://github.com/KaiGe-Martin/WfToolbox/releases/download/v1.1.5/WfToolbox_v1.1.5.zip)
-     - 国内中转站 ③（`ghproxy.net`）：[点击下载](https://ghproxy.net/https://github.com/KaiGe-Martin/WfToolbox/releases/download/v1.1.5/WfToolbox_v1.1.5.zip)
+   - **`WfToolbox_v1.1.6_win-x64_standalone.zip`（推荐 · 绿色独立版，约 93 MB）**：已内置 `.NET 8.0` 运行库，解压即用、零环境依赖。
+     - GitHub 直链：[点击下载](https://github.com/KaiGe-Martin/WfToolbox/releases/download/v1.1.6/WfToolbox_v1.1.6_win-x64_standalone.zip)
+     - 国内中转站 ①（`ghfast.top`）：[点击下载](https://ghfast.top/https://github.com/KaiGe-Martin/WfToolbox/releases/download/v1.1.6/WfToolbox_v1.1.6_win-x64_standalone.zip)
+     - 国内中转站 ②（`gh-proxy.com`）：[点击下载](https://gh-proxy.com/https://github.com/KaiGe-Martin/WfToolbox/releases/download/v1.1.6/WfToolbox_v1.1.6_win-x64_standalone.zip)
+     - 国内中转站 ③（`ghproxy.net`）：[点击下载](https://ghproxy.net/https://github.com/KaiGe-Martin/WfToolbox/releases/download/v1.1.6/WfToolbox_v1.1.6_win-x64_standalone.zip)
+   - **`WfToolbox_v1.1.6.zip`（轻量版，约 19 MB）**：体积更小，需本机已安装微软官方 [.NET 8.0 Desktop Runtime (x64)](https://dotnet.microsoft.com/download/dotnet/8.0)。
+     - GitHub 直链：[点击下载](https://github.com/KaiGe-Martin/WfToolbox/releases/download/v1.1.6/WfToolbox_v1.1.6.zip)
+     - 国内中转站 ①（`ghfast.top`）：[点击下载](https://ghfast.top/https://github.com/KaiGe-Martin/WfToolbox/releases/download/v1.1.6/WfToolbox_v1.1.6.zip)
+     - 国内中转站 ②（`gh-proxy.com`）：[点击下载](https://gh-proxy.com/https://github.com/KaiGe-Martin/WfToolbox/releases/download/v1.1.6/WfToolbox_v1.1.6.zip)
+     - 国内中转站 ③（`ghproxy.net`）：[点击下载](https://ghproxy.net/https://github.com/KaiGe-Martin/WfToolbox/releases/download/v1.1.6/WfToolbox_v1.1.6.zip)
 2. 解压到任意目录，直接双击根目录下的 **`WfToolbox.exe`** 即可启动（绿色便携，配置与缓存均独立保存在同目录 `config/` 文件夹内）。
    - 从 v0.9.9 起，启动时会检查稳定版，也可在主设置检查更新。确认后下载对应版本，校验签名和 SHA-256，保留 config。新版启动成功后清理旧文件，替换或启动失败时回滚。旧版本请先备份 config 再手动升级。
 3. **首次启动自动缓存说明**：
    - 首次启动时，程序会在后台自动下载并缓存离线高精度 OCR 模型（约 30 MB，优先直连国内 ModelScope 源，自动回退 HuggingFace 源）；下载期间自动无缝使用系统内置 Windows OCR。
    - 装备与部件贴图会在首次浏览时直接从 Digital Extremes 官方 Public Export 按需拉取并持久化缓存至本机 `config/thumb_cache/`，后续离线瞬开。
-4. **个人库存与遗物实时同步（可选）**：
-   - 如需使用「我的库存」与「我的遗物」实时持仓同步功能，请在本机安装 **AlecaFrame**。
-   - 点击「立即同步一次」会通过 Overwolf 启动 AlecaFrame，已运行时直接等待。启动完成后再进出地图，WfToolbox 只读监听本地库存文件，同步完成或取消时均不会关闭 AlecaFrame 或 Overwolf。也可以重读已有缓存或导入 inventory.json 快照。
+4. **个人库存与遗物同步（可选）**：
+   - **实时自动同步（需 AlecaFrame）**：如需使用游戏内自动更新持仓，请在本机安装 **AlecaFrame**。点击「立即同步一次」会通过 Overwolf 启动 AlecaFrame（已运行时直接等待），启动完成后再进出地图即可自动只读监听本地库存文件，同步完成或取消时均不会关闭 AlecaFrame 或 Overwolf。
+   - **离线手动导入（无需 AlecaFrame）**：未安装 AlecaFrame 或关闭实时同步开关时，仍可在「主设置 → 库存同步」中直接点击「导入快照 (.dat/.json)」导入标准 `inventory.json` 或已有缓存文件，完整使用我的库存、凑套计算、遗物筛选、规划对照与行情估价。
 
 ---
 

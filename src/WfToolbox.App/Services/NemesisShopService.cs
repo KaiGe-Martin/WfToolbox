@@ -164,21 +164,40 @@ public static partial class NemesisShopService
         return days > 0 ? $"剩 {days} 天 {hours} 小时" : $"剩 {hours} 小时 {mins} 分";
     }
 
+    private static NemesisShopState? _cachedState;
+    private static DateTime _cachedStateWriteUtc;
+    private static long _cachedStateLength = -1;
+    private static long _stateVersion;
+    public static long StateVersion => Volatile.Read(ref _stateVersion);
+
     public static NemesisShopState LoadState()
     {
         lock (StateFileLock)
         {
             try
             {
-                if (File.Exists(StatePath))
+                var info = new FileInfo(StatePath);
+                if (info.Exists)
                 {
-                    var loaded = JsonSerializer.Deserialize<NemesisShopState>(File.ReadAllText(StatePath), JsonOptions);
-                    if (loaded != null)
+                    if (_cachedState == null || _cachedStateWriteUtc != info.LastWriteTimeUtc || _cachedStateLength != info.Length)
                     {
-                        loaded.OffersByCycleKey ??= new(StringComparer.Ordinal);
-                        loaded.HighBonusThreshold = Math.Clamp(loaded.HighBonusThreshold, 25, 60);
-                        return loaded;
+                        var loaded = JsonSerializer.Deserialize<NemesisShopState>(File.ReadAllText(StatePath), JsonOptions);
+                        if (loaded != null)
+                        {
+                            loaded.OffersByCycleKey ??= new(StringComparer.Ordinal);
+                            loaded.HighBonusThreshold = Math.Clamp(loaded.HighBonusThreshold, 25, 60);
+                            _cachedState = loaded;
+                            _cachedStateWriteUtc = info.LastWriteTimeUtc;
+                            _cachedStateLength = info.Length;
+                        }
                     }
+                    if (_cachedState != null) return _cachedState;
+                }
+                else
+                {
+                    _cachedState = null;
+                    _cachedStateWriteUtc = default;
+                    _cachedStateLength = -1;
                 }
             }
             catch { }
@@ -200,6 +219,11 @@ public static partial class NemesisShopService
                         state.OffersByCycleKey.Remove(oldKey);
                 }
                 File.WriteAllText(StatePath, JsonSerializer.Serialize(state, JsonOptions));
+                var info = new FileInfo(StatePath);
+                _cachedState = state;
+                _cachedStateWriteUtc = info.Exists ? info.LastWriteTimeUtc : default;
+                _cachedStateLength = info.Exists ? info.Length : -1;
+                Interlocked.Increment(ref _stateVersion);
             }
             catch { }
         }
@@ -405,7 +429,6 @@ public static partial class NemesisShopService
             string json = await resp.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
             Volatile.Write(ref _lastCloudSyncTick, Environment.TickCount64);
 
-            // 记录云端当前已有的武器，只对云端缺失的当期本机数据做一次静默补报
             var cloudPresent = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             using (var doc = JsonDocument.Parse(json))
             {

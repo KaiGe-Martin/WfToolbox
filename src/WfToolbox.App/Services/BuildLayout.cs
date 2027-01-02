@@ -40,6 +40,16 @@ internal sealed record BuildLayout(BuildLayoutKind Kind, string Title, int Colum
     internal static IReadOnlyList<BuildLayout> All => Layouts;
     internal static BuildLayout? Find(BuildLayoutKind? kind) => Layouts.FirstOrDefault(layout => layout.Kind == kind);
 
+    // 2560x1440 基准坐标系下「关闭配装」浮层按钮（116x42）的位置，按布局避让各排提示条、卡面、赋能与顶部页签。
+    internal (int X, int Y) CloseButtonOrigin => Kind switch
+    {
+        BuildLayoutKind.Warframe or BuildLayoutKind.Melee or BuildLayoutKind.CompanionWeapon => (1968, 288),
+        BuildLayoutKind.Weapon or BuildLayoutKind.Archgun => (1968, 240),
+        BuildLayoutKind.Companion or BuildLayoutKind.Railjack => (2292, 240),
+        BuildLayoutKind.Necramech => (2292, 288),
+        _ => (2129, 240)
+    };
+
     internal IEnumerable<BuildLayoutSlot> MainSlots => Enumerable.Range(0, Columns * Rows)
         .Select(i => new BuildLayoutSlot(BuildSlot.MainPosition(i), FirstX + ColumnStep * (i % Columns),
             FirstY + RowStep * (i / Columns), $"槽 {i + 1}"));

@@ -171,4 +171,67 @@ public class RelicTimingTests
         Assert.Null(RelicOverlayService.MatchForma("Aura Forma Blueprint"));
         Assert.Null(RelicOverlayService.MatchForma("Forma"));
     }
+
+    [Fact]
+    public void AllowSingleFallbackAcceptsRepeatedSingleMatchWithoutBreakingDefaultRule()
+    {
+        var item = new MarketItemEntry { Slug = "braton_prime_blueprint" };
+        var strict = new RewardSlots();
+        Assert.False(strict.Add([item], 0));
+        Assert.False(strict.Add([item], 0));
+
+        var relaxed = new RewardSlots();
+        Assert.False(relaxed.Add([item], 0, allowSingle: true));
+        Assert.True(relaxed.Add([item], 0, allowSingle: true));
+        Assert.Equal("braton_prime_blueprint", Assert.Single(relaxed.Items)?.Slug);
+    }
+
+    [Fact]
+    public void HighConfidenceSingleFramePublishesImmediatelyWithoutWaitingForSecondPass()
+    {
+        MarketItemEntry Item(string s) => new() { Slug = s };
+        var slots = new RewardSlots();
+        // 仅 2 项时仍需双帧确认
+        Assert.False(slots.Add([Item("a"), Item("b"), null, null], 0, instantHighConfidence: true));
+        // 4 列单帧命中 3 项以上直接一帧确认，免去二次 OCR 等待
+        var fast = new RewardSlots();
+        Assert.True(fast.Add([Item("a"), Item("b"), null, Item("d")], 0, instantHighConfidence: true));
+        Assert.Equal(4, fast.Items.Length);
+        Assert.Equal("a", fast.Items[0]?.Slug);
+        Assert.Equal("d", fast.Items[3]?.Slug);
+    }
+
+    [Fact]
+    public void MonotonicLogClockIgnoresStaleEpochDriftForRelicSignals()
+    {
+        var path = Path.GetTempFileName();
+        try
+        {
+            var journal = new MissionRunJournal();
+            // 模拟 10 小时前的旧 _epoch，但日志秒数仅增长了 100 秒（等效休眠或时钟跳变）
+            journal.Observe("0.001 Sys [Diag]: Current time: Tue Jan  1 00:00:00 2020 [UTC: Tue Jan  1 00:00:00 2020]", "", false);
+            using var watcher = new EeLogWatcherService(path) { TaskJournal = journal };
+            var rounds = new List<RelicRound?>();
+            watcher.RelicChanged += rounds.Add;
+
+            File.WriteAllText(path, $"100.000 Sys [Info]: Frame tick\n100.100 {Pause}\n");
+            watcher.ReadIncremental(false);
+
+            var active = Assert.Single(rounds);
+            Assert.NotNull(active);
+            Assert.True(active!.AgeMs < 1000, $"Expected low age via monotonic clock calibration, got {active.AgeMs}ms");
+        }
+        finally { File.Delete(path); }
+    }
+
+    [Fact]
+    public void MarketOcrMatchesSingleCharTypoSafely()
+    {
+        var market = new MarketService();
+        var exact = market.MatchFromOcrText("布莱顿 Prime 蓝图");
+        Assert.NotNull(exact);
+        var typo = market.MatchFromOcrText("布莱顿 Pr1me 蓝图");
+        Assert.Equal(exact!.Slug, typo?.Slug);
+        Assert.Null(market.MatchFromOcrText("完全不存在的随机文字XYZ"));
+    }
 }

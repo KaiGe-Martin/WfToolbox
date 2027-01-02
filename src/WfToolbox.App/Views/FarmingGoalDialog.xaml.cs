@@ -53,16 +53,16 @@ public partial class FarmingGoalDialog : Window
         // 连续输入时首条可能是同一对象，先取消选择，确保重新绑定后选中状态与表单一致。
         Options.SelectedIndex = -1;
         Options.ItemsSource = null;
-        Options.Visibility = Custom.IsChecked == true ? Visibility.Collapsed : Visibility.Visible;
+        Options.Visibility = Custom.IsChecked == true || query.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
         if (Custom.IsChecked == true && query.Length > 0)
         {
             SelectGoal(new FarmingGoal(query, "", "自定义", Manual: 0));
             return;
         }
-        if (Custom.IsChecked != true)
+        if (Custom.IsChecked != true && query.Length > 0)
         {
             Options.ItemsSource = Search(query);
-            if (query.Length > 0 && Options.Items.Count > 0)
+            if (Options.Items.Count > 0)
             {
                 Options.SelectedIndex = 0;
                 return;
@@ -76,13 +76,12 @@ public partial class FarmingGoalDialog : Window
 
     private List<DropCodexEntry> Search(string query)
     {
+        if (string.IsNullOrWhiteSpace(query)) return [];
         string compact = query.Replace(" ", "");
         bool Matches(string name) => name.Replace(" ", "").Contains(compact, StringComparison.OrdinalIgnoreCase);
-        var equipment = (query.Length == 0
-                ? _mastery.QueryProgress("全部", "", "未精通").Select(x => x.Item).Take(30)
-                : _mastery.Catalog.Where(c => Matches(c.NameEn) || Matches(c.NameZh)))
+        var equipment = _mastery.Catalog
+            .Where(c => Matches(c.NameEn) || Matches(c.NameZh))
             .Select(c => new DropCodexEntry { NameZh = c.NameZh, NameEn = c.NameEn, Category = "装备与蓝图" });
-        if (query.Length == 0) return equipment.ToList();
         var wiki = _codex.Search(query, 40).Where(x => x.Category != "星图与敌人");
         bool Exact(string name) => name.Replace(" ", "").Equals(compact, StringComparison.OrdinalIgnoreCase);
         return wiki.Concat(equipment)

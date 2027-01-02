@@ -162,7 +162,7 @@ public partial class MainWindow : Window
             OrderManager.SyncTradeAsync(stock, settings, logWatcher, message => TradeSyncStatus.Text = message));
         _priceSnapshot = new WfmPriceSnapshotService(market);
         _craftingPlanner = new CraftingPlannerService(inventory, mastery, market);
-        Page9.InitializeInventory(inventory, market, JumpToDropCodex, OpenRelicSellers, visuals);
+        Page9.InitializeInventory(inventory, market, dropCodex, OpenRelicSellers, (goal, owner) => Page15.EditGoal(goal, owner), visuals);
         Closed += (_, _) =>
         {
             _priceSnapshot.SaveToDisk();
@@ -180,8 +180,9 @@ public partial class MainWindow : Window
         {
             if (_activeMasteryMode == "按白金" && Page0.IsVisible)
                 RefreshMasteryUi();
+            Page15.MarkDirty();
             if (Page15.IsVisible)
-                Page15.RefreshPlanner();
+                Page15.RefreshIfDirty();
         });
         DropArticle.AttachServices(market, inventory, visuals, item => _ = OpenItemInRightMarketDrawerAsync(item, 1, null));
         DropArticle.LinkOpened += () =>
@@ -217,7 +218,12 @@ public partial class MainWindow : Window
         InitializeOcrStatusIndicator();
         SwitchRightDrawerTab(_settings.RightDrawerTab);
         InitializeInventoryAndAlerts();
-        IsVisibleChanged += (_, _) => { if (IsVisible) QueueInventoryPageRefresh(); };
+        IsVisibleChanged += (_, _) =>
+        {
+            if (!IsVisible) return;
+            QueueInventoryPageRefresh();
+            OnSecondTick();
+        };
         _ = LoadInventoryQuotesAsync();
 
         _detector.StateChanged += () => Dispatcher.InvokeAsync(RefreshWarframeStatusUi);
@@ -231,7 +237,8 @@ public partial class MainWindow : Window
         {
             InvalidateMasteryPage();
             RefreshStandingViews();
-            if (Page15.IsVisible) Page15.RefreshPlanner();
+            Page15.MarkDirty();
+            if (Page15.IsVisible) Page15.RefreshIfDirty();
         });
         _logWatcher.Coda.Changed += change => Dispatcher.InvokeAsync(() => GetLichView().ApplyCoda(change));
         _logWatcher.Coda.EquipmentChanged += () => Dispatcher.InvokeAsync(() =>
@@ -255,10 +262,15 @@ public partial class MainWindow : Window
         _inventory.Updated += () => Dispatcher.InvokeAsync(() =>
         {
             (LichPage.Content as LichView)?.RefreshInventory();
-            (NemesisShopPage.Content as NemesisShopView)?.RefreshBoard();
+            if (NemesisShopPage.Content is NemesisShopView shopView)
+            {
+                shopView.MarkDirty();
+                if (NemesisShopPage.IsVisible) shopView.RefreshBoardIfNeeded();
+            }
             InvalidateTaskPages(); // 库存仍提供卡尔每周任务进度。
             RefreshStandingViews();
-            if (Page15.IsVisible) Page15.RefreshPlanner();
+            Page15.MarkDirty();
+            if (Page15.IsVisible) Page15.RefreshIfDirty();
             if (Page2.IsVisible && DropArticle.Current is { } cur)
                 DropArticle.ShowEntry(cur, _dropCodex);
         });
@@ -331,13 +343,18 @@ public partial class MainWindow : Window
         return view;
     }
 
-    internal void RefreshNemesisShopBoard() => (NemesisShopPage.Content as NemesisShopView)?.RefreshBoard();
+    internal void RefreshNemesisShopBoard()
+    {
+        if (NemesisShopPage.Content is not NemesisShopView view) return;
+        view.MarkDirty();
+        if (NemesisShopPage.IsVisible) view.RefreshBoardIfNeeded();
+    }
 
     private NemesisShopView GetNemesisShopView()
     {
         if (NemesisShopPage.Content is NemesisShopView existing)
         {
-            existing.RefreshBoard();
+            existing.RefreshBoardIfNeeded();
             return existing;
         }
         var view = new NemesisShopView();
@@ -378,7 +395,7 @@ public partial class MainWindow : Window
         if (idx is 0 or 1 or 8 or 13) QueueInventoryPageRefresh();
         if (idx == 16) GetLichView();
         if (idx == 17) GetNemesisShopView();
-        if (idx == 15) Page15.RefreshPlanner();
+        if (idx == 15) Page15.RefreshIfDirty();
         if (idx is 11 or 12 or 14) RefreshTaskPages();
         if (idx == 2 && !_codexPageInitialized)
         {
@@ -822,15 +839,16 @@ public partial class MainWindow : Window
         }
         TickInventoryQuotes();
         if (_lastInventoryRotation?.ExpiryUtc <= now) RefreshRelicRotationPages();
+        if (!IsVisible) return;
         if ((now >= _icebindResetAt && (Page12.IsVisible || Page11.IsVisible)) ||
             (now >= _homeTasksRefreshAt && Page12.IsVisible) ||
             (now >= _exchangeResetAt && Page14.IsVisible)) InvalidateTaskPages();
         if (SidePanelTimers.IsVisible && now >= _worldSidebarRefreshAt) RefreshWorldSidebar(now);
         foreach (var clock in _taskClocks) UpdateTaskClock(clock,now);
         if (DateTime.UtcNow >= _nextAccountRefresh) { _nextAccountRefresh = DateTime.UtcNow.AddSeconds(30); UpdateSidebarAccountCard(); }
-        if (IsVisible) UpdateTrader();
+        UpdateTrader();
         if (Page8.IsVisible && _showResurgence) RefreshRotationClock();
-        if (_worldState.Cycles.Count > 0 && IsVisible) RefreshCycleRows();
+        if (_worldState.Cycles.Count > 0) RefreshCycleRows();
         bool showAllFissures = FissuresListBox.IsVisible;
         if (showAllFissures || SidePanelTimers.IsVisible || SidePanelFissures.IsVisible)
         {
@@ -843,8 +861,11 @@ public partial class MainWindow : Window
     {
         foreach (var cycle in _worldState.Cycles)
         {
-            _cycleRows[cycle.Zone].Refresh(cycle);
-            _cycleRows[cycle.Zone].NotifyThemeChanged();
+            if (!_cycleRows.TryGetValue(cycle.Zone, out var row)) continue;
+            if (ReferenceEquals(row.Cycle, cycle))
+                cycle.RefreshCountdown();
+            else
+                row.Refresh(cycle);
         }
     }
 

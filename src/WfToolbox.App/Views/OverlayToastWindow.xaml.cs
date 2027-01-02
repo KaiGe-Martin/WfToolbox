@@ -117,7 +117,10 @@ public partial class OverlayToastWindow : Window
         IReadOnlyList<(string Label, MarketItemEntry Item, MarketPriceResult? Price, string? SourceSummary, ScreenRelic[] Relics)> quotes,
         System.Drawing.Rectangle selection,
         string? whisperCmd,
-        Action? onOpenWiki = null)
+        Action? onOpenWiki = null,
+        string? headerActionLabel = null,
+        string? headerActionTooltip = null,
+        Func<Task<(bool Ok, string Message)>>? onHeaderAction = null)
     {
         var bodyBlock = CreateBodyBlock();
         foreach (var (label, item, price, sourceSummary, relics) in quotes)
@@ -171,7 +174,8 @@ public partial class OverlayToastWindow : Window
         }
         AddToastCard("💰 截图查价与出处", bodyBlock, $"quote|{selection.Left},{selection.Top}",
             selection.Left, selection.Bottom + 8, whisperCmd, "#38BDF8", 11, null,
-            onOpenWiki != null ? "📖 展开 Wiki 出处" : null, onOpenWiki, selection);
+            onOpenWiki != null ? "📖 展开 Wiki 出处" : null, onOpenWiki, selection,
+            headerActionLabel, headerActionTooltip, onHeaderAction);
     }
 
     public void ShowFissure(FissureItem f)
@@ -238,7 +242,10 @@ public partial class OverlayToastWindow : Window
         string? copyButtonLabel,
         string? primaryActionLabel,
         Action? onPrimaryAction,
-        System.Drawing.Rectangle? selection)
+        System.Drawing.Rectangle? selection,
+        string? headerActionLabel = null,
+        string? headerActionTooltip = null,
+        Func<Task<(bool Ok, string Message)>>? onHeaderAction = null)
     {
         bool isSelection = selection.HasValue;
 
@@ -276,6 +283,97 @@ public partial class OverlayToastWindow : Window
         };
         DockPanel.SetDock(closeBtn, Dock.Right);
         header.Children.Add(closeBtn);
+
+        ToastCardEntry? entryRef = null;
+        TextBlock? headerFeedback = null;
+        if (onHeaderAction != null && !string.IsNullOrWhiteSpace(headerActionLabel))
+        {
+            var headerBtn = new Button
+            {
+                Content = headerActionLabel,
+                ToolTip = headerActionTooltip,
+                Style = (Style)FindResource("PillBtn"),
+                Background = ParseBrush("#2410B981", "#2410B981"),
+                BorderBrush = ParseBrush("#34D399", "#34D399"),
+                Foreground = ParseBrush("#A7F3D0", "#A7F3D0"),
+                FontSize = 12,
+                FontWeight = FontWeights.SemiBold,
+                Padding = new Thickness(9, 3, 9, 3),
+                Margin = new Thickness(12, 0, 0, 0),
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            headerFeedback = new TextBlock
+            {
+                FontSize = 12,
+                FontWeight = FontWeights.SemiBold,
+                TextWrapping = TextWrapping.Wrap,
+                Margin = new Thickness(0, 5, 0, 0),
+                Visibility = Visibility.Collapsed
+            };
+            bool submitted = false;
+            headerBtn.Click += async (_, _) =>
+            {
+                if (submitted || !headerBtn.IsEnabled) return;
+                headerBtn.IsEnabled = false;
+                headerBtn.Content = "上架中…";
+                entryRef?.Timer.Stop();
+                headerFeedback.Visibility = Visibility.Collapsed;
+                try
+                {
+                    var (ok, message) = await onHeaderAction();
+                    if (ok)
+                    {
+                        submitted = true;
+                        headerBtn.Content = "✅ 已上架";
+                        headerFeedback.Text = "✅ " + message;
+                        headerFeedback.Foreground = ParseBrush("#34D399", "#34D399");
+                        headerFeedback.Visibility = Visibility.Visible;
+                        if (entryRef is { IsClosing: false })
+                        {
+                            entryRef.Timer.Interval = TimeSpan.FromSeconds(5);
+                            entryRef.Timer.Start();
+                        }
+                    }
+                    else
+                    {
+                        headerBtn.Content = headerActionLabel;
+                        headerBtn.IsEnabled = true;
+                        headerFeedback.Text = "⚠ " + message;
+                        headerFeedback.Foreground = ParseBrush("#F87171", "#F87171");
+                        headerFeedback.Visibility = Visibility.Visible;
+                        if (entryRef is { IsClosing: false })
+                        {
+                            entryRef.Timer.Interval = TimeSpan.FromSeconds(8);
+                            entryRef.Timer.Start();
+                        }
+                    }
+                }
+                catch (Exception ex)
+                {
+                    headerBtn.Content = headerActionLabel;
+                    headerBtn.IsEnabled = true;
+                    headerFeedback.Text = "⚠ " + ex.Message;
+                    headerFeedback.Foreground = ParseBrush("#F87171", "#F87171");
+                    headerFeedback.Visibility = Visibility.Visible;
+                    if (entryRef is { IsClosing: false })
+                    {
+                        entryRef.Timer.Interval = TimeSpan.FromSeconds(8);
+                        entryRef.Timer.Start();
+                    }
+                }
+                finally
+                {
+                    if (IsVisible)
+                    {
+                        UpdateLayout();
+                        if (!_isDragging) RepositionWindow(selection);
+                    }
+                }
+            };
+            DockPanel.SetDock(headerBtn, Dock.Right);
+            header.Children.Add(headerBtn);
+        }
+
         header.Children.Add(new TextBlock
         {
             Text = title,
@@ -287,9 +385,10 @@ public partial class OverlayToastWindow : Window
         });
         cardStack.Children.Add(header);
         cardStack.Children.Add(bodyBlock);
+        if (headerFeedback != null)
+            cardStack.Children.Add(headerFeedback);
 
         string whisper = whisperCmd ?? "";
-        ToastCardEntry? entryRef = null;
 
         if (onPrimaryAction != null || !string.IsNullOrWhiteSpace(whisper))
         {
